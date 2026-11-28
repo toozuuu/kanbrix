@@ -314,6 +314,8 @@ fn is_public_destination(ip: IpAddr) -> bool {
             // Only global-unicast space (2000::/3) can be a public destination.
             (segments[0] & 0xe000) == 0x2000
                 && !(segments[0] == 0x2001 && (segments[1] <= 0x01ff || segments[1] == 0x0db8))
+                // Documentation prefix 3fff::/20 is not a public destination.
+                && !(segments[0] == 0x3fff && (segments[1] & 0xf000) == 0)
                 && segments[0] != 0x2002
                 && !ip.is_unique_local()
                 && !ip.is_unicast_link_local()
@@ -1364,6 +1366,8 @@ mod jira_tests {
             "fc00::1",
             "fe80::1",
             "2001:db8::1",
+            "3fff::1",
+            "3fff:0fff:ffff:ffff:ffff:ffff:ffff:ffff",
         ] {
             assert!(
                 !is_public_destination(ip.parse().unwrap()),
