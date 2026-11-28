@@ -43,11 +43,11 @@ pub async fn read(
     Path(ws): Path<Uuid>,
 ) -> Result<Json<Value>, AppError> {
     admin(&s, ws, u.id).await?;
-    let settings:Option<Value>=sqlx::query_scalar("SELECT jsonb_build_object('events',events,'destination',destination,'notify_assignee',notify_assignee,'credential',token_hash IS NOT NULL) FROM integration_settings WHERE workspace_id=$1").bind(ws).fetch_optional(&s.pool).await?;
+    let settings:Option<Value>=sqlx::query_scalar("SELECT jsonb_build_object('events',events,'destination',destination,'notify_assignee',notify_assignee,'credential',token_hash IS NOT NULL,'jira_allowed_origins',jira_allowed_origins) FROM integration_settings WHERE workspace_id=$1").bind(ws).fetch_optional(&s.pool).await?;
     let history:Vec<Value>=sqlx::query_scalar("SELECT jsonb_build_object('id',id,'event',event,'attempts',attempts,'delivered',delivered,'destination',destination,'created_at',created_at) FROM integration_events WHERE workspace_id=$1 ORDER BY id DESC LIMIT 30").bind(ws).fetch_all(&s.pool).await?;
     let known = destinations()?.remove(&ws).unwrap_or_default();
     Ok(Json(
-        json!({"settings":settings.unwrap_or(json!({"events":[],"destination":"","notify_assignee":false,"credential":false})), "destinations":known.keys().collect::<Vec<_>>(),"history":history}),
+        json!({"settings":settings.unwrap_or(json!({"events":[],"destination":"","notify_assignee":false,"credential":false,"jira_allowed_origins":[]})), "destinations":known.keys().collect::<Vec<_>>(),"history":history}),
     ))
 }
 #[derive(Deserialize)]
@@ -55,6 +55,8 @@ pub struct Rules {
     events: Vec<String>,
     destination: String,
     notify_assignee: bool,
+    #[serde(default)]
+    jira_allowed_origins: Option<Vec<String>>,
 }
 pub async fn save(
     u: AuthenticatedUser,
@@ -63,6 +65,11 @@ pub async fn save(
     Json(r): Json<Rules>,
 ) -> Result<Json<bool>, AppError> {
     admin(&s, ws, u.id).await?;
+    let jira_origins = r
+        .jira_allowed_origins
+        .as_deref()
+        .map(validate_jira_origins)
+        .transpose()?;
     if r.events.len() > 3
         || r.events.iter().any(|e| {
             !matches!(
@@ -78,8 +85,58 @@ pub async fn save(
     {
         return Err(AppError::BadRequest("Unknown event or destination".into()));
     }
-    sqlx::query("INSERT INTO integration_settings(workspace_id,events,destination,notify_assignee) VALUES($1,$2,$3,$4) ON CONFLICT(workspace_id) DO UPDATE SET events=excluded.events,destination=excluded.destination,notify_assignee=excluded.notify_assignee").bind(ws).bind(r.events).bind(r.destination).bind(r.notify_assignee).execute(&s.pool).await?;
+    sqlx::query("INSERT INTO integration_settings(workspace_id,events,destination,notify_assignee,jira_allowed_origins) VALUES($1,$2,$3,$4,COALESCE($5,'{}'::text[])) ON CONFLICT(workspace_id) DO UPDATE SET events=excluded.events,destination=excluded.destination,notify_assignee=excluded.notify_assignee,jira_allowed_origins=COALESCE($5,integration_settings.jira_allowed_origins)").bind(ws).bind(r.events).bind(r.destination).bind(r.notify_assignee).bind(jira_origins).execute(&s.pool).await?;
     Ok(Json(true))
+}
+
+fn validate_jira_origins(origins: &[String]) -> Result<Vec<String>, AppError> {
+    if origins.len() > 50 {
+        return Err(AppError::BadRequest(
+            "At most 50 Jira origins may be allowed".into(),
+        ));
+    }
+    let mut normalized = Vec::with_capacity(origins.len());
+    for origin in origins {
+        let canonical = super::sync::normalize_jira_origin(origin).ok_or_else(|| {
+            AppError::BadRequest("Jira destinations must be HTTPS origins without paths".into())
+        })?;
+        if !normalized.contains(&canonical) {
+            normalized.push(canonical);
+        }
+    }
+    Ok(normalized)
+}
+
+#[cfg(test)]
+mod jira_origin_settings_tests {
+    use super::validate_jira_origins;
+
+    #[test]
+    fn validates_and_normalizes_https_origins() {
+        let origins = vec![
+            "https://Jira.Local:443/".to_owned(),
+            "https://jira.local".to_owned(),
+        ];
+        assert_eq!(
+            validate_jira_origins(&origins).unwrap(),
+            vec!["https://jira.local"]
+        );
+    }
+
+    #[test]
+    fn rejects_http_and_non_origin_entries() {
+        for invalid in [
+            "http://jira.local",
+            "https://jira.local/context",
+            "https://user:pass@jira.local",
+            "https://jira.local?x=1",
+        ] {
+            assert!(
+                validate_jira_origins(&[invalid.to_owned()]).is_err(),
+                "{invalid}"
+            );
+        }
+    }
 }
 pub async fn token(
     u: AuthenticatedUser,

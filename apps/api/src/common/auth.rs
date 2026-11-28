@@ -29,7 +29,7 @@ pub enum WorkspaceRole {
 }
 
 impl WorkspaceRole {
-    pub fn from_str(s: &str) -> Option<Self> {
+    pub fn parse(s: &str) -> Option<Self> {
         match s {
             "Owner" => Some(Self::Owner),
             "Admin" => Some(Self::Admin),
@@ -121,7 +121,11 @@ impl FromRequestParts<AppState> for AuthenticatedUser {
                     .headers
                     .get("Authorization")
                     .and_then(|h| h.to_str().ok())
-                    .and_then(|h| h.strip_prefix("Bearer "))
+                    .and_then(|h| {
+                        let (scheme, token) = h.split_once(' ')?;
+                        (scheme.eq_ignore_ascii_case("Bearer") && !token.is_empty())
+                            .then_some(token)
+                    })
                     .map(|t| t.to_string())
             })
             .ok_or_else(|| AppError::Unauthorized("Missing session authentication".into()))?;
@@ -178,6 +182,6 @@ pub async fn verify_workspace_membership(
     .map_err(AppError::DatabaseError)?
     .ok_or_else(|| AppError::Forbidden("You do not have access to this workspace".into()))?;
 
-    WorkspaceRole::from_str(&row.role)
+    WorkspaceRole::parse(&row.role)
         .ok_or_else(|| AppError::Internal("Unknown workspace role in database".into()))
 }
