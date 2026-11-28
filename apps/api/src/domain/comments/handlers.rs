@@ -7,7 +7,11 @@ use uuid::Uuid;
 use validator::Validate;
 
 use crate::{
-    common::{auth::AuthenticatedUser, error::AppError, state::AppState},
+    common::{
+        auth::{AuthenticatedUser, WorkspaceRole},
+        error::AppError,
+        state::AppState,
+    },
     domain::comments::dto::{CommentResponse, CreateCommentRequest},
 };
 
@@ -72,6 +76,38 @@ pub async fn list_comments(
     Ok(Json(comments))
 }
 
+fn authorize_comment_creation(role: &WorkspaceRole) -> Result<(), AppError> {
+    if role.can_edit_project() {
+        Ok(())
+    } else {
+        Err(AppError::Forbidden(
+            "Edit access required to comment".into(),
+        ))
+    }
+}
+
+#[cfg(test)]
+mod permission_tests {
+    use super::authorize_comment_creation;
+    use crate::common::{auth::WorkspaceRole, error::AppError};
+    use axum::{http::StatusCode, response::IntoResponse};
+
+    #[test]
+    fn comment_creation_requires_edit_role() {
+        for role in [
+            WorkspaceRole::Owner,
+            WorkspaceRole::Admin,
+            WorkspaceRole::Member,
+        ] {
+            assert!(authorize_comment_creation(&role).is_ok());
+        }
+        let response = authorize_comment_creation(&WorkspaceRole::Viewer)
+            .unwrap_err()
+            .into_response();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+}
+
 #[utoipa::path(post,path="/api/v1/issues/{issue_id}/comments",params(("issue_id"=Uuid,Path,description="issue id")),request_body=CreateCommentRequest,responses((status=201,body=CommentResponse)))]
 pub async fn create_comment(
     auth_user: AuthenticatedUser,
@@ -84,27 +120,26 @@ pub async fn create_comment(
         .map_err(|e| AppError::ValidationError(e.to_string()))?;
 
     // Verify membership
-    let has_access = sqlx::query!(
+    let membership = sqlx::query_scalar::<_, String>(
         r#"
-        SELECT 1 as ok
+        SELECT wm.role
         FROM issues i
         JOIN projects p ON i.project_id = p.id
         JOIN workspace_members wm ON p.workspace_id = wm.workspace_id
         WHERE i.id = $1 AND wm.user_id = $2
         "#,
-        issue_id,
-        auth_user.id
     )
+    .bind(issue_id)
+    .bind(auth_user.id)
     .fetch_optional(&state.pool)
     .await
-    .map_err(AppError::DatabaseError)?
-    .is_some();
+    .map_err(AppError::DatabaseError)?;
 
-    if !has_access {
-        return Err(AppError::NotFound(
-            "Issue not found or access denied".into(),
-        ));
-    }
+    let membership =
+        membership.ok_or_else(|| AppError::NotFound("Issue not found or access denied".into()))?;
+    let role = WorkspaceRole::parse(&membership)
+        .ok_or_else(|| AppError::Internal("Unknown workspace role in database".into()))?;
+    authorize_comment_creation(&role)?;
 
     let row = sqlx::query!(
         r#"

@@ -292,9 +292,14 @@ async fn accept_invitation(
 pub async fn logout(
     State(state): State<AppState>,
     jar: CookieJar,
+    headers: axum::http::HeaderMap,
 ) -> Result<(CookieJar, impl IntoResponse), AppError> {
-    if let Some(cookie) = jar.get(SESSION_COOKIE_NAME) {
-        let token_hash = hash_token(cookie.value());
+    let bearer = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(parse_bearer_token);
+    for token_hash in session_token_hashes(jar.get(SESSION_COOKIE_NAME).map(|c| c.value()), bearer)
+    {
         sqlx::query!(
             "UPDATE sessions SET revoked_at = NOW() WHERE token_hash = $1",
             token_hash
@@ -309,6 +314,59 @@ pub async fn logout(
     let updated_jar = jar.add(removal_cookie);
 
     Ok((updated_jar, StatusCode::NO_CONTENT))
+}
+
+fn parse_bearer_token(header: &str) -> Option<&str> {
+    let (scheme, token) = header.split_once(' ')?;
+    (scheme.eq_ignore_ascii_case("Bearer") && !token.is_empty()).then_some(token)
+}
+
+fn session_token_hashes(cookie: Option<&str>, bearer: Option<&str>) -> Vec<String> {
+    let mut tokens = Vec::with_capacity(2);
+    if let Some(cookie) = cookie {
+        tokens.push(hash_token(cookie));
+    }
+    if let Some(bearer) = bearer {
+        let hash = hash_token(bearer);
+        if !tokens.contains(&hash) {
+            tokens.push(hash);
+        }
+    }
+    tokens
+}
+
+#[cfg(test)]
+mod logout_tests {
+    use super::{parse_bearer_token, session_token_hashes};
+    use crate::common::auth::hash_token;
+
+    #[test]
+    fn bearer_scheme_is_case_insensitive() {
+        assert_eq!(parse_bearer_token("bEaReR token"), Some("token"));
+        assert_eq!(parse_bearer_token("Basic token"), None);
+        assert_eq!(parse_bearer_token("Bearer "), None);
+    }
+
+    #[test]
+    fn logout_hashes_each_presented_session() {
+        assert_eq!(
+            session_token_hashes(Some("cookie-token"), Some("bearer-token")),
+            vec![hash_token("cookie-token"), hash_token("bearer-token")]
+        );
+        assert_eq!(session_token_hashes(None, None), Vec::<String>::new());
+    }
+
+    #[test]
+    fn logout_hashes_cookie_and_bearer_tokens_for_revocation() {
+        assert_eq!(
+            session_token_hashes(Some("cookie-token"), None),
+            vec![hash_token("cookie-token")]
+        );
+        assert_eq!(
+            session_token_hashes(None, Some("bearer-token")),
+            vec![hash_token("bearer-token")]
+        );
+    }
 }
 
 #[utoipa::path(get,path="/api/v1/auth/me",responses((status=200,body=UserResponse)))]

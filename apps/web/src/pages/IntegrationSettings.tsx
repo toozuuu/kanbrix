@@ -17,6 +17,7 @@ interface Rules {
   destination: string;
   notify_assignee: boolean;
   credential: boolean;
+  jira_allowed_origins: string[];
 }
 interface Integration {
   settings: Rules;
@@ -138,6 +139,27 @@ function Editor({
             }
           />
           Notify the issue assignee
+        </label>
+        <label className="block text-sm">
+          Approved Jira HTTPS origins (one per line)
+          <textarea
+            className={`${control} mt-1 min-h-24 w-full`}
+            value={(draft.jira_allowed_origins ?? []).join("\n")}
+            onChange={(e) =>
+              set({
+                ...draft,
+                jira_allowed_origins: e.target.value
+                  .split(/\r?\n/)
+                  .map((origin) => origin.trim())
+                  .filter(Boolean),
+              })
+            }
+            placeholder="https://jira.company.example"
+            aria-describedby="jira-origin-help"
+          />
+          <span id="jira-origin-help" className="mt-1 block text-xs text-muted-foreground">
+            Only workspace Owners and Admins can change this list. Add HTTPS origins only, with no path. Destinations must resolve to public IP addresses.
+          </span>
         </label>
         <Button
           onClick={() =>
