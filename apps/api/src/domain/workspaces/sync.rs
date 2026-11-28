@@ -9,7 +9,10 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap};
-use std::time::Duration;
+use std::{
+    net::{IpAddr, SocketAddr},
+    time::Duration,
+};
 use uuid::Uuid;
 
 #[derive(Deserialize)]
@@ -126,9 +129,16 @@ pub async fn preview(
     let client = http_client()?;
     let result = match req.provider.trim().to_ascii_lowercase().as_str() {
         "jira" => {
+            let allowed_origins: Vec<String> = sqlx::query_scalar(
+                "SELECT jira_allowed_origins FROM integration_settings WHERE workspace_id = $1",
+            )
+            .bind(ws)
+            .fetch_optional(&state.pool)
+            .await?
+            .unwrap_or_default();
             preview_jira(
-                &client,
                 req.base_url.as_deref(),
+                &allowed_origins,
                 req.email.as_deref(),
                 token,
                 target,
@@ -171,20 +181,153 @@ fn jira_description(value: &Value) -> Option<String> {
 }
 
 async fn preview_jira(
-    client: &reqwest::Client,
     base_url: Option<&str>,
+    allowed_origins: &[String],
     email: Option<&str>,
     token: &str,
     project_key: &str,
 ) -> Result<SyncPreviewResponse, AppError> {
-    let base = base_url
-        .map(str::trim)
-        .filter(|s| s.starts_with("https://") || s.starts_with("http://"))
-        .map(|s| s.trim_end_matches('/'))
-        .ok_or_else(|| {
-            AppError::BadRequest("Valid Jira base URL (http/https) is required".into())
-        })?;
+    let (base, client) = jira_client_for_url(base_url, allowed_origins).await?;
+    preview_jira_with_client(&client, &base, email, token, project_key).await
+}
 
+pub(super) fn normalize_jira_origin(input: &str) -> Option<String> {
+    let url = reqwest::Url::parse(input.trim()).ok()?;
+    if url.scheme() != "https"
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.path() != "/"
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return None;
+    }
+    Some(url.origin().ascii_serialization())
+}
+
+fn jira_request_origin(input: &str) -> Option<String> {
+    let url = reqwest::Url::parse(input.trim()).ok()?;
+    if url.scheme() != "https"
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return None;
+    }
+    Some(url.origin().ascii_serialization())
+}
+
+async fn jira_client_for_url(
+    base_url: Option<&str>,
+    allowed_origins: &[String],
+) -> Result<(String, reqwest::Client), AppError> {
+    let url = base_url
+        .map(str::trim)
+        .and_then(|value| reqwest::Url::parse(value).ok())
+        .filter(|url| url.scheme() == "https" && url.host_str().is_some())
+        .filter(|url| {
+            url.username().is_empty()
+                && url.password().is_none()
+                && url.query().is_none()
+                && url.fragment().is_none()
+        })
+        .ok_or_else(|| {
+            AppError::BadRequest(
+                "Valid HTTPS Jira base URL without credentials, query, or fragment is required"
+                    .into(),
+            )
+        })?;
+    let origin = jira_request_origin(url.as_str())
+        .ok_or_else(|| AppError::BadRequest("Valid HTTPS Jira origin is required".into()))?;
+    if !allowed_origins.iter().any(|approved| approved == &origin) {
+        return Err(AppError::Forbidden(
+            "Jira destination is not approved for this workspace".into(),
+        ));
+    }
+    let host = url.host_str().expect("validated host").to_owned();
+    let port = url
+        .port_or_known_default()
+        .expect("http(s) has a default port");
+    let addresses: Vec<SocketAddr> = if let Ok(ip) = host.parse::<IpAddr>() {
+        vec![SocketAddr::new(ip, port)]
+    } else {
+        tokio::net::lookup_host((host.as_str(), port))
+            .await
+            .map_err(|_| AppError::BadRequest("Could not resolve Jira host".into()))?
+            .collect()
+    };
+    if addresses.is_empty() {
+        return Err(AppError::BadRequest(
+            "Jira host did not resolve to an address".into(),
+        ));
+    }
+    if addresses
+        .iter()
+        .any(|address| !is_public_destination(address.ip()))
+    {
+        return Err(AppError::Forbidden(
+            "Jira destination must resolve only to public addresses".into(),
+        ));
+    }
+    let client = build_jira_http_client(&host, addresses[0])?;
+    Ok((url.as_str().trim_end_matches('/').to_owned(), client))
+}
+
+fn build_jira_http_client(host: &str, address: SocketAddr) -> Result<reqwest::Client, AppError> {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .user_agent("Kanbrix-Sync/1.0")
+        .redirect(reqwest::redirect::Policy::none())
+        .no_proxy()
+        .resolve(host, address)
+        .build()
+        .map_err(|_| AppError::Internal("Failed to initialize Jira HTTP client".into()))
+}
+
+fn is_public_destination(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => {
+            let [a, b, c, _] = ip.octets();
+            !(a == 0
+                || a == 10
+                || a == 127
+                || a >= 224
+                || (a == 100 && (64..=127).contains(&b))
+                || (a == 169 && b == 254)
+                || (a == 172 && (16..=31).contains(&b))
+                || (a == 192
+                    && (b == 168
+                        || (b == 0 && c == 0)
+                        || (b == 0 && c == 2)
+                        || (b == 88 && c == 99)))
+                || (a == 198 && ((b == 18 || b == 19) || (b == 51 && c == 100)))
+                || (a == 203 && b == 0 && c == 113))
+        }
+        IpAddr::V6(ip) => {
+            if let Some(mapped) = ip.to_ipv4_mapped() {
+                return is_public_destination(IpAddr::V4(mapped));
+            }
+            let segments = ip.segments();
+            // Only global-unicast space (2000::/3) can be a public destination.
+            (segments[0] & 0xe000) == 0x2000
+                && !(segments[0] == 0x2001 && (segments[1] <= 0x01ff || segments[1] == 0x0db8))
+                && segments[0] != 0x2002
+                && !ip.is_unique_local()
+                && !ip.is_unicast_link_local()
+        }
+    }
+}
+
+async fn preview_jira_with_client(
+    client: &reqwest::Client,
+    base: &str,
+    email: Option<&str>,
+    token: &str,
+    project_key: &str,
+) -> Result<SyncPreviewResponse, AppError> {
     let apply_auth = |builder: reqwest::RequestBuilder| -> reqwest::RequestBuilder {
         let builder = builder.header("Accept", "application/json");
         if let Some(mail) = email.map(str::trim).filter(|s| !s.is_empty()) {
@@ -1203,6 +1346,123 @@ mod jira_tests {
     use super::*;
     use axum::{extract::Query, routing::get, Router};
 
+    #[test]
+    fn blocks_private_and_reserved_ip_ranges() {
+        for ip in [
+            "0.1.2.3",
+            "10.1.2.3",
+            "100.64.0.1",
+            "127.0.0.1",
+            "169.254.1.1",
+            "172.16.0.1",
+            "192.168.1.1",
+            "192.0.2.1",
+            "198.18.0.1",
+            "203.0.113.1",
+            "224.0.0.1",
+            "::1",
+            "fc00::1",
+            "fe80::1",
+            "2001:db8::1",
+        ] {
+            assert!(
+                !is_public_destination(ip.parse().unwrap()),
+                "{ip} must be blocked"
+            );
+        }
+        for ip in ["8.8.8.8", "1.1.1.1", "2606:4700:4700::1111"] {
+            assert!(
+                is_public_destination(ip.parse().unwrap()),
+                "{ip} should be allowed"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn rejects_private_jira_hosts_and_url_credentials() {
+        assert!(jira_client_for_url(
+            Some("http://127.0.0.1:8080"),
+            &["https://127.0.0.1:8080".into()]
+        )
+        .await
+        .is_err());
+        assert!(jira_client_for_url(
+            Some("https://user:pass@127.0.0.1"),
+            &["https://127.0.0.1".into()]
+        )
+        .await
+        .is_err());
+        assert!(jira_client_for_url(
+            Some("https://example.invalid"),
+            &["https://127.0.0.1".into()]
+        )
+        .await
+        .is_err());
+    }
+
+    #[tokio::test]
+    async fn blocks_private_jira_destinations_even_when_allowlisted() {
+        let result = jira_client_for_url(
+            Some("https://127.0.0.1:8443/jira"),
+            &["https://127.0.0.1:8443".into()],
+        )
+        .await;
+        assert!(matches!(result, Err(AppError::Forbidden(_))));
+    }
+
+    #[test]
+    fn request_origin_must_match_exact_approved_https_origin() {
+        let approved = normalize_jira_origin("https://jira.local:443/").unwrap();
+        assert_eq!(approved, "https://jira.local");
+        assert_eq!(
+            jira_request_origin("https://JIRA.local/rest/api"),
+            Some(approved)
+        );
+        assert_ne!(
+            jira_request_origin("https://jira.local.evil/rest/api"),
+            Some("https://jira.local".into())
+        );
+        assert!(normalize_jira_origin("http://jira.local").is_none());
+        assert!(normalize_jira_origin("https://jira.local/context").is_none());
+    }
+
+    #[tokio::test]
+    async fn jira_client_does_not_follow_redirects() {
+        use axum::{http::StatusCode, routing::get};
+        use std::net::SocketAddr;
+
+        let redirected = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = redirected.clone();
+        let app = Router::new()
+            .route(
+                "/start",
+                get(|| async { (StatusCode::FOUND, [("location", "/target")]) }),
+            )
+            .route(
+                "/target",
+                get(move || {
+                    let flag = flag.clone();
+                    async move {
+                        flag.store(true, std::sync::atomic::Ordering::SeqCst);
+                        StatusCode::OK
+                    }
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address: SocketAddr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let client = build_jira_http_client("jira-test.invalid", address).unwrap();
+        let response = client
+            .get(format!("http://jira-test.invalid:{}/start", address.port()))
+            .bearer_auth("fixture-secret")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FOUND);
+        assert!(!redirected.load(std::sync::atomic::Ordering::SeqCst));
+        server.abort();
+    }
+
     #[tokio::test]
     async fn cloud_preview_reads_six_pages_and_preserves_description_text() {
         async fn page(Query(params): Query<HashMap<String, String>>) -> Json<Value> {
@@ -1230,9 +1490,10 @@ mod jira_tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-        let result = preview_jira(&reqwest::Client::new(), Some(&base), None, "fixture", "SRC")
-            .await
-            .unwrap();
+        let result =
+            preview_jira_with_client(&reqwest::Client::new(), &base, None, "fixture", "SRC")
+                .await
+                .unwrap();
         server.abort();
         assert_eq!(result.issues.len(), 600);
         assert_eq!(result.issues[599].external_id, "SRC-600");
