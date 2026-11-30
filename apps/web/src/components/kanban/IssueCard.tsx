@@ -61,8 +61,8 @@ export function IssueCard({ issue, onClick, statuses, onMove, moving, isOverlay 
 
   const priorityStyle = getPriorityColor(issue.priority);
   const issueSummary = <>
-    <span className="block line-clamp-3 break-words text-sm font-medium leading-snug text-foreground">{issue.title}</span>
-    <span className="block pt-1 font-mono text-xs text-muted-foreground">{issue.identifier}</span>
+    <span className="board-card-key block">{issue.identifier}</span>
+    <span className="board-card-title mt-1 line-clamp-3 break-words text-foreground">{issue.title}</span>
   </>;
 
   return (
@@ -72,7 +72,7 @@ export function IssueCard({ issue, onClick, statuses, onMove, moving, isOverlay 
       data-issue-card
       aria-hidden={isOverlay || undefined}
       className={cn(
-        "relative flex flex-col gap-2.5 rounded-xl border border-border/75 bg-card p-3 shadow-[var(--shadow-sm)] transition-colors hover:border-primary/45",
+        "board-card relative flex flex-col gap-2 p-3 transition-colors hover:border-primary/45",
         isDragging && "opacity-30 border-dashed border-primary",
         isOverlay && "rotate-2 scale-105 shadow-2xl border-primary ring-2 ring-primary/20 z-50"
       )}

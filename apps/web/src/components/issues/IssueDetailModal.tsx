@@ -689,6 +689,7 @@ export function IssueDetailModal({
                     <div className="space-y-1.5">
                       <SelectBox
                         fullWidth
+                        aria-label="Assignee"
                         value={draft.assignee_id ?? ""}
                         unavailableLabel={issue.assignee_name ?? "Current assignee"}
                         disabled={isUpdating || members.isPending || members.isError}
@@ -730,6 +731,7 @@ export function IssueDetailModal({
                     <div className="space-y-1.5">
                       <SelectBox
                         fullWidth
+                        aria-label="Sprint"
                         value={draft.sprint_id ?? ""}
                         unavailableLabel="Current sprint"
                         disabled={isUpdating || sprints.isPending || sprints.isError}

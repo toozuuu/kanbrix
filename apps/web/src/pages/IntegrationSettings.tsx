@@ -58,10 +58,10 @@ export function IntegrationSettings({ focusJiraImport = false }: { focusJiraImpo
   return (
     <div className="space-y-6">
       <EmailSettingsPanel workspaceId={ws!} />
-      {currentProject && <GitTransitions key={currentProject.id} base={`/workspaces/${ws}/projects/${currentProject.id}/git-transitions`} statuses={workflow.data?.columns ?? currentProject.statuses ?? []} />}
-      <ExternalSyncPanel key={ws} workspaceId={ws!} />
+      {currentProject && <GitTransitions key={`git-${currentProject.id}`} base={`/workspaces/${ws}/projects/${currentProject.id}/git-transitions`} statuses={workflow.data?.columns ?? currentProject.statuses ?? []} />}
+      <ExternalSyncPanel key={`sync-${ws}`} workspaceId={ws!} />
       <Editor
-        key={ws}
+        key={`automation-${ws}`}
         integration={q.data}
         base={`/workspaces/${ws}/integrations`}
         refresh={() => q.refetch()}

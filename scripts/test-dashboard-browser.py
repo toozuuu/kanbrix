@@ -3,7 +3,6 @@ import json
 import os
 import re
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 from playwright.sync_api import sync_playwright, expect
 
@@ -20,12 +19,17 @@ def account(context, name):
     return email, password, context.request.get("/api/v1/auth/me").json()
 
 
+def issue_edit_action(dialog, name):
+    return dialog.locator("form > fieldset > header").get_by_role("button", name=name, exact=True)
+
+
 def check_settings_tabs(page):
     geometry = """items => {
-        const nav = items[0].closest('nav').getBoundingClientRect();
-        return [nav.width, items.map(item => {
+        const nav = items[0].closest('nav');
+        const box = nav.getBoundingClientRect();
+        return [box.width, items.map(item => {
             const {x, y, width} = item.getBoundingClientRect();
-            return [x - nav.x, y - nav.y, width].map(Math.round);
+            return [x - box.x + nav.scrollLeft, y - box.y + nav.scrollTop, width].map(Math.round);
         })];
     }"""
     page.goto("/settings")
@@ -33,7 +37,7 @@ def check_settings_tabs(page):
     expect(settings.get_by_role("link", name="Integrations")).to_be_visible()
     links = settings.get_by_role("link")
     positions = links.evaluate_all(geometry)
-    settings.get_by_role("link", name="System information").click()
+    settings.get_by_role("link", name="System", exact=True).click()
     panel = page.get_by_role("heading", name="System information").locator("..")
     expect(panel).to_be_visible()
     assert panel.evaluate("el => getComputedStyle(el).animationName") == "none"
@@ -170,7 +174,7 @@ def check_grouped_board_pagination(page, api, base):
         page.get_by_text(re.compile(r"^(Advanced|More) filters$", re.I)).click()
     group.select_option("assignee")
     more = page.get_by_role("button", name=f"Load more {status['name']} issues")
-    last = page.get_by_role("button", name=re.compile(r"^Grouped ticket 52\s+PAGE-52$"))
+    last = page.get_by_role("button", name=re.compile(r"\bPAGE-52\b")).filter(has_text="Grouped ticket 52")
     expect(more).to_be_visible()
     expect(last).to_have_count(0)
     more.click()
@@ -185,7 +189,8 @@ def check_sample_setup(browser):
         page.goto("/dashboard")
         page.get_by_role("button", name="Load sample project").click()
         expect(page).to_have_url(ORIGIN + "/kanban")
-        expect(page.get_by_role("button", name=re.compile(r"^Set up PostgreSQL connection pool and health checks\s+DM[0-9A-F]+-1$"))).to_be_visible()
+        ticket = page.get_by_role("button", name=re.compile(r"\bDM[0-9A-F]+-1\b"))
+        expect(ticket.filter(has_text="Set up PostgreSQL connection pool and health checks")).to_be_visible()
     finally:
         sample.close()
 
@@ -222,16 +227,29 @@ with sync_playwright() as playwright:
     page.get_by_role("button", name="Invite Member", exact=True).click()
     invite = page.get_by_role("dialog")
     invite.locator("input[type=email]").fill(email)
-    invite.get_by_role("button", name="Send Invitation").click()
-    invite_link = invite.get_by_role("textbox", name="Invitation link").input_value()
-    invitation_token = parse_qs(urlsplit(invite_link).fragment)["invite"][0]
-    assert all(w["id"] != ws for w in member.request.get("/api/v1/workspaces").json())
-    accepted = member.request.post("/api/v1/auth/login", data={
-        "email": email, "password": password, "invitation_token": invitation_token,
-    })
-    assert accepted.ok and accepted.json()["joined_workspace_id"] == ws
+    with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith(base + "/invitations")) as sent:
+        invite.get_by_role("button", name="Send Invitation").click()
+    assert sent.value.ok, sent.value.text()
+    assert sent.value.json()["notified_existing_user"]
+    expect(invite.get_by_text("The invite appears in their Notifications", exact=False)).to_be_visible()
     invite.get_by_role("button", name="Done").click()
     expect(invite).not_to_be_visible()
+
+    invitee_page = member.new_page()
+    invitee_page.goto("/dashboard")
+    invitee_page.get_by_role("button", name="Notifications", exact=True).click()
+    accept = invitee_page.get_by_role("button", name="Accept", exact=True)
+    expect(accept).to_be_visible()
+    assert all(w["id"] != ws for w in member.request.get("/api/v1/workspaces").json())
+    with invitee_page.expect_response(
+        lambda r: r.request.method == "POST" and "/api/v1/invitations/" in r.url and r.url.endswith("/accept")
+    ) as accepted:
+        accept.click()
+    assert accepted.value.ok, accepted.value.text()
+    assert accepted.value.json()["id"] == ws
+    expect(accept).to_have_count(0)
+    assert any(w["id"] == ws for w in member.request.get("/api/v1/workspaces").json())
+    invitee_page.close()
     project = next(p for p in api.get(base + "/projects").json() if p["project_key"] == "PILOT")
     project = api.get("/api/v1/projects/" + project["id"]).json()
     stages = {s["category"]: s["id"] for s in project["statuses"]}
@@ -265,7 +283,7 @@ with sync_playwright() as playwright:
         select = dialog.get_by_label("Assignee", exact=False)
         select.select_option(person["id"])
         with page.expect_response(lambda r: r.request.method == "PATCH" and "/issues/" in r.url) as update:
-            dialog.get_by_role("button", name="Save", exact=True).click()
+            issue_edit_action(dialog, "Save").click()
         assert update.value.ok
         expect(dialog.get_by_role("button", name="Edit issue")).to_be_visible()
         page.keyboard.press("Escape")
@@ -276,7 +294,7 @@ with sync_playwright() as playwright:
     page.get_by_role("dialog").get_by_role("button", name="Edit issue").click()
     page.get_by_label("Status", exact=True).select_option(stages["Done"])
     with page.expect_response(lambda r: r.request.method == "PATCH" and "/issues/" in r.url) as update:
-        page.get_by_role("dialog").get_by_role("button", name="Save", exact=True).click()
+        issue_edit_action(page.get_by_role("dialog"), "Save").click()
     assert update.value.ok
     expect(page.get_by_role("dialog").get_by_role("button", name="Edit issue")).to_be_visible()
     page.keyboard.press("Escape")
@@ -291,7 +309,7 @@ with sync_playwright() as playwright:
     card.click()
     board_issue = page.get_by_role("dialog", name="PILOT-2", exact=True)
     expect(board_issue.get_by_role("heading", name="Prepare notes")).to_be_visible()
-    expect(board_issue.get_by_text("Assignee", exact=True).locator("..").locator("dd")).to_have_text("Ada")
+    expect(board_issue.get_by_text("Assignee", exact=True).locator("..").locator("dd")).to_contain_text("Ada")
     expect(board_issue.get_by_role("combobox")).to_have_count(0)
     expect(board_issue.get_by_role("textbox")).to_have_count(0)
     expect(board_issue.get_by_role("button", name="Delete issue")).to_have_count(0)
@@ -306,7 +324,7 @@ with sync_playwright() as playwright:
     page.keyboard.press("Escape")
     expect(confirmation).not_to_be_visible()
     expect(board_issue.get_by_label("Title", exact=True)).to_have_value("Discard this title")
-    board_issue.get_by_role("button", name="Cancel", exact=True).click()
+    issue_edit_action(board_issue, "Cancel").click()
     expect(board_issue.get_by_role("heading", name="Prepare notes")).to_be_visible()
     original = api.get(issue_api).json()
     assert original["title"] == "Prepare notes" and original["priority"] != "High"
@@ -323,12 +341,12 @@ with sync_playwright() as playwright:
     page.route(issue_route, lambda route: route.fulfill(
         status=503, json={"error": {"message": "Try saving again."}},
     ) if route.request.method == "PATCH" else route.fallback())
-    board_issue.get_by_role("button", name="Save", exact=True).click()
+    issue_edit_action(board_issue, "Save").click()
     expect(board_issue.get_by_role("alert")).to_have_text("Try saving again.")
     expect(board_issue.get_by_label("Title", exact=True)).to_have_value("Prepare updated notes")
     page.unroute(issue_route)
     with page.expect_response(lambda r: r.request.method == "PATCH" and r.url.endswith(issue_api)) as update:
-        board_issue.get_by_role("button", name="Save", exact=True).click()
+        issue_edit_action(board_issue, "Save").click()
     assert update.value.ok
     saved_fields = update.value.request.post_data_json
     assert saved_fields == {

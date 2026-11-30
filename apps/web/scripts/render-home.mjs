@@ -24,7 +24,8 @@ const vite = await createServer({
 });
 try {
   const { StaticRouter } = await vite.ssrLoadModule("react-router-dom");
-  const { LandingPage } = await vite.ssrLoadModule("/src/pages/LandingPage.tsx");
+  const { LandingPage, LANDING_DESCRIPTION, LANDING_FAQS, LANDING_FEATURES } =
+    await vite.ssrLoadModule("/src/pages/LandingPage.tsx");
   const base = vite.config.base;
   const canonical = site && new URL(base, site);
   const markup = renderToStaticMarkup(createElement(StaticRouter, {
@@ -39,50 +40,23 @@ try {
     applicationCategory: "BusinessApplication",
     operatingSystem: "Web, Linux, Docker",
     isAccessibleForFree: true,
-    description:
-      "Open-source, self-hosted Jira alternative for issue tracking, Kanban boards, and sprint planning.",
+    description: LANDING_DESCRIPTION,
     offers: {
       "@type": "Offer",
       price: "0",
       priceCurrency: "USD",
     },
-    featureList: [
-      "Custom Kanban workflows and organization templates",
-      "Sprint planning and backlog management",
-      "Issue forms and required custom fields",
-      "Self-hosted Rust API and PostgreSQL storage",
-    ],
+    featureList: LANDING_FEATURES.map(({ title }) => title),
     ...(canonical ? { url: canonical.href } : {}),
   };
   const faqPage = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
-    mainEntity: [
-      {
-        "@type": "Question",
-        name: "Is Kanbrix a free, open-source Jira alternative?",
-        acceptedAnswer: {
-          "@type": "Answer",
-          text: "Yes. Kanbrix is open-source issue tracking and project management software you can self-host for free on your own servers or Docker.",
-        },
-      },
-      {
-        "@type": "Question",
-        name: "How do teams self-host Kanbrix?",
-        acceptedAnswer: {
-          "@type": "Answer",
-          text: "Deploy Kanbrix with Docker Compose or run the Rust API binary with PostgreSQL and the React frontend behind your reverse proxy.",
-        },
-      },
-      {
-        "@type": "Question",
-        name: "Does Kanbrix support Kanban boards, sprints, and custom workflows?",
-        acceptedAnswer: {
-          "@type": "Answer",
-          text: "Yes. Every project can use organization templates or custom columns, workflow transitions, sprint planning, and custom issue fields.",
-        },
-      },
-    ],
+    mainEntity: LANDING_FAQS.map(({ question, answer }) => ({
+      "@type": "Question",
+      name: question,
+      acceptedAnswer: { "@type": "Answer", text: answer },
+    })),
   };
   const serializeLd = (data) => JSON.stringify(data).replaceAll("<", "\\u003c");
   const headTags = [

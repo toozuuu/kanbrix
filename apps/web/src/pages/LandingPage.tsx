@@ -2,30 +2,67 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DemoBoard, initial, stages, tasks, type BoardProps } from "./DemoBoard";
 import type { ComponentType } from "react";
 import { Link } from "react-router-dom";
-import { ArrowDown, ArrowRight, Check, ChevronDown, Columns3, GitBranch, List, RotateCcw, Share2 } from "lucide-react";
+import {
+  ArrowDown, ArrowRight, Check, ChevronDown, ClipboardList, Columns3, FileText,
+  GitBranch, List, RotateCcw, Server, Share2, SlidersHorizontal, Terminal,
+} from "lucide-react";
 import { useDocumentMeta } from "../lib/useDocumentMeta";
+import { version as featuredVersion } from "../../package.json";
 import "./landing.css";
 
-const FEATURES = [
+const stableVersion = "0.1.0";
+
+export const LANDING_DESCRIPTION =
+  "Self-host Kanbrix, an open-source Jira alternative with Kanban and Scrum boards, project docs, built-in time tracking, and an MCP connector.";
+
+export const LANDING_FEATURES = [
   {
-    title: "Custom Kanban workflows",
-    body: "Define workflow columns, transition rules, and reusable organization templates tailored to each team.",
+    icon: FileText,
+    title: "Project docs and @mentions",
+    body: "Write release notes, decisions, and handoffs in the same project as your issues.",
+    details: [
+      "Share documents with a direct link and revisit earlier versions.",
+      "Mention a teammate in a doc, issue description, or comment. The notification opens the item where you mentioned them.",
+    ],
   },
   {
-    title: "Sprint planning & backlog",
-    body: "Prioritize your backlog, plan sprints, and track team velocity and burndown without configuration bloat.",
+    icon: Terminal,
+    title: "Development tools and MCP",
+    body: "Start development and track time from the ticket.",
+    details: [
+      "Copy ticket context for your coding tool or Git commands for a branch or commit.",
+      "Use the local MCP connector to read tickets, create follow-up issues, and post progress from your coding assistant.",
+      "Run a built-in timer and review logged time alongside estimates and story points.",
+      "Check the ticket’s automation history for recent events and their outcomes.",
+    ],
+    guide: {
+      href: "https://github.com/toozuuu/kanbrix/blob/main/docs/MCP.md",
+      label: "Set up the MCP connector",
+    },
   },
   {
-    title: "Issue forms & custom fields",
-    body: "Enforce required fields, issue types, and priorities across your workspace while allowing project overrides.",
+    icon: Columns3,
+    title: "Kanban and Scrum boards",
+    body: "Start with a Kanban or Scrum template, customize workflow columns, and use backlog, sprint planning, and reports as your team needs them.",
   },
   {
-    title: "Self-hosted Rust & PostgreSQL",
-    body: "Run a fast, single-binary Rust API backed by PostgreSQL with real-time board updates and full data ownership.",
+    icon: ClipboardList,
+    title: "My Work",
+    body: "See your open assignments across projects in one workspace, with their status and due date.",
+  },
+  {
+    icon: SlidersHorizontal,
+    title: "Issue forms and custom fields",
+    body: "Set required fields, issue types, and priorities across your workspace, with overrides for individual projects.",
+  },
+  {
+    icon: Server,
+    title: "Self-hosted with Docker",
+    body: "Run Kanbrix on your infrastructure with Docker Compose, a Rust API, and PostgreSQL.",
   },
 ];
 
-const FAQS = [
+export const LANDING_FAQS = [
   {
     question: "Is Kanbrix a free, open-source Jira alternative?",
     answer:
@@ -39,7 +76,22 @@ const FAQS = [
   {
     question: "Does Kanbrix support Kanban boards, sprints, and custom workflows?",
     answer:
-      "Yes. Every project can use organization templates or custom columns, workflow transitions, sprint planning, and custom issue fields.",
+      "Yes. Start with a Kanban or Scrum template and customize your columns and transitions. Use the backlog, sprint planning, and reports to track your team’s work.",
+  },
+  {
+    question: "Where can I mention teammates?",
+    answer:
+      "Type @ in a ticket description, comment, or project doc to mention a teammate. They get an in-app notification that opens the corresponding ticket, comment, or document.",
+  },
+  {
+    question: "Which coding assistants can connect through MCP?",
+    answer:
+      "The local Model Context Protocol (MCP) connector works with Cursor, GitHub Copilot Chat in VS Code, and Claude Code. It connects to one configured Kanbrix workspace and follows the permissions of its account.",
+  },
+  {
+    question: "Can I track time without a separate app?",
+    answer:
+      "Yes. Start and stop the built-in timer on a ticket. Kanbrix saves the time entry and shows the ticket’s total logged time.",
   },
 ];
 
@@ -47,9 +99,8 @@ const useBoardLayoutEffect = typeof window === "undefined" ? useEffect : useLayo
 
 export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean }) {
   useDocumentMeta({
-    title: "Kanbrix | Open-Source Jira Alternative",
-    description:
-      "Kanbrix is an open-source, self-hosted Jira alternative. Track issues, manage Kanban boards, and plan sprints with a Rust and React app.",
+    title: "Kanbrix | Self-Hosted Jira Alternative",
+    description: LANDING_DESCRIPTION,
   });
   const [positions, setPositions] = useState(initial);
   const [list, setList] = useState(false);
@@ -149,10 +200,14 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
       <section className="launch-hero">
         <div className="launch-copy">
           <h1>Your board.<br/><em>Your rules.</em></h1>
-          <p>Plan sprints and track issues on a board your team controls. Kanbrix is open source and runs on your own infrastructure.</p>
+          <p>Plan sprints, track issues, and write project docs in one workspace. Kanbrix is open source and runs on your own infrastructure.</p>
           <div className="launch-actions">{marketingOnly
             ? <a href={import.meta.env.BASE_URL + "install/"}>Install with Docker <ArrowRight size={17}/></a>
             : <Link to="/register">Create an account <ArrowRight size={17}/></Link>}<a href="#demo">Explore the board <ArrowDown size={15}/></a></div>
+          <div className="launch-release">
+            <a href={`https://github.com/toozuuu/kanbrix/releases/tag/v${stableVersion}`}>Stable release v{stableVersion}</a>
+            {featuredVersion !== stableVersion && <span>Features shown from v{featuredVersion}</span>}
+          </div>
         </div>
         <div className="release-preview">
           <div className="release-heading"><span><GitBranch size={16}/> Release workflow</span><span className="release-key">{tasks[0].key}</span></div>
@@ -178,7 +233,7 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
           </div>
         </div>
       </section>
-      <section ref={demo} id="demo" className="launch-demo" aria-label="Interactive sample board">
+      <section ref={demo} id="demo" className="board-surface launch-demo" aria-label="Interactive sample board">
         <div className="demo-title"><div><p>Interactive demo</p><h2>Release board</h2></div>
           <div className="demo-tools">
             <button aria-pressed={!list} onClick={() => changeView(false)}><Columns3 size={15}/>Board</button>
@@ -198,25 +253,29 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
       </section>
       <section id="features" className="launch-section" aria-labelledby="features-heading">
         <div className="launch-section-head">
-          <p>Why Kanbrix</p>
-          <h2 id="features-heading">Open-source issue tracking built for engineering teams</h2>
+          <h2 id="features-heading">Project planning and development tools</h2>
         </div>
         <div className="launch-features">
-          {FEATURES.map((feature) => (
-            <article key={feature.title} className="launch-feature-card">
-              <h3>{feature.title}</h3>
+          {LANDING_FEATURES.map(({ icon: Icon, ...feature }) => (
+            <article key={feature.title} className="launch-feature-card" data-featured={feature.details ? true : undefined}>
+              <h3><Icon size={20} aria-hidden="true"/>{feature.title}</h3>
               <p>{feature.body}</p>
+              {feature.details && (
+                <ul>
+                  {feature.details.map(detail => <li key={detail}>{detail}</li>)}
+                </ul>
+              )}
+              {feature.guide && <a className="launch-feature-link" href={feature.guide.href}>{feature.guide.label}<ArrowRight size={15} aria-hidden="true"/></a>}
             </article>
           ))}
         </div>
       </section>
       <section id="faq" className="launch-section" aria-labelledby="faq-heading">
         <div className="launch-section-head">
-          <p>FAQ</p>
           <h2 id="faq-heading">Frequently asked questions</h2>
         </div>
         <div className="launch-faq">
-          {FAQS.map((item) => (
+          {LANDING_FAQS.map((item) => (
             <details key={item.question} className="launch-faq-item">
               <summary>{item.question}<ChevronDown size={18} aria-hidden="true"/></summary>
               <p>{item.answer}</p>

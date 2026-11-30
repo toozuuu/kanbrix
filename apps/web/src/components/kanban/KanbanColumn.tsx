@@ -87,14 +87,13 @@ export function KanbanColumn({
 
   return (
     <section data-drop-active={isOver || undefined} ref={setNodeRef} aria-label={status.name} className={cn(
-      "motion-board-column cursor-default flex w-[min(17rem,78vw)] shrink-0 flex-col rounded-[var(--card-radius)] border border-border/75 bg-secondary/45 shadow-[var(--shadow-sm)] transition-colors",
-      overWip && "border-amber-500/70 bg-amber-500/[0.04]",
-      isOver && "border-primary/50 bg-primary/5 ring-2 ring-primary/15",
+      "board-column motion-board-column flex min-w-[min(16rem,78vw)] grow basis-0 cursor-default flex-col p-3",
+      overWip && "ring-1 ring-inset ring-amber-500/70",
     )}>
-      <div className="flex shrink-0 items-center justify-between gap-1 border-b border-border/50 px-3.5 py-2.5">
+      <div className="flex min-h-6 shrink-0 items-center justify-between gap-1">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <span className={cn("h-2.5 w-2.5 rounded-full shrink-0", getStatusColor(status.category))} />
-          <h3 className="truncate text-sm font-semibold text-foreground">
+          <span className={cn("board-status-dot", getStatusColor(status.category))} aria-hidden="true" />
+          <h3 className="board-column-title truncate">
             {status.name}
           </h3>
           <span
@@ -177,7 +176,7 @@ export function KanbanColumn({
         className={cn("min-h-3", needsScroll && "overflow-y-auto")}
         style={needsScroll ? { maxHeight: scrollHeight } : undefined}
       >
-        <div ref={cardList} className={cn("relative space-y-2 px-2 pb-1", onAddIssueToStatus && issues.length ? "pt-4" : "pt-1")}>
+        <div ref={cardList} className="relative space-y-2 pb-2 pt-2.5">
           <SortableContext items={issues.map((i) => i.id)} strategy={verticalListSortingStrategy}>
             {issues.map((issue) => (
               <div key={issue.id} className="relative">
@@ -191,14 +190,14 @@ export function KanbanColumn({
       </div>
       {loadMore && (
         <button type="button" onClick={loadMore} aria-label={`Load more ${status.name} issues`} disabled={loadingMore}
-          className="mx-2 min-h-10 rounded-md border border-border/80 px-2 text-sm font-medium text-primary hover:bg-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60">
+          className="min-h-10 rounded-md border border-border/80 px-2 text-sm font-medium text-primary hover:bg-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60">
           {loadingMore ? "Loading issues…" : "Load more issues"}
         </button>
       )}
       {onAddIssueToStatus && <button type="button"
         onClick={() => onAddIssueToStatus(status.id)}
         aria-label={`Add issue to ${status.name}`}
-        className="min-h-10 m-2 mt-1 inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-dashed border-border/80 bg-card/50 px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/60 hover:bg-card hover:text-primary"
+        className="mt-1 inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-card hover:text-primary"
       >
         <Plus size={14} aria-hidden="true" /> Add issue
       </button>}
