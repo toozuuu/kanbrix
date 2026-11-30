@@ -89,7 +89,7 @@ export function MembersPage() {
             {members.map((m) => (
               <tr key={m.user_id} className="hover:bg-accent/30 transition-colors">
                 <td className="py-3 px-4 flex items-center gap-2.5">
-                  <Avatar name={m.name} size="sm" />
+                  <Avatar name={m.name} src={m.avatar_url} size="sm" />
                   <span className="font-semibold text-foreground">{m.name}</span>
                 </td>
                 <td className="py-3 px-4 text-muted-foreground">{m.email}</td>

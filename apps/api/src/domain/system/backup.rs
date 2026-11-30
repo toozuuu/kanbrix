@@ -1,8 +1,4 @@
-use crate::common::{
-    auth::AuthenticatedUser,
-    error::AppError,
-    state::AppState,
-};
+use crate::common::{auth::AuthenticatedUser, error::AppError, state::AppState};
 use axum::{
     body::Body,
     extract::{Path, State},
@@ -254,7 +250,9 @@ async fn download_backup(
     .ok_or_else(|| AppError::NotFound("Backup unavailable".into()))?;
     let (status, filename, storage_key) = row;
     if status != "ready" {
-        return Err(AppError::BadRequest("Backup is not ready to download".into()));
+        return Err(AppError::BadRequest(
+            "Backup is not ready to download".into(),
+        ));
     }
     let path = backup_root().join(storage_key);
     let mut file = tokio::fs::File::open(&path)
@@ -346,7 +344,10 @@ async fn create_backup(
     .await?)
 }
 
-async fn build_backup_archive(id: Uuid, database_url: &str) -> Result<(String, String, i64), AppError> {
+async fn build_backup_archive(
+    id: Uuid,
+    database_url: &str,
+) -> Result<(String, String, i64), AppError> {
     let root = backup_root();
     let work = root.join(format!(".work-{id}"));
     let filename = format!(

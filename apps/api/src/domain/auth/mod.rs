@@ -1,3 +1,4 @@
+pub mod avatar;
 pub mod dto;
 pub mod handlers;
 pub mod preferences;
@@ -18,4 +19,11 @@ pub fn routes() -> Router<AppState> {
             get(preferences::read).put(preferences::save),
         )
         .route("/me", get(handlers::me))
+        .route(
+            "/avatar",
+            post(avatar::upload).delete(avatar::remove).layer(
+                axum::extract::DefaultBodyLimit::max(avatar::MAX_BYTES + 65536),
+            ),
+        )
+        .route("/avatars/{user_id}", get(avatar::download))
 }

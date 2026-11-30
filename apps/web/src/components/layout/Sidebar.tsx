@@ -114,7 +114,7 @@ export function Sidebar({ collapsed, onCollapsedChange }: {
             </button>)}
           </div>}
           {user && <div className="flex items-center justify-center gap-2">
-            {!collapsed && <><Avatar name={user.name} size="md"/><div className="min-w-0 flex-1">
+            {!collapsed && <><Avatar name={user.name} src={user.avatar_url} size="md"/><div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold">{user.name}</p><p className="truncate text-xs text-muted-foreground">{user.email}</p>
             </div></>}
             <button onClick={() => setShowLogoutConfirm(true)} title="Log out" className="grid h-9 w-9 place-items-center rounded-md text-muted-foreground hover:bg-secondary hover:text-destructive"><LogOut size={16}/></button>
