@@ -95,14 +95,6 @@ pub async fn register(
     .await
     .map_err(AppError::DatabaseError)?;
 
-    let joined_workspace_id = accept_invitation(
-        &mut tx,
-        user_row.id,
-        &user_row.email,
-        payload.invitation_token.as_deref(),
-    )
-    .await?;
-
     // Create session
     let (token, token_hash) = generate_session_token();
     let expires_at = Utc::now() + Duration::hours(state.config.session_ttl_hours);
@@ -121,6 +113,13 @@ pub async fn register(
     .map_err(AppError::DatabaseError)?;
 
     tx.commit().await.map_err(AppError::DatabaseError)?;
+
+    let _ = crate::domain::workspaces::handlers::deliver_pending_invitation_notifications(
+        &state.pool,
+        user_row.id,
+        &user_row.email,
+    )
+    .await;
 
     let mut cookie = Cookie::new(SESSION_COOKIE_NAME, token);
     cookie.set_path("/");
@@ -146,7 +145,7 @@ pub async fn register(
             StatusCode::CREATED,
             Json(AuthResponse {
                 user: user_resp,
-                joined_workspace_id,
+                joined_workspace_id: None,
             }),
         ),
     ))
@@ -198,13 +197,6 @@ pub async fn login(
     }
 
     let mut tx = state.pool.begin().await?;
-    let joined_workspace_id = accept_invitation(
-        &mut tx,
-        user.id,
-        &user.email,
-        payload.invitation_token.as_deref(),
-    )
-    .await?;
 
     let (token, token_hash) = generate_session_token();
     let expires_at = Utc::now() + Duration::hours(state.config.session_ttl_hours);
@@ -223,6 +215,13 @@ pub async fn login(
     .map_err(AppError::DatabaseError)?;
 
     tx.commit().await?;
+
+    let _ = crate::domain::workspaces::handlers::deliver_pending_invitation_notifications(
+        &state.pool,
+        user.id,
+        &user.email,
+    )
+    .await;
 
     let mut cookie = Cookie::new(SESSION_COOKIE_NAME, token);
     cookie.set_path("/");
@@ -248,44 +247,10 @@ pub async fn login(
             StatusCode::OK,
             Json(AuthResponse {
                 user: user_resp,
-                joined_workspace_id,
+                joined_workspace_id: None,
             }),
         ),
     ))
-}
-
-async fn accept_invitation(
-    db: &mut sqlx::PgConnection,
-    user_id: Uuid,
-    email: &str,
-    token: Option<&str>,
-) -> Result<Option<Uuid>, AppError> {
-    let Some(token) = token else { return Ok(None) };
-    let (workspace_id, role) = sqlx::query_as::<_, (Uuid, String)>(
-        "UPDATE workspace_invitations SET accepted_at = NOW()
-         WHERE token_hash = $1 AND email = $2 AND expires_at > NOW()
-           AND accepted_at IS NULL
-         RETURNING workspace_id, role",
-    )
-    .bind(hash_token(token))
-    .bind(email.to_ascii_lowercase())
-    .fetch_optional(&mut *db)
-    .await?
-    .ok_or_else(|| {
-        AppError::BadRequest("Use the email address on a valid invitation link.".into())
-    })?;
-
-    sqlx::query(
-        "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, $3)
-         ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = EXCLUDED.role
-         WHERE workspace_members.role <> 'Owner'",
-    )
-    .bind(workspace_id)
-    .bind(user_id)
-    .bind(role)
-    .execute(&mut *db)
-    .await?;
-    Ok(Some(workspace_id))
 }
 
 #[utoipa::path(post,path="/api/v1/auth/logout",responses((status=204)))]

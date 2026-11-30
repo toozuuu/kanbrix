@@ -1,3 +1,4 @@
+pub mod avatar;
 pub mod configuration;
 pub mod dto;
 pub mod email;
@@ -25,6 +26,13 @@ pub fn routes() -> Router<AppState> {
                 .patch(handlers::update_workspace)
                 .delete(handlers::delete_workspace),
         )
+        .route(
+            "/{workspace_id}/avatar",
+            post(avatar::upload).delete(avatar::remove).layer(
+                axum::extract::DefaultBodyLimit::max(avatar::MAX_BYTES + 65536),
+            ),
+        )
+        .route("/{workspace_id}/avatar/file", get(avatar::download))
         .route(
             "/{workspace_id}/configuration",
             get(configuration::read).put(configuration::publish),
@@ -77,5 +85,21 @@ pub fn routes() -> Router<AppState> {
         .route("/{workspace_id}/search", get(search::search))
         .route("/{workspace_id}/my-work", get(my_work::list))
         .route("/{workspace_id}/members", get(handlers::list_members))
+        .route(
+            "/{workspace_id}/members/{user_id}",
+            axum::routing::delete(handlers::remove_member),
+        )
         .route("/{workspace_id}/invitations", post(handlers::invite_member))
+}
+
+pub fn invitation_routes() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/{invitation_id}/accept",
+            post(handlers::accept_invitation),
+        )
+        .route(
+            "/{invitation_id}/decline",
+            post(handlers::decline_invitation),
+        )
 }

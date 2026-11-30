@@ -11,6 +11,7 @@ export type Workspace = {
   name: string;
   slug: string;
   owner_id: string;
+  avatar_url?: string | null;
   role: 'Owner' | 'Admin' | 'Member' | 'Viewer';
   created_at: string;
   updated_at: string;
@@ -28,7 +29,7 @@ export type WorkspaceMember = {
 export type IssueStatus = {
   id: string;
   name: string;
-  category: 'Backlog' | 'Todo' | 'InProgress' | 'InReview' | 'Done';
+  category: string;
   position: number;
   wip_limit?: number | null;
 };
@@ -39,6 +40,7 @@ export type Project = {
   name: string;
   project_key: string;
   description?: string | null;
+  theme_color?: string | null;
   issue_counter: number;
   archived_at?: string | null;
   created_at: string;

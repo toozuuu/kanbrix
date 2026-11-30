@@ -105,7 +105,7 @@ function Editor({
     });
   }
   return (
-    <section className="rounded-2xl border border-border/75 bg-card p-5 sm:p-6 space-y-3 shadow-[var(--shadow-sm)]">
+    <section className="space-y-3 rounded-xl border border-border/70 bg-card p-4 shadow-[var(--shadow-sm)]">
       {tokenAction !== null && <ConfirmAction title={tokenAction ? "Rotate feed token?" : "Revoke feed token?"} description="Clients using the current token will lose access." action={tokenAction ? "Rotate token" : "Revoke token"} onCancel={() => setTokenAction(null)} onConfirm={() => changeToken(tokenAction)} />}
       <h2 className="font-semibold">Integrations and automation</h2>
       <fieldset className="space-y-3" disabled={busy}>

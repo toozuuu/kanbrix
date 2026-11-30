@@ -197,7 +197,7 @@ describe("Attachments component", () => {
       expect(screen.getByRole("img", { name: "shot.png" })).toHaveAttribute("src", blobUrl);
     });
     expect(fetch).toHaveBeenCalledWith(
-      "/api/v1/issues/test-issue-id/attachments/img-1?inline=1",
+      "/api/v1/issues/test-issue-id/attachments/img-1?inline=true",
       { credentials: "include" },
     );
   });

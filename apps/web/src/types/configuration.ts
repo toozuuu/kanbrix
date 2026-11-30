@@ -14,6 +14,10 @@ export interface WorkflowColumn {
   name: string;
   category: string;
 }
+export interface WorkflowCategory {
+  name: string;
+  bucket: string;
+}
 export interface FormOverrides {
   hidden_fields: string[];
   types: string[];
@@ -41,6 +45,7 @@ export interface Configuration {
   priorities: string[];
   fields: CustomField[];
   templates: Template[];
+  categories?: WorkflowCategory[];
 }
 export interface Snapshot {
   revision: number;

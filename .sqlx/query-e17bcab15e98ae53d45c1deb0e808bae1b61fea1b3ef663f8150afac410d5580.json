@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT w.id, w.name, w.slug, w.owner_id, wm.role, w.created_at, w.updated_at\n        FROM workspaces w\n        JOIN workspace_members wm ON w.id = wm.workspace_id\n        WHERE wm.user_id = $1\n        ORDER BY w.name ASC\n        ",
+  "query": "\n        SELECT id, name, slug, owner_id, avatar_url, created_at, updated_at\n        FROM workspaces\n        WHERE id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -49,12 +49,12 @@
       },
       {
         "ordinal": 4,
-        "name": "role",
-        "type_info": "Varchar",
+        "name": "avatar_url",
+        "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "workspace_members",
-            "name": "role"
+            "table": "workspaces",
+            "name": "avatar_url"
           }
         }
       },
@@ -91,10 +91,10 @@
       false,
       false,
       false,
-      false,
+      true,
       false,
       false
     ]
   },
-  "hash": "d4a92eefd88e906d2f535e9b6fd642d49628f3784f9c74fb7254b874efa6d925"
+  "hash": "e17bcab15e98ae53d45c1deb0e808bae1b61fea1b3ef663f8150afac410d5580"
 }

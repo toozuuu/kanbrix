@@ -71,7 +71,13 @@ export function Sidebar({ collapsed, onCollapsedChange }: {
                 {"Active project"}
               </label>
               {currentProject && (
-                <span aria-hidden="true" className="max-w-full rounded border border-border px-1.5 py-0.5 text-xs font-mono text-muted-foreground [overflow-wrap:anywhere]">
+                <span aria-hidden="true" className="inline-flex max-w-full items-center gap-1.5 rounded border border-border px-1.5 py-0.5 text-xs font-mono text-muted-foreground [overflow-wrap:anywhere]">
+                  {currentProject.theme_color ? (
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: currentProject.theme_color }}
+                    />
+                  ) : null}
                   {currentProject.project_key}
                 </span>
               )}

@@ -106,21 +106,21 @@ export function BackupSettings() {
     || retentionCount !== settingsQuery.data.retention_count;
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-start gap-3">
-        <span className="mt-0.5 grid h-9 w-9 place-items-center rounded-lg bg-secondary text-foreground">
+    <div className="space-y-3">
+      <div className="flex items-start gap-2.5">
+        <span className="mt-0.5 grid h-8 w-8 place-items-center rounded-md bg-secondary text-foreground">
           <HardDrive className="h-4 w-4" aria-hidden="true" />
         </span>
-        <div className="min-w-0 space-y-1">
-          <h3 className="text-base font-semibold">Instance backups</h3>
-          <p className="text-sm text-muted-foreground">
-            Create downloadable archives of PostgreSQL and uploaded files. Restore remains a manual ops step.
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold">Instance backups</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Downloadable archives of PostgreSQL and uploads. Restore remains a manual ops step.
           </p>
         </div>
       </div>
 
       <form
-        className="space-y-4 rounded-xl border border-border/70 bg-secondary/20 p-4"
+        className="space-y-3 rounded-lg border border-border/60 bg-secondary/20 p-3"
         onSubmit={event => {
           event.preventDefault();
           saveSettings.mutate();

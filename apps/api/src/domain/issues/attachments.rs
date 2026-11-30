@@ -21,7 +21,20 @@ pub struct Attachment {
 
 #[derive(Deserialize)]
 pub struct DownloadQuery {
-    inline: Option<bool>,
+    /// Accepts true/false/1/0 from query strings.
+    #[serde(default, deserialize_with = "deserialize_inline_flag")]
+    inline: bool,
+}
+
+fn deserialize_inline_flag<'de, D>(deserializer: D) -> Result<bool, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Option::<String>::deserialize(deserializer)?;
+    Ok(matches!(
+        value.as_deref().map(str::trim).unwrap_or(""),
+        "1" | "true" | "TRUE" | "True" | "yes" | "on"
+    ))
 }
 
 async fn access(s: &AppState, issue: Uuid, user: Uuid) -> Result<(Uuid, String), AppError> {
@@ -203,7 +216,7 @@ pub async fn remove(
     params(
         ("issue" = Uuid, Path, description = "Issue ID"),
         ("id" = Uuid, Path, description = "Attachment ID"),
-        ("inline" = Option<bool>, Query, description = "Serve for in-browser preview when true")
+        ("inline" = Option<bool>, Query, description = "Serve for in-browser preview when true/1")
     ),
     responses((status = 200, content_type = "application/octet-stream"))
 )]
@@ -228,8 +241,7 @@ pub async fn download(
         .await
         .map_err(storage_error)?;
     let encoded: String = name.bytes().map(|b| format!("%{b:02X}")).collect();
-    let inline = query.inline.unwrap_or(false);
-    let disposition = if inline {
+    let disposition = if query.inline {
         format!("inline; filename*=UTF-8''{encoded}")
     } else {
         format!("attachment; filename*=UTF-8''{encoded}")

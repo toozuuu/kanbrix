@@ -18,6 +18,27 @@ pub struct Column {
     pub name: String,
     pub category: String,
 }
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct WorkflowCategory {
+    pub name: String,
+    pub bucket: String,
+}
+fn default_categories() -> Vec<WorkflowCategory> {
+    ["Backlog", "Todo", "InProgress", "InReview", "Done"]
+        .into_iter()
+        .map(|name| WorkflowCategory {
+            name: name.into(),
+            bucket: name.into(),
+        })
+        .collect()
+}
+fn is_builtin_bucket(bucket: &str) -> bool {
+    matches!(
+        bucket,
+        "Backlog" | "Todo" | "InProgress" | "InReview" | "Done"
+    )
+}
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Template {
@@ -63,6 +84,8 @@ pub struct Configuration {
     pub priorities: Vec<String>,
     pub fields: Vec<Field>,
     pub templates: Vec<Template>,
+    #[serde(default = "default_categories")]
+    pub categories: Vec<WorkflowCategory>,
 }
 impl Default for Configuration {
     fn default() -> Self {
@@ -101,7 +124,13 @@ impl Default for Configuration {
                 })
                 .collect(),
             }],
+            categories: default_categories(),
         }
+    }
+}
+impl Configuration {
+    pub fn has_category(&self, name: &str) -> bool {
+        self.categories.iter().any(|c| c.name == name)
     }
 }
 fn invalid(msg: &str) -> AppError {
@@ -182,6 +211,23 @@ impl Configuration {
                 return Err(invalid("Invalid custom field definition"));
             }
         }
+        if self.categories.is_empty()
+            || self.categories.len() > 64
+            || !names(
+                &self
+                    .categories
+                    .iter()
+                    .map(|c| c.name.clone())
+                    .collect::<Vec<_>>(),
+                64,
+            )
+            || self
+                .categories
+                .iter()
+                .any(|c| !is_builtin_bucket(c.bucket.as_str()))
+        {
+            return Err(invalid("Invalid workflow categories"));
+        }
         if !names(
             &self
                 .templates
@@ -203,12 +249,11 @@ impl Configuration {
             if !names(
                 &t.columns.iter().map(|c| c.name.clone()).collect::<Vec<_>>(),
                 64,
-            ) || t.columns.iter().any(|c| {
-                !matches!(
-                    c.category.as_str(),
-                    "Backlog" | "Todo" | "InProgress" | "InReview" | "Done"
-                )
-            }) {
+            ) || t
+                .columns
+                .iter()
+                .any(|c| !self.has_category(c.category.as_str()))
+            {
                 return Err(invalid("Invalid workflow columns"));
             }
         }

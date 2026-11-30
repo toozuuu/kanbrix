@@ -32,6 +32,45 @@ export function getInitials(name: string): string {
     .slice(0, 2);
 }
 
+const WORKSPACE_SLUG_MAX = 50;
+const WORKSPACE_SLUG_CODE_LENGTH = 6;
+
+export function workspaceSlugBase(name: string, maxLength = WORKSPACE_SLUG_MAX - WORKSPACE_SLUG_CODE_LENGTH - 1): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, maxLength)
+    .replace(/-$/g, "");
+}
+
+export function workspaceSlugCode(length = WORKSPACE_SLUG_CODE_LENGTH): string {
+  const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, byte => alphabet[byte % alphabet.length]).join("");
+}
+
+export function extractWorkspaceSlugCode(slug: string, length = WORKSPACE_SLUG_CODE_LENGTH): string | null {
+  const match = slug.toLowerCase().match(new RegExp(`-([a-z0-9]{${length}})$`));
+  return match?.[1] ?? null;
+}
+
+/** Builds `{name-slug}-{uniqueCode}` e.g. `wmp-xxxsfd`. */
+export function workspaceSlugFromName(
+  name: string,
+  uniqueCode: string,
+  maxLength = WORKSPACE_SLUG_MAX,
+): string {
+  const code = uniqueCode.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, WORKSPACE_SLUG_CODE_LENGTH);
+  if (code.length < 2) return workspaceSlugBase(name, maxLength);
+  const baseMax = Math.max(1, maxLength - code.length - 1);
+  const base = workspaceSlugBase(name, baseMax);
+  if (!base) return code;
+  return `${base}-${code}`.slice(0, maxLength);
+}
+
 export function getPriorityColor(priority: string) {
   switch (priority.toLowerCase()) {
     case "urgent":

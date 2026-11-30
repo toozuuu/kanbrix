@@ -104,22 +104,40 @@ export const api = {
         body: JSON.stringify(body),
       }),
     get: (workspaceId: string) => request<Workspace>(`/workspaces/${workspaceId}`),
-    update: (workspaceId: string, body: { name?: string }) =>
+    update: (workspaceId: string, body: { name?: string; slug?: string }) =>
       request<Workspace>(`/workspaces/${workspaceId}`, {
         method: "PATCH",
         body: JSON.stringify(body),
       }),
+    uploadAvatar: (workspaceId: string, file: File) => {
+      const body = new FormData();
+      body.append("file", file);
+      return request<Workspace>(`/workspaces/${workspaceId}/avatar`, { method: "POST", body });
+    },
+    removeAvatar: (workspaceId: string) =>
+      request<Workspace>(`/workspaces/${workspaceId}/avatar`, { method: "DELETE" }),
     delete: (workspaceId: string) =>
       request<void>(`/workspaces/${workspaceId}`, {
         method: "DELETE",
       }),
     members: (workspaceId: string) =>
       request<WorkspaceMember[]>(`/workspaces/${workspaceId}/members`),
-    invite: (workspaceId: string, body: { email: string; role: string }) =>
-      request<{ invitation_link: string; email_sent: boolean }>(`/workspaces/${workspaceId}/invitations`, {
-        method: "POST",
-        body: JSON.stringify(body),
+    removeMember: (workspaceId: string, userId: string) =>
+      request<void>(`/workspaces/${workspaceId}/members/${userId}`, {
+        method: "DELETE",
       }),
+    invite: (workspaceId: string, body: { email: string; role: string }) =>
+      request<{ invitation_link: string; email_sent: boolean; notified_existing_user: boolean }>(
+        `/workspaces/${workspaceId}/invitations`,
+        {
+          method: "POST",
+          body: JSON.stringify(body),
+        },
+      ),
+    acceptInvitation: (invitationId: string) =>
+      request<Workspace>(`/invitations/${invitationId}/accept`, { method: "POST" }),
+    declineInvitation: (invitationId: string) =>
+      request<void>(`/invitations/${invitationId}/decline`, { method: "POST" }),
     activity: (workspaceId: string, issueId?: string) =>
       request<ActivityLog[]>(`/workspaces/${workspaceId}/activity${issueId ? "?issue_id=" + encodeURIComponent(issueId) : ""}`),
     myWork: (workspaceId: string, offset: number) =>
@@ -133,13 +151,13 @@ export const api = {
   projects: {
     list: (workspaceId: string) =>
       request<Project[]>(`/workspaces/${workspaceId}/projects`),
-    create: (workspaceId: string, body: { name: string; project_key: string; template?:string; description?: string }) =>
+    create: (workspaceId: string, body: { name: string; project_key: string; template?:string; description?: string; theme_color?: string | null }) =>
       request<Project>(`/workspaces/${workspaceId}/projects`, {
         method: "POST",
         body: JSON.stringify(body),
       }),
     get: (projectId: string) => request<Project>(`/projects/${projectId}`),
-    update: (projectId: string, body: { name?: string; description?: string }) =>
+    update: (projectId: string, body: { name?: string; description?: string; theme_color?: string | null }) =>
       request<Project>(`/projects/${projectId}`, {
         method: "PATCH",
         body: JSON.stringify(body),

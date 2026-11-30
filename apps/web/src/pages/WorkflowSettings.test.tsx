@@ -13,6 +13,13 @@ vi.mock("../context/useWorkflow", () => ({useWorkflow: () => ({data: {
   ],
 }})}));
 vi.mock("../context/useConfiguration", () => ({useConfiguration: () => ({data:{configuration:{
+  categories:[
+    {name:"Backlog",bucket:"Backlog"},
+    {name:"Todo",bucket:"Todo"},
+    {name:"InProgress",bucket:"InProgress"},
+    {name:"InReview",bucket:"InReview"},
+    {name:"Done",bucket:"Done"},
+  ],
   templates:[{name:"Support", sprints:false, columns:[
     {name:"Inbox",category:"Todo"}, {name:"Ready",category:"Todo"},
   ], transitions:[["Inbox","Ready"]]}],

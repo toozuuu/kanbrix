@@ -97,10 +97,7 @@ pub async fn publish(
         || d.columns.iter().any(|c| {
             c.name.trim().is_empty()
                 || c.name.len() > 64
-                || !matches!(
-                    c.category.as_str(),
-                    "Todo" | "Backlog" | "InReview" | "InProgress" | "Done"
-                )
+                || !cfg.has_category(c.category.as_str())
         })
         || d.transitions.iter().flatten().any(|i| !ids.contains(i))
     {
@@ -182,6 +179,10 @@ pub async fn publish(
     }
     sqlx::query("UPDATE projects SET transitions=$1,sprint_enabled=$2,form_overrides=$4,workflow_revision=workflow_revision+1 WHERE id=$3").bind(json!(d.transitions)).bind(d.sprints).bind(id).bind(sqlx::types::Json(&d.form)).execute(&mut *tx).await?;
     sqlx::query("INSERT INTO activity_logs(workspace_id,actor_id,entity_type,entity_id,action,metadata) VALUES($1,$2,'project',$3,'workflow_published',$4)").bind(ws).bind(user.id).bind(id).bind(json!({"revision":rev+1})).execute(&mut *tx).await?;
+    sqlx::query("SELECT pg_notify('kanbrix_board', $1)")
+        .bind(id.to_string())
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     Ok(Json(true))
 }

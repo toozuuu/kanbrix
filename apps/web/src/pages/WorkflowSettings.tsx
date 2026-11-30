@@ -16,6 +16,7 @@ import {
   type Column,
   type Workflow,
 } from "../context/useWorkflow";
+import { workflowCategories } from "../lib/workflowCategories";
 function newColumnId(): string {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
   // Self-hosted HTTP deployments still support getRandomValues.
@@ -118,8 +119,13 @@ function WorkflowEditor({
         method: "PUT",
         body: JSON.stringify({ ...draft, replacements: Object.fromEntries(removed.filter(column => column.issues > 0).map(column => [column.id, destinations[column.id]])) }),
       });
-      await client.invalidateQueries();
-      toast("Project workflow published", "success");
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["project-workflow", project] }),
+        client.invalidateQueries({ queryKey: ["board-issues"] }),
+        client.invalidateQueries({ queryKey: ["workflow-settings"] }),
+        client.invalidateQueries(),
+      ]);
+      toast("Project workflow published. Board columns updated.", "success");
     } catch (e) {
       toast(e instanceof Error ? e.message : "Publish failed", "error");
     } finally {
@@ -127,7 +133,7 @@ function WorkflowEditor({
     }
   }
   return (
-    <section className="workflow-editor min-w-0 rounded-2xl border border-border/75 bg-card p-5 sm:p-6 space-y-4 shadow-[var(--shadow-sm)]">
+    <section className="workflow-editor min-w-0 space-y-3 rounded-xl border border-border/70 bg-card p-4 shadow-[var(--shadow-sm)]">
       <h2 className="font-semibold">{name} workflow</h2>
       <fieldset
         disabled={!initial.editable || busy}
@@ -175,11 +181,11 @@ function WorkflowEditor({
                 )
               }
             >
-              {["Backlog", "Todo", "InProgress", "InReview", "Done"].map(
-                (v) => (
-                  <option key={v}>{v}</option>
-                ),
-              )}
+              {workflowCategories(cfg).map((v) => (
+                <option key={v.name} value={v.name}>
+                  {v.name}
+                </option>
+              ))}
             </SelectBox>
             </label>
             <label>WIP limit
@@ -234,7 +240,7 @@ function WorkflowEditor({
               {
                 id: newColumnId(),
                 name: "New column",
-                category: "Todo",
+                category: workflowCategories(cfg)[0]?.name ?? "Todo",
                 issues: 0,
               },
             ])
@@ -242,6 +248,9 @@ function WorkflowEditor({
         >
           Add column
         </Button>
+        <p className="text-sm text-muted-foreground">
+          Columns appear on the board after you Preview and Publish this workflow.
+        </p>
         {removed
           .filter((c) => c.issues > 0)
           .map((c) => (

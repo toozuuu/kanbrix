@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, name, slug, owner_id, created_at, updated_at\n        FROM workspaces\n        WHERE id = $1\n        ",
+  "query": "\n        SELECT w.id, w.name, w.slug, w.owner_id, w.avatar_url, wm.role, w.created_at, w.updated_at\n        FROM workspaces w\n        JOIN workspace_members wm ON w.id = wm.workspace_id\n        WHERE wm.user_id = $1\n        ORDER BY w.name ASC\n        ",
   "describe": {
     "columns": [
       {
@@ -49,6 +49,28 @@
       },
       {
         "ordinal": 4,
+        "name": "avatar_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workspaces",
+            "name": "avatar_url"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "role",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "workspace_members",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -59,7 +81,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 7,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -80,9 +102,11 @@
       false,
       false,
       false,
+      true,
+      false,
       false,
       false
     ]
   },
-  "hash": "1dfa6afc0e3b5b6ce205b221dcc01580060bf39b06ced4cf6466905daa63bc5e"
+  "hash": "9fd9bc22d02b515c5b1bc25a87429300b49e18009b3c140567df55377a5d3c76"
 }

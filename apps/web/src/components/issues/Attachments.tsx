@@ -65,7 +65,7 @@ function previewKind(file: Attachment): PreviewKind {
 
 function attachmentUrl(issue: string, id: string, inline = false) {
   const base = `/api/v1/issues/${issue}/attachments/${id}`;
-  return inline ? `${base}?inline=1` : base;
+  return inline ? `${base}?inline=true` : base;
 }
 
 function formatSize(size: number) {
@@ -95,10 +95,17 @@ function useAuthenticatedObjectUrl(url: string | null) {
 
     fetch(url, { credentials: "include" })
       .then(async response => {
-        if (!response.ok) throw new Error("Could not load preview");
+        if (!response.ok) {
+          throw new Error(
+            response.status === 401 || response.status === 403
+              ? "Sign in again to preview this file"
+              : "Could not load preview",
+          );
+        }
         const blob = await response.blob();
+        if (cancelled) return;
         created = URL.createObjectURL(blob);
-        if (!cancelled) setObjectUrl(created);
+        setObjectUrl(created);
       })
       .catch(err => {
         if (!cancelled) {

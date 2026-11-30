@@ -2,18 +2,23 @@ import { ProjectSpinner } from "../components/ui/ProjectSpinner";
 import { SelectBox } from "../components/ui/SelectBox";
 import React, { useState } from "react";
 import { useWorkspace } from "../context/WorkspaceContext";
+import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Modal";
+import { ConfirmModal } from "../components/ui/ConfirmModal";
 import { Input } from "../components/ui/Input";
 import { Avatar } from "../components/ui/Avatar";
 import { useToast } from "../components/ui/Toast";
 import { formatDate } from "../lib/utils";
-import { UserPlus, Shield } from "lucide-react";
+import { UserPlus, Shield, UserMinus } from "lucide-react";
+import type { WorkspaceMember } from "../types";
 
 export function MembersPage() {
   const { currentWorkspace } = useWorkspace();
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
   const workspaceId = currentWorkspace?.id;
   const memberKey = ["workspace-members", workspaceId];
   const memberQuery = useQuery({
@@ -27,7 +32,13 @@ export function MembersPage() {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("Member");
   const [isLoading, setIsLoading] = useState(false);
-  const [invitation, setInvitation] = useState<{ link: string; sent: boolean }>();
+  const [invitation, setInvitation] = useState<{
+    link: string;
+    sent: boolean;
+    notified: boolean;
+  }>();
+  const [removingMember, setRemovingMember] = useState<WorkspaceMember | null>(null);
+  const [removingBusy, setRemovingBusy] = useState(false);
   const { toast } = useToast();
 
   const closeInvite = () => {
@@ -43,7 +54,17 @@ export function MembersPage() {
       setIsLoading(true);
       const result = await api.workspaces.invite(currentWorkspace.id, { email: email.trim(), role });
       setEmail("");
-      setInvitation({ link: result.invitation_link, sent: result.email_sent });
+      setInvitation({
+        link: result.invitation_link,
+        sent: result.email_sent,
+        notified: result.notified_existing_user,
+      });
+      toast(
+        result.notified_existing_user
+          ? "Invitation sent. They’ll see it in Notifications when signed in."
+          : "Invitation created. They can register, then accept it from Notifications.",
+        "success",
+      );
     } catch (err: any) {
       toast(err.message || "Failed to invite member", "error");
     } finally {
@@ -51,11 +72,26 @@ export function MembersPage() {
     }
   };
 
+  const handleRemoveMember = async () => {
+    if (!currentWorkspace || !removingMember) return;
+    try {
+      setRemovingBusy(true);
+      await api.workspaces.removeMember(currentWorkspace.id, removingMember.user_id);
+      toast(`${removingMember.name} removed from the workspace`, "success");
+      setRemovingMember(null);
+      await queryClient.invalidateQueries({ queryKey: memberKey });
+    } catch (err: any) {
+      toast(err.message || "Failed to remove member", "error");
+    } finally {
+      setRemovingBusy(false);
+    }
+  };
+
   const canManage = currentWorkspace?.role === "Owner" || currentWorkspace?.role === "Admin";
+  const canRemoveMembers = currentWorkspace?.role === "Owner";
 
   return (
     <div className="space-y-6">
-      {/* Top Header */}
       <div className="page-header">
         <div>
           <h1 className="page-heading">Team Members</h1>
@@ -74,7 +110,6 @@ export function MembersPage() {
 
       {workspaceId && memberQuery.isPending && <ProjectSpinner size="sm" message="Loading members."/>}
       {memberQuery.isError && <p role="alert">Could not load members. <button className="underline" onClick={() => void memberQuery.refetch()}>Retry</button></p>}
-      {/* Members Table */}
       <div role="region" aria-label="Workspace members" tabIndex={0} className="max-w-full overflow-x-auto rounded-2xl border border-border bg-card shadow-sm">
         <table className="w-full text-left text-xs">
           <thead className="bg-muted/50 border-b border-border text-xs uppercase tracking-wider font-semibold text-muted-foreground">
@@ -83,52 +118,86 @@ export function MembersPage() {
               <th className="py-3 px-4">Email</th>
               <th className="py-3 px-4">Role</th>
               <th className="py-3 px-4">Joined</th>
+              {canRemoveMembers ? <th className="py-3 px-4 text-right">Actions</th> : null}
             </tr>
           </thead>
           <tbody className="divide-y divide-border/60">
-            {members.map((m) => (
-              <tr key={m.user_id} className="hover:bg-accent/30 transition-colors">
-                <td className="py-3 px-4 flex items-center gap-2.5">
-                  <Avatar name={m.name} src={m.avatar_url} size="sm" />
-                  <span className="font-semibold text-foreground">{m.name}</span>
-                </td>
-                <td className="py-3 px-4 text-muted-foreground">{m.email}</td>
-                <td className="py-3 px-4">
-                  <span className="inline-flex items-center gap-1 font-semibold px-2 py-0.5 rounded-full border border-border bg-secondary text-xs">
-                    <Shield className="h-3 w-3 text-primary" />
-                    {m.role}
-                  </span>
-                </td>
-                <td className="py-3 px-4 text-muted-foreground">{formatDate(m.joined_at)}</td>
-              </tr>
-            ))}
+            {members.map((m) => {
+              const canRemove =
+                canRemoveMembers
+                && m.role !== "Owner"
+                && m.user_id !== user?.id
+                && m.user_id !== currentWorkspace?.owner_id;
+              return (
+                <tr key={m.user_id} className="hover:bg-accent/30 transition-colors">
+                  <td className="py-3 px-4">
+                    <div className="flex items-center gap-2.5">
+                      <Avatar name={m.name} src={m.avatar_url} size="sm" />
+                      <span className="font-semibold text-foreground">{m.name}</span>
+                    </div>
+                  </td>
+                  <td className="py-3 px-4 text-muted-foreground">{m.email}</td>
+                  <td className="py-3 px-4">
+                    <span className="inline-flex items-center gap-1 font-semibold px-2 py-0.5 rounded-full border border-border bg-secondary text-xs">
+                      <Shield className="h-3 w-3 text-primary" />
+                      {m.role}
+                    </span>
+                  </td>
+                  <td className="py-3 px-4 text-muted-foreground">{formatDate(m.joined_at)}</td>
+                  {canRemoveMembers ? (
+                    <td className="py-3 px-4 text-right">
+                      {canRemove ? (
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="ghost"
+                          className="gap-1 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          aria-label={`Remove ${m.name}`}
+                          onClick={() => setRemovingMember(m)}
+                        >
+                          <UserMinus className="h-3.5 w-3.5" aria-hidden="true" />
+                          Remove
+                        </Button>
+                      ) : null}
+                    </td>
+                  ) : null}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
 
-      {/* Invite Member Modal */}
       <Modal
         isOpen={isModalOpen}
         onClose={() => { if (!isLoading) closeInvite(); }}
         title="Invite Member to Workspace"
-        description="Invited members will receive access to all projects inside this workspace."
+        description="Invitees get a notification to accept. They join the workspace only after accepting."
       >
         {invitation ? (
           <div className="space-y-4">
-            <p role="status" className="text-sm">{invitation.sent
-              ? "Invitation emailed. The link expires in 7 days."
-              : "Share this link with the invitee. It expires in 7 days."}</p>
-            <Input label="Invitation link" value={invitation.link} readOnly onFocus={event => event.currentTarget.select()} />
+            <p role="status" className="text-sm">
+              {invitation.notified
+                ? "They already have an account. The invite appears in their Notifications to accept or decline. It expires in 7 days."
+                : invitation.sent
+                  ? "Invitation emailed. After they create an account with this email, they can accept it from Notifications."
+                  : "No matching account yet. Share the registration link below. After they sign up, they can accept the invite from Notifications."}
+            </p>
+            {!invitation.notified ? (
+              <Input label="Registration link" value={invitation.link} readOnly onFocus={event => event.currentTarget.select()} />
+            ) : null}
             <div className="flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" onClick={closeInvite}>Done</Button>
-              <Button type="button" onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(invitation.link);
-                  toast("Invitation link copied.", "success");
-                } catch {
-                  toast("Select the invitation link and copy it manually.", "error");
-                }
-              }}>Copy link</Button>
+              {!invitation.notified ? (
+                <Button type="button" onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(invitation.link);
+                    toast("Invitation link copied.", "success");
+                  } catch {
+                    toast("Select the invitation link and copy it manually.", "error");
+                  }
+                }}>Copy link</Button>
+              ) : null}
             </div>
           </div>
         ) : <form onSubmit={handleInvite} className="space-y-4">
@@ -165,6 +234,23 @@ export function MembersPage() {
           </div>
         </form>}
       </Modal>
+
+      <ConfirmModal
+        isOpen={Boolean(removingMember)}
+        onClose={() => {
+          if (!removingBusy) setRemovingMember(null);
+        }}
+        onConfirm={() => void handleRemoveMember()}
+        title="Remove team member"
+        description={
+          removingMember
+            ? `Remove ${removingMember.name} (${removingMember.email}) from this workspace? They will lose access immediately.`
+            : undefined
+        }
+        confirmText="Remove member"
+        variant="destructive"
+        isLoading={removingBusy}
+      />
     </div>
   );
 }

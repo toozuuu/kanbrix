@@ -21,6 +21,7 @@ const MembersPage = lazy(() => import("./pages/MembersPage").then(m => ({ defaul
 const SettingsPage = lazy(() => import("./pages/SettingsPage").then(m => ({ default: m.SettingsPage })));
 const CommandPalette = lazy(() => import("./components/layout/CommandPalette").then(m => ({ default: m.CommandPalette })));
 const KeyboardShortcuts = lazy(() => import("./components/layout/KeyboardShortcuts").then(m => ({ default: m.KeyboardShortcuts })));
+const McpConnectModal = lazy(() => import("./components/layout/McpConnectModal").then(m => ({ default: m.McpConnectModal })));
 const NewIssueModal = lazy(() => import("./components/kanban/NewIssueModal").then(m => ({ default: m.NewIssueModal })));
 const IssueDetailModal = lazy(() => import("./components/issues/IssueDetailModal").then(m => ({ default: m.IssueDetailModal })));
 
@@ -46,6 +47,7 @@ export default function ProtectedLayout() {
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const closeCommandPalette = useCallback(() => setIsCommandPaletteOpen(false), []);
   const [isKeyboardShortcutsOpen, setIsKeyboardShortcutsOpen] = useState(false);
+  const [isMcpConnectOpen, setIsMcpConnectOpen] = useState(false);
   const [issueSelection, setIssueSelection] = useState<IssueSelection | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() =>
@@ -210,19 +212,23 @@ export default function ProtectedLayout() {
     return <Navigate to={issuePath(linkedIssueId)} replace />;
   }
 
+  const brandColor = currentProject?.theme_color || cfg?.accent || "";
+  const branded = Boolean(brandColor && /^#[0-9a-fA-F]{6}$/.test(brandColor));
+
   return (
-    <div style={cfg?.accent ? accentStyle(cfg.accent) : undefined}
-      className={`flex h-dvh w-full flex-col overflow-hidden bg-background text-foreground [--sidebar-width:theme(spacing.14)] ${sidebarCollapsed ? "" : "md:[--sidebar-width:theme(spacing.56)] lg:[--sidebar-width:theme(spacing.64)]"} ${cfg?.accent ? "workspace-brand" : ""}`}>
+    <div style={branded ? accentStyle(brandColor) : undefined}
+      className={`flex h-dvh w-full flex-col overflow-hidden bg-background text-foreground [--sidebar-width:theme(spacing.14)] ${sidebarCollapsed ? "" : "md:[--sidebar-width:theme(spacing.56)] lg:[--sidebar-width:theme(spacing.64)]"} ${branded ? "workspace-brand" : ""}`}>
         <a href="#workspace-content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-card focus:p-3">Skip to workspace content</a>
         <Header
           sidebarCollapsed={sidebarCollapsed}
           onOpenCreateIssue={() => handleOpenCreateIssue()}
           onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
           onOpenKeyboardShortcuts={() => setIsKeyboardShortcutsOpen(true)}
+          onOpenMcpConnect={() => setIsMcpConnectOpen(true)}
         />
       <div className="flex flex-1 min-h-0 overflow-hidden">
         <Sidebar collapsed={sidebarCollapsed} onCollapsedChange={changeSidebarCollapsed} />
-        <main id="workspace-content" tabIndex={-1} className={`min-w-0 flex-1 overflow-y-auto p-3 sm:p-6${isSettingsPage ? " [scrollbar-gutter:stable]" : ""}`}>
+        <main id="workspace-content" tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto p-3 sm:p-6 [scrollbar-gutter:stable]">
           <Suspense fallback={<ProjectSpinner size="sm" message="Loading page…" />}>
             <Routes key={routesKey}>
               <Route
@@ -322,6 +328,15 @@ export default function ProtectedLayout() {
           <KeyboardShortcuts
             isOpen={isKeyboardShortcutsOpen}
             onClose={() => setIsKeyboardShortcutsOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {isMcpConnectOpen && (
+        <Suspense fallback={null}>
+          <McpConnectModal
+            isOpen={isMcpConnectOpen}
+            onClose={() => setIsMcpConnectOpen(false)}
           />
         </Suspense>
       )}

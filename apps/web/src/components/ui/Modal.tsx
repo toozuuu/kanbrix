@@ -13,6 +13,10 @@ export interface ModalProps {
   maxWidth?: "sm" | "md" | "lg" | "xl" | "2xl" | "issue";
 }
 
+function datePickerOpen() {
+  return Boolean(document.querySelector("[data-datefield-picker]"));
+}
+
 export function Modal({
   isOpen,
   onClose,
@@ -52,15 +56,17 @@ export function Modal({
       onCancel={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (event.currentTarget.querySelector("[data-datefield-picker]")) return;
+        if (datePickerOpen()) return;
         onClose();
       }}
       onClick={(event) => {
-        if (event.currentTarget.querySelector("[data-datefield-picker]")) return;
+        if (datePickerOpen()) return;
         if (event.target === event.currentTarget) onClose();
       }}
       className={cn(
-        "fixed left-1/2 top-1/2 z-50 m-0 max-h-[90dvh] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[var(--modal-radius)] border border-border/80 bg-card text-foreground shadow-[var(--shadow-2xl)] focus:outline-none backdrop:bg-black/50 backdrop:backdrop-blur-sm motion-dialog",
+        // inset + margin auto centers without transform, so nested fixed overlays
+        // (date picker) stay viewport-relative and the dialog does not jump.
+        "fixed inset-0 z-50 m-auto h-fit max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-[var(--modal-radius)] border border-border/80 bg-card text-foreground shadow-[var(--shadow-2xl)] focus:outline-none backdrop:bg-black/50 backdrop:backdrop-blur-sm motion-dialog",
         maxWidths[maxWidth],
       )}
     >

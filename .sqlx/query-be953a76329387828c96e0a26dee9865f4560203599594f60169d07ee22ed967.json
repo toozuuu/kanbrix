@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT p.workflow_revision,p.id, p.workspace_id, p.name, p.project_key, p.description,\n               p.issue_counter, p.archived_at, p.created_at, p.updated_at\n        FROM projects p\n        JOIN workspace_members wm ON p.workspace_id = wm.workspace_id\n        WHERE p.id = $1 AND wm.user_id = $2\n        ",
+  "query": "\n        SELECT p.workflow_revision,p.id, p.workspace_id, p.name, p.project_key, p.description,\n               p.theme_color, p.issue_counter, p.archived_at, p.created_at, p.updated_at\n        FROM projects p\n        JOIN workspace_members wm ON p.workspace_id = wm.workspace_id\n        WHERE p.id = $1 AND wm.user_id = $2\n        ",
   "describe": {
     "columns": [
       {
@@ -71,6 +71,17 @@
       },
       {
         "ordinal": 6,
+        "name": "theme_color",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "theme_color"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
         "name": "issue_counter",
         "type_info": "Int4",
         "origin": {
@@ -81,7 +92,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "archived_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -127,11 +138,12 @@
       false,
       false,
       true,
+      true,
       false,
       true,
       false,
       false
     ]
   },
-  "hash": "a8d0ac2292262f33951ad882dc47e150abd352f43e97dd96f8b056f96d025b8f"
+  "hash": "be953a76329387828c96e0a26dee9865f4560203599594f60169d07ee22ed967"
 }

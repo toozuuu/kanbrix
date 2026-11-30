@@ -14,6 +14,11 @@ import { Button } from "../components/ui/Button";
 import { control } from "../components/CustomFields";
 import { useToast } from "../components/ui/Toast";
 import type { Configuration, Snapshot } from "../types/configuration";
+import {
+  BUILTIN_CATEGORY_BUCKETS,
+  defaultWorkflowCategories,
+  workflowCategories,
+} from "../lib/workflowCategories";
 
 function moveItem<T>(items: T[], from: number, to: number): T[] {
   if (
@@ -83,7 +88,12 @@ function Editor({
   snapshot: Snapshot;
   admin: boolean;
 }) {
-    const [draft, setDraft] = useState<Configuration>(snapshot.configuration);
+    const [draft, setDraft] = useState<Configuration>(() => ({
+    ...snapshot.configuration,
+    categories: snapshot.configuration.categories?.length
+      ? snapshot.configuration.categories
+      : defaultWorkflowCategories(),
+  }));
   const [affected, impact] = useState<number>();
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -171,7 +181,7 @@ function Editor({
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   return (
-    <section className="rounded-2xl border border-border/75 bg-card p-5 sm:p-6 space-y-5 shadow-[var(--shadow-sm)]">
+    <section className="space-y-4 rounded-xl border border-border/70 bg-card p-4 shadow-[var(--shadow-sm)]">
       <div>
         <h2 className="font-semibold">{"Organization configuration"}</h2>
         <p className="text-sm text-muted-foreground">
@@ -445,6 +455,104 @@ function Editor({
               />
               Allow delegated project admins to publish workflow overrides
             </label>
+            <div className="space-y-2 rounded-lg border border-border p-3">
+              <h3 className="text-sm font-semibold">Workflow categories</h3>
+              <p className="text-sm text-muted-foreground">
+                Categories label board columns. Each maps to a bucket used for
+                colors and reports.
+              </p>
+              {workflowCategories(draft).map((category, index) => {
+                const usedByTemplate = draft.templates.some(template =>
+                  template.columns.some(column => column.category === category.name),
+                );
+                return (
+                  <div key={`${category.name}-${index}`} className="flex flex-wrap items-center gap-2">
+                    <input
+                      aria-label="Category name"
+                      className={control + " min-w-[8rem] flex-1"}
+                      value={category.name}
+                      onChange={e => {
+                        const nextName = e.target.value;
+                        const previous = category.name;
+                        setPreview(false);
+                        setDraft(current => ({
+                          ...current,
+                          categories: workflowCategories(current).map((item, n) =>
+                            n === index ? { ...item, name: nextName } : item,
+                          ),
+                          templates:
+                            nextName && nextName !== previous
+                              ? current.templates.map(template => ({
+                                  ...template,
+                                  columns: template.columns.map(column =>
+                                    column.category === previous
+                                      ? { ...column, category: nextName }
+                                      : column,
+                                  ),
+                                }))
+                              : current.templates,
+                        }));
+                      }}
+                    />
+                    <SelectBox
+                      fullWidth
+                      aria-label="Category bucket"
+                      value={category.bucket}
+                      onChange={e =>
+                        set(
+                          "categories",
+                          workflowCategories(draft).map((item, n) =>
+                            n === index
+                              ? {
+                                  ...item,
+                                  bucket: e.target.value as typeof category.bucket,
+                                }
+                              : item,
+                          ),
+                        )
+                      }
+                    >
+                      {BUILTIN_CATEGORY_BUCKETS.map(bucket => (
+                        <option key={bucket} value={bucket}>
+                          {bucket}
+                        </option>
+                      ))}
+                    </SelectBox>
+                    <button
+                      type="button"
+                      aria-label="Remove category"
+                      disabled={usedByTemplate || workflowCategories(draft).length <= 1}
+                      title={
+                        usedByTemplate
+                          ? "Remove this category from templates first"
+                          : undefined
+                      }
+                      className="disabled:opacity-40"
+                      onClick={() =>
+                        set(
+                          "categories",
+                          workflowCategories(draft).filter((_, n) => n !== index),
+                        )
+                      }
+                    >
+                      ×
+                    </button>
+                  </div>
+                );
+              })}
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  set("categories", [
+                    ...workflowCategories(draft),
+                    { name: "New category", bucket: "Todo" },
+                  ])
+                }
+              >
+                Add category
+              </Button>
+            </div>
             <p className="text-sm text-muted-foreground">
               New projects use the first template by default. Existing projects
               keep their workflow.
@@ -542,14 +650,10 @@ function Editor({
                           })
                         }
                       >
-                        {[
-                          "Backlog",
-                          "Todo",
-                          "InProgress",
-                          "InReview",
-                          "Done",
-                        ].map((v) => (
-                          <option key={v}>{v}</option>
+                        {workflowCategories(draft).map((v) => (
+                          <option key={v.name} value={v.name}>
+                            {v.name}
+                          </option>
                         ))}
                       </SelectBox>
                       <Button
@@ -598,7 +702,10 @@ function Editor({
                       update({
                         columns: [
                           ...t.columns,
-                          { name: "New column", category: "Todo" },
+                          {
+                            name: "New column",
+                            category: workflowCategories(draft)[0]?.name ?? "Todo",
+                          },
                         ],
                       })
                     }
@@ -634,52 +741,64 @@ function Editor({
                 </div>
               );
             })}
-            <Button
-              size="sm"
-              onClick={() =>
-                set("templates", [
-                  ...draft.templates,
-                  {
-                    name: "New template",
-                    sprints: false,
-                    columns: [
-                      { name: "Open", category: "Todo" },
-                      { name: "Resolved", category: "Done" },
-                    ],
-                  },
-                ])
-              }
-            >
-              Add template
-            </Button>
-            {workflow && project && (
+            <div className="flex flex-wrap gap-2">
               <Button
                 size="sm"
-                variant="secondary"
                 onClick={() =>
                   set("templates", [
                     ...draft.templates,
                     {
-                      name: project.name,
-                      columns: workflow.columns.map(({ name, category }) => ({
-                        name,
-                        category,
-                      })),
-                      sprints: workflow.sprints,
-                      form: workflow.form,
-                      transitions: workflow.transitions.map((edge) =>
-                        edge.map(
-                          (id) =>
-                            workflow.columns.find((c) => c.id === id)!.name,
-                        ),
-                      ),
+                      name: "New template",
+                      sprints: false,
+                      columns: [
+                        {
+                          name: "Open",
+                          category: workflowCategories(draft).find(c => c.bucket === "Todo")?.name
+                            ?? workflowCategories(draft)[0]?.name
+                            ?? "Todo",
+                        },
+                        {
+                          name: "Resolved",
+                          category: workflowCategories(draft).find(c => c.bucket === "Done")?.name
+                            ?? workflowCategories(draft)[0]?.name
+                            ?? "Done",
+                        },
+                      ],
                     },
                   ])
                 }
               >
-                Save current project as template
+                Add template
               </Button>
-            )}
+              {workflow && project && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() =>
+                    set("templates", [
+                      ...draft.templates,
+                      {
+                        name: project.name,
+                        columns: workflow.columns.map(({ name, category }) => ({
+                          name,
+                          category,
+                        })),
+                        sprints: workflow.sprints,
+                        form: workflow.form,
+                        transitions: workflow.transitions.map((edge) =>
+                          edge.map(
+                            (id) =>
+                              workflow.columns.find((c) => c.id === id)!.name,
+                          ),
+                        ),
+                      },
+                    ])
+                  }
+                >
+                  Save current project as template
+                </Button>
+              )}
+            </div>
           </>
         )}
         {tab === "Permissions" && (
