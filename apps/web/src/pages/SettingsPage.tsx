@@ -3,7 +3,7 @@ import { WorkflowSettings } from "./WorkflowSettings";
 import { IntegrationSettings } from "./IntegrationSettings";
 import { OrganizationSettings } from "./OrganizationSettings";
 import { BackupSettings } from "../components/system/BackupSettings";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
@@ -16,6 +16,7 @@ import { Modal } from "../components/ui/Modal";
 import { Building2, SlidersHorizontal, Workflow, Cable, UserRound, Info, Trash2, Pencil } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { Project, Workspace } from "../types";
+import { Avatar } from "../components/ui/Avatar";
 
 const sections = [
   { id: "workspace", label: "Workspace", icon: Building2 },
@@ -39,7 +40,9 @@ export function SettingsPage() {
   } = useWorkspace();
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
   const [workspaceName, setWorkspaceName] = useState(currentWorkspace?.name || "");
   const [isLoading, setIsLoading] = useState(false);
   const [editingWs, setEditingWs] = useState<Workspace | null>(null);
@@ -473,6 +476,66 @@ export function SettingsPage() {
           <div hidden={active !== "personal"} className="space-y-4">
             <section className="rounded-2xl border border-border/75 bg-card p-5 sm:p-6 shadow-[var(--shadow-sm)]">
               <h2 className="mb-4 text-lg font-semibold">Your account</h2>
+              <div className="mb-5 flex flex-wrap items-center gap-4">
+                <Avatar name={user?.name || "You"} src={user?.avatar_url} size="lg" className="h-16 w-16 text-base" />
+                <div className="space-y-2">
+                  <p className="text-sm text-muted-foreground">PNG, JPEG, GIF, or WebP up to 2 MiB.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      ref={avatarInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/gif,image/webp"
+                      className="sr-only"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!file) return;
+                        setAvatarBusy(true);
+                        try {
+                          await api.auth.uploadAvatar(file);
+                          await refreshUser();
+                          toast("Avatar updated", "success");
+                        } catch (err: any) {
+                          toast(err.message || "Could not update avatar", "error");
+                        } finally {
+                          setAvatarBusy(false);
+                        }
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      isLoading={avatarBusy}
+                      onClick={() => avatarInputRef.current?.click()}
+                    >
+                      Change photo
+                    </Button>
+                    {user?.avatar_url ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={avatarBusy}
+                        onClick={async () => {
+                          setAvatarBusy(true);
+                          try {
+                            await api.auth.removeAvatar();
+                            await refreshUser();
+                            toast("Avatar removed", "success");
+                          } catch (err: any) {
+                            toast(err.message || "Could not remove avatar", "error");
+                          } finally {
+                            setAvatarBusy(false);
+                          }
+                        }}
+                      >
+                        Remove
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
               <dl className="grid gap-4 text-sm sm:grid-cols-2">
                 <div><dt className="text-muted-foreground">Name</dt><dd>{user?.name}</dd></div>
                 <div><dt className="text-muted-foreground">Email</dt><dd className="break-words">{user?.email}</dd></div>

@@ -87,6 +87,12 @@ export const api = {
         body: JSON.stringify(body),
       }),
     logout: () => request<void>("/auth/logout", { method: "POST" }),
+    uploadAvatar: (file: File) => {
+      const body = new FormData();
+      body.append("file", file);
+      return request<User>("/auth/avatar", { method: "POST", body });
+    },
+    removeAvatar: () => request<User>("/auth/avatar", { method: "DELETE" }),
   },
 
   // Workspaces
