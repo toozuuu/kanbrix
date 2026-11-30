@@ -1,0 +1,110 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { IssueDetailModal } from "./IssueDetailModal";
+import { api } from "../../lib/api";
+import type { Issue, WorkspaceMember } from "../../types";
+
+vi.mock("../../context/AuthContext", () => ({
+  useAuth: () => ({ user: { id: "author", name: "Author" } }),
+}));
+vi.mock("../../context/WorkspaceContext", () => ({
+  useWorkspace: () => ({ currentWorkspace: { id: "workspace", role: "Member" } }),
+}));
+vi.mock("../../context/useConfiguration", () => ({ useConfiguration: () => ({}) }));
+vi.mock("../../context/useIssueForm", () => ({ useIssueForm: () => undefined }));
+vi.mock("./Attachments", () => ({ Attachments: () => null }));
+vi.mock("./IssueRelationsPanel", () => ({ IssueRelationsPanel: () => null }));
+vi.mock("../ui/Toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
+
+const date = "2026-12-01T00:00:00Z";
+const issue: Issue = {
+  id: "issue", project_id: "project", project_key: "KBX", issue_number: 1, identifier: "KBX-1",
+  title: "Test ticket", type: "Task", priority: "Medium",
+  status_id: "status", status_name: "Open", status_category: "todo",
+  reporter_id: "author", reporter_name: "Author", position: 0,
+  created_at: date, updated_at: date, labels: [],
+};
+const member: WorkspaceMember = {
+  user_id: "member", name: "Ada Lee", email: "ada@example.com", role: "Member", joined_at: date,
+};
+
+function renderIssue(linkedCommentId?: string) {
+  const onIssueUpdated = vi.fn();
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <IssueDetailModal isOpen issue={issue} linkedCommentId={linkedCommentId} statuses={[]} onClose={vi.fn()}
+        onIssueUpdated={onIssueUpdated} onIssueDeleted={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  return onIssueUpdated;
+}
+
+describe("issue detail editors", () => {
+  beforeAll(() => {
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
+  });
+
+  beforeEach(() => {
+    vi.spyOn(api.sprints, "list").mockResolvedValue([]);
+    vi.spyOn(api.workspaces, "members").mockResolvedValue([member]);
+    vi.spyOn(api.comments, "list").mockResolvedValue([]);
+  });
+
+  it("posts a quick reply with a member mention without submitting the issue form", async () => {
+    const update = vi.spyOn(api.issues, "update").mockResolvedValue(issue);
+    const create = vi.spyOn(api.comments, "create").mockImplementation(async (issueId, { body }) => ({
+      id: "comment", issue_id: issueId, body, author_id: "author", author_name: "Author",
+      created_at: date, updated_at: date,
+    }));
+    renderIssue();
+    fireEvent.click(screen.getByRole("button", { name: "Edit issue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Thanks…" }));
+    const composer = screen.getByRole("group", { name: "New comment" });
+    fireEvent.click(await within(composer).findByRole("button", { name: "Mention Ada Lee" }));
+    fireEvent.click(within(composer).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(create).toHaveBeenCalledWith(issue.id, {
+      body: expect.stringMatching(/^<p>Thanks!(?: |&nbsp;)+<span data-mention-id="member">@Ada Lee<\/span>/),
+    }));
+    expect(await screen.findByText("@Ada Lee")).toHaveAttribute("data-mention-id", member.user_id);
+    expect(update).not.toHaveBeenCalled();
+
+    const prompt = screen.getByRole("button", { name: "Add a comment…" });
+    expect(prompt).toHaveFocus();
+    fireEvent.keyDown(prompt, { key: "m" });
+    expect(await screen.findByRole("textbox", { name: "Write a comment" })).toBeVisible();
+  });
+
+  it("saves an inline description with a member mention", async () => {
+    const update = vi.spyOn(api.issues, "update").mockImplementation(async (_id, fields) => ({
+      ...issue, description: fields.description,
+    }));
+    const onUpdated = renderIssue();
+    fireEvent.click(screen.getByRole("button", { name: "Add a description…" }));
+    const editor = await screen.findByRole("textbox", { name: "Edit description" });
+    fireEvent.click(await screen.findByRole("button", { name: "Mention a member" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ada Lee" }));
+    expect(editor).toHaveTextContent("@Ada Lee");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(update).toHaveBeenCalledWith(issue.id, {
+      description: expect.stringContaining('<span data-mention-id="member">@Ada Lee</span>'),
+    }));
+    expect(onUpdated).toHaveBeenCalled();
+  });
+
+  it("highlights the linked comment when comments load", async () => {
+    vi.spyOn(api.comments, "list").mockResolvedValue([
+      { id: "older", issue_id: issue.id, body: "Older comment", author_id: "author",
+        author_name: "Author", created_at: date, updated_at: date },
+      { id: "linked", issue_id: issue.id, body: "Mentioned comment", author_id: "author",
+        author_name: "Author", created_at: date, updated_at: date },
+    ]);
+    renderIssue("linked");
+
+    expect((await screen.findByText("Mentioned comment")).closest("article")).toHaveClass("border-primary/60");
+    expect(screen.getByText("Older comment").closest("article")).not.toHaveClass("border-primary/60");
+  });
+});

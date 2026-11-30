@@ -1,17 +1,26 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookOpen,
+  ChevronDown,
   ChevronRight,
+  Download,
   FileText,
+  History,
+  Link2,
   Pencil,
   Plus,
+  RotateCcw,
   Search,
   Trash2,
+  Upload,
 } from "lucide-react";
+import { useDropdownDisclosure } from "../components/ui/useDropdownDisclosure";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
+import { projectDocPath } from "../lib/docLinks";
 import { ProjectDoc } from "../types";
 import { ProjectEmptyState } from "../components/ui/ProjectEmptyState";
 import { ProjectSpinner } from "../components/ui/ProjectSpinner";
@@ -29,10 +38,18 @@ export function ProjectDocsPage() {
   const { toast } = useToast();
 
   const projectId = currentProject?.id;
+  const workspaceId = currentWorkspace?.id;
   const role = currentWorkspace?.role;
   const canEditDocs = !!role && role !== "Viewer";
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const selectedId = params.get("doc");
+  const setSelectedId = (id: string | null) => {
+    const next = new URLSearchParams(params);
+    if (id) next.set("doc", id);
+    else next.delete("doc");
+    setParams(next, { replace: true });
+  };
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState(false);
   const [creatingParentId, setCreatingParentId] = useState<string | null | undefined>(undefined);
@@ -40,13 +57,38 @@ export function ProjectDocsPage() {
   const [draftContent, setDraftContent] = useState("");
   const [draftParentId, setDraftParentId] = useState<string>("");
   const [saving, setSaving] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [previewVersionId, setPreviewVersionId] = useState<string | null>(null);
+  const [restoringVersion, setRestoringVersion] = useState(false);
+  const exportDisclosure = useDropdownDisclosure(exportOpen, setExportOpen);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const docsQuery = useQuery({
     queryKey: ["project-docs", projectId],
     queryFn: () => api.projects.docs.list(projectId!),
     enabled: !!projectId,
   });
+  const membersQuery = useQuery({
+    queryKey: ["workspace-members", workspaceId],
+    queryFn: () => api.workspaces.members(workspaceId!),
+    enabled: !!workspaceId && canEditDocs && (editing || creatingParentId !== undefined),
+  });
+
+  const docs = docsQuery.data ?? [];
+  const docById = new Map(docs.map((d) => [d.id, d]));
+  const activeDoc = (selectedId ? docById.get(selectedId) : docs[0]) ?? null;
+
+  const versionsQuery = useQuery({
+    queryKey: ["project-doc-versions", projectId, activeDoc?.id],
+    queryFn: () => api.projects.docs.versions(projectId!, activeDoc!.id),
+    enabled: !!projectId && !!activeDoc?.id && showHistory,
+  });
+  const versions = versionsQuery.data ?? [];
+  const previewVersion =
+    (previewVersionId && versions.find((v) => v.id === previewVersionId)) || versions[0] || null;
 
   if (!currentProject) return <ProjectEmptyState />;
   if (docsQuery.isPending) {
@@ -62,11 +104,6 @@ export function ProjectDocsPage() {
       </div>
     );
   }
-
-  const docs = docsQuery.data ?? [];
-  const docById = new Map(docs.map((d) => [d.id, d]));
-  const activeDoc =
-    (selectedId && docById.get(selectedId)) || docs[0] || null;
 
   const isCreating = creatingParentId !== undefined;
   const normalizedSearch = search.trim().toLowerCase();
@@ -126,6 +163,7 @@ export function ProjectDocsPage() {
           parent_id: draftParentId || null,
         });
         await client.invalidateQueries({ queryKey: ["project-docs", projectId] });
+        await client.invalidateQueries({ queryKey: ["project-doc-versions", projectId, activeDoc.id] });
         setSelectedId(updated.id);
         toast("Page saved", "success");
       }
@@ -152,8 +190,155 @@ export function ProjectDocsPage() {
     }
   };
 
+  const handleImportMarkdown = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (!projectId || !canEditDocs || files.length === 0) return;
+
+    setImporting(true);
+    try {
+      let lastCreated: ProjectDoc | null = null;
+      for (const file of files) {
+        const raw = await file.text();
+        const normalized = raw.replace(/\r\n/g, "\n");
+        const headingMatch = normalized.match(/^\s*#\s+([^\n]+)\n?/);
+        const fallbackTitle = file.name.replace(/\.(md|markdown)$/i, "").trim() || "Untitled";
+        const title = (headingMatch?.[1]?.trim() || fallbackTitle).slice(0, 255);
+        const content = headingMatch ? normalized.slice(headingMatch[0].length).trimStart() : normalized;
+
+        lastCreated = await api.projects.docs.create(projectId, {
+          title,
+          content,
+          parent_id: null,
+        });
+      }
+      await client.invalidateQueries({ queryKey: ["project-docs", projectId] });
+      if (lastCreated) {
+        setSelectedId(lastCreated.id);
+        setEditing(false);
+        setCreatingParentId(undefined);
+      }
+      toast(
+        files.length === 1 && lastCreated
+          ? `Imported "${lastCreated.title}"`
+          : `Imported ${files.length} pages`,
+        "success",
+      );
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not import markdown file", "error");
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const downloadFile = (filename: string, contents: string, mime: string) => {
+    const blob = new Blob([contents], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const docFilenameBase = (title: string) =>
+    title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "document";
+
+  const handleCopyLink = async () => {
+    if (!activeDoc) return;
+    const shareUrl = new URL(projectDocPath(activeDoc.project_id, activeDoc.id), window.location.origin).href;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      toast("Page link copied", "success");
+    } catch {
+      toast("Could not copy page link", "error");
+    }
+  };
+
+  const handleExportMarkdown = () => {
+    if (!activeDoc) return;
+    const body = `# ${activeDoc.title}\n\n${activeDoc.content ?? ""}`.trimEnd() + "\n";
+    downloadFile(`${docFilenameBase(activeDoc.title)}.md`, body, "text/markdown;charset=utf-8");
+    setExportOpen(false);
+  };
+
+  const escapeHtml = (value: string) =>
+    value
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+
+  const handleExportWord = () => {
+    if (!activeDoc) return;
+    const escapedTitle = escapeHtml(activeDoc.title);
+    const wordHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+<head><meta charset="utf-8" /><title>${escapedTitle}</title></head>
+<body>
+<h1>${escapedTitle}</h1>
+<div>${activeDoc.content}</div>
+</body>
+</html>`;
+    downloadFile(
+      `${docFilenameBase(activeDoc.title)}.doc`,
+      wordHtml,
+      "application/msword;charset=utf-8",
+    );
+    setExportOpen(false);
+  };
+
+  const handleExportPdf = () => {
+    if (!activeDoc) return;
+    const escapedTitle = escapeHtml(activeDoc.title);
+    const printWin = window.open("", "_blank", "noopener,noreferrer");
+    if (printWin) {
+      printWin.document.write(`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>${escapedTitle}</title>
+<style>body{font-family:system-ui,-apple-system,sans-serif;max-width:48rem;margin:2.5rem auto;padding:0 1rem;line-height:1.6;color:#111827}pre{background:#f3f4f6;padding:.75rem;border-radius:.5rem;overflow:auto}</style>
+</head>
+<body>
+<h1>${escapedTitle}</h1>
+<div>${activeDoc.content}</div>
+</body>
+</html>`);
+      printWin.document.close();
+      printWin.focus();
+      printWin.print();
+    } else {
+      window.print();
+    }
+    setExportOpen(false);
+  };
+
+  const handleRestoreVersion = async (versionId: string) => {
+    if (!projectId || !activeDoc || !canEditDocs) return;
+    setRestoringVersion(true);
+    try {
+      await api.projects.docs.restoreVersion(projectId, activeDoc.id, versionId);
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["project-docs", projectId] }),
+        client.invalidateQueries({ queryKey: ["project-doc-versions", projectId, activeDoc.id] }),
+      ]);
+      setShowHistory(false);
+      setPreviewVersionId(null);
+      toast("Version restored", "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not restore version", "error");
+    } finally {
+      setRestoringVersion(false);
+    }
+  };
+
   const canDeleteActive =
     !!activeDoc &&
+    role !== "Viewer" &&
     (role === "Owner" || role === "Admin" || activeDoc.created_by === user?.id);
 
   const breadcrumbs: ProjectDoc[] = [];
@@ -225,16 +410,40 @@ export function ProjectDocsPage() {
           <p className="text-xs font-medium text-muted-foreground">{currentProject.project_key}</p>
           <h1 className="page-heading">{currentProject.name} Docs</h1>
         </div>
-        <Button
-          size="sm"
-          disabled={!canEditDocs}
-          title={!canEditDocs ? "Viewers cannot create pages" : undefined}
-          onClick={() => startCreate(null)}
-          className="gap-1.5"
-        >
-          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>New page</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".md,.markdown,text/markdown,text/plain"
+            multiple
+            aria-label="Import markdown files"
+            className="hidden"
+            onChange={handleImportMarkdown}
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={!canEditDocs || importing}
+            isLoading={importing}
+            title={!canEditDocs ? "Viewers cannot import pages" : "Import .md file"}
+            onClick={() => fileInputRef.current?.click()}
+            className="gap-1.5"
+          >
+            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Import .md</span>
+          </Button>
+          <Button
+            size="sm"
+            disabled={!canEditDocs}
+            title={!canEditDocs ? "Viewers cannot create pages" : undefined}
+            onClick={() => startCreate(null)}
+            className="gap-1.5"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>New page</span>
+          </Button>
+        </div>
       </header>
 
       <div className="grid min-h-[28rem] gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
@@ -309,6 +518,8 @@ export function ProjectDocsPage() {
                 defaultMode="rich"
                 value={draftContent}
                 onChange={setDraftContent}
+                mentionMembers={membersQuery.data ?? []}
+                disabled={saving}
                 placeholder="Write documentation, specs, meeting notes, or runbooks…"
               />
 
@@ -351,13 +562,87 @@ export function ProjectDocsPage() {
                     {formatRelativeTime(activeDoc.updated_at)}
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void handleCopyLink()}
+                    className="gap-1.5"
+                  >
+                    <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Copy link
+                  </Button>
+                  <div className="relative" {...exportDisclosure.container}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      {...exportDisclosure.trigger}
+                      onClick={() => setExportOpen((prev) => !prev)}
+                      className="gap-1.5"
+                    >
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      Export
+                      <ChevronDown className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />
+                    </Button>
+                    {exportOpen && (
+                      <div
+                        id={exportDisclosure.panel.id}
+                        role="menu"
+                        aria-label="Export options"
+                        className="absolute right-0 top-full z-30 mt-1.5 w-48 rounded-lg border border-border bg-card p-1 shadow-lg"
+                      >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={handleExportWord}
+                          className="flex w-full items-center rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-foreground hover:bg-accent"
+                        >
+                          Export to Word
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={handleExportPdf}
+                          className="flex w-full items-center rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-foreground hover:bg-accent"
+                        >
+                          Export to PDF
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={handleExportMarkdown}
+                          className="flex w-full items-center rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-foreground hover:bg-accent"
+                        >
+                          Export to Markdown
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={showHistory ? "secondary" : "outline"}
+                    aria-pressed={showHistory}
+                    onClick={() => {
+                      setShowHistory((prev) => !prev);
+                      setPreviewVersionId(null);
+                    }}
+                    className="gap-1.5"
+                  >
+                    <History className="h-3.5 w-3.5" aria-hidden="true" />
+                    History
+                  </Button>
                   <Button
                     type="button"
                     size="sm"
                     variant="outline"
                     disabled={!canEditDocs}
-                    onClick={() => startEdit(activeDoc)}
+                    onClick={() => {
+                      setShowHistory(false);
+                      startEdit(activeDoc);
+                    }}
                     className="gap-1.5"
                   >
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
@@ -378,12 +663,99 @@ export function ProjectDocsPage() {
                 </div>
               </div>
 
-              <div className="prose-sm max-w-none text-foreground">
-                <Markdown
-                  text={activeDoc.content || "*This page is empty. Click Edit to add content.*"}
-                />
-              </div>
+              {showHistory ? (
+                <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
+                  <div className="space-y-2 rounded-lg border border-border/70 bg-secondary/20 p-2.5">
+                    <h3 className="px-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Version history
+                    </h3>
+                    {versionsQuery.isPending ? (
+                      <p className="px-1 py-2 text-xs text-muted-foreground">Loading versions…</p>
+                    ) : versionsQuery.isError ? (
+                      <p className="px-1 py-2 text-xs text-destructive">Could not load versions.</p>
+                    ) : versions.length === 0 ? (
+                      <p className="px-1 py-2 text-xs text-muted-foreground">No saved versions yet.</p>
+                    ) : (
+                      <ul className="space-y-1">
+                        {versions.map((v) => {
+                          const selected = previewVersion?.id === v.id;
+                          return (
+                            <li key={v.id}>
+                              <button
+                                type="button"
+                                onClick={() => setPreviewVersionId(v.id)}
+                                className={cn(
+                                  "w-full rounded-md px-2.5 py-2 text-left text-xs transition-colors",
+                                  selected
+                                    ? "bg-primary/10 font-medium text-primary"
+                                    : "text-foreground hover:bg-secondary",
+                                )}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-semibold">v{v.version_number}</span>
+                                  <span className="text-[11px] text-muted-foreground">
+                                    {formatRelativeTime(v.created_at)}
+                                  </span>
+                                </div>
+                                <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                                  {v.created_by_name || "Unknown"}
+                                </p>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+
+                  <div className="min-w-0 space-y-3 rounded-lg border border-border/70 bg-background/50 p-4">
+                    {previewVersion ? (
+                      <>
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
+                          <div>
+                            <p className="text-xs font-medium text-muted-foreground">
+                              Version {previewVersion.version_number}
+                              {previewVersion.created_by_name ? ` · ${previewVersion.created_by_name}` : ""}
+                            </p>
+                            <h3 className="text-base font-semibold text-foreground">
+                              {previewVersion.title}
+                            </h3>
+                          </div>
+                          {canEditDocs && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              isLoading={restoringVersion}
+                              onClick={() => void handleRestoreVersion(previewVersion.id)}
+                              className="gap-1.5"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                              Restore this version
+                            </Button>
+                          )}
+                        </div>
+                        <div className="prose-sm max-w-none text-foreground">
+                          <Markdown
+                            text={previewVersion.content || "*Empty version content.*"}
+                          />
+                        </div>
+                      </>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">Select a version to preview.</p>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="prose-sm max-w-none text-foreground">
+                  <Markdown
+                    text={activeDoc.content || "*This page is empty. Click Edit to add content.*"}
+                  />
+                </div>
+              )}
             </article>
+          ) : selectedId ? (
+            <p role="alert" className="text-sm text-muted-foreground">This document is unavailable. Select another page from the list.</p>
           ) : (
             <div className="flex h-full min-h-[20rem] flex-col items-center justify-center text-center">
               <div className="grid h-12 w-12 place-items-center rounded-xl bg-secondary text-muted-foreground">

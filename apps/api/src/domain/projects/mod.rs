@@ -20,6 +20,14 @@ pub fn routes() -> Router<AppState> {
             axum::routing::patch(docs::update).delete(docs::remove),
         )
         .route(
+            "/{project_id}/docs/{doc_id}/versions",
+            get(docs::list_versions),
+        )
+        .route(
+            "/{project_id}/docs/{doc_id}/versions/{version_id}/restore",
+            axum::routing::post(docs::restore_version),
+        )
+        .route(
             "/{project_id}/workflow",
             get(workflow::read).put(workflow::publish),
         )

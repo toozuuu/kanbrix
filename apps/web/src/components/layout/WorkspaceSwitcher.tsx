@@ -83,35 +83,37 @@ export function WorkspaceSwitcher() {
               <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 Workspaces
               </div>
-              {workspaces.map((ws) => (
-                <button
-                  key={ws.id}
-                  aria-current={currentWorkspace?.id === ws.id || undefined}
-                  onClick={() => {
-                    setCurrentWorkspace(ws);
-                    disclosure.trigger.ref.current?.focus();
-                    setIsOpen(false);
-                  }}
-                  className="flex items-center justify-between w-full min-h-11 px-2 py-1.5 text-sm rounded-md aria-[current=true]:bg-primary/10 hover:bg-accent transition-colors text-left"
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    {ws.avatar_url ? (
-                      <Avatar name={ws.name} src={ws.avatar_url} size="xs" className="rounded-md" />
-                    ) : (
-                      <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-md bg-muted font-serif text-xs text-foreground">
-                        {ws.name.trim().charAt(0).toLocaleUpperCase() || "W"}
+              <div className="space-y-1">
+                {workspaces.map((ws) => (
+                  <button
+                    key={ws.id}
+                    aria-current={currentWorkspace?.id === ws.id || undefined}
+                    onClick={() => {
+                      setCurrentWorkspace(ws);
+                      disclosure.trigger.ref.current?.focus();
+                      setIsOpen(false);
+                    }}
+                    className="flex items-center justify-between w-full min-h-11 px-2 py-1.5 text-sm rounded-md aria-[current=true]:bg-primary/10 hover:bg-accent transition-colors text-left"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      {ws.avatar_url ? (
+                        <Avatar name={ws.name} src={ws.avatar_url} size="xs" className="rounded-md" />
+                      ) : (
+                        <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-md bg-muted font-serif text-xs text-foreground">
+                          {ws.name.trim().charAt(0).toLocaleUpperCase() || "W"}
+                        </span>
+                      )}
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{ws.name}</span>
+                        {ws.role && <span className="block text-xs capitalize text-muted-foreground">{ws.role}</span>}
                       </span>
-                    )}
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium">{ws.name}</span>
-                      {ws.role && <span className="block text-xs capitalize text-muted-foreground">{ws.role}</span>}
                     </span>
-                  </span>
-                  {currentWorkspace?.id === ws.id && (
-                    <Check className="h-3.5 w-3.5 text-primary ml-2 shrink-0" />
-                  )}
-                </button>
-              ))}
+                    {currentWorkspace?.id === ws.id && (
+                      <Check className="h-3.5 w-3.5 text-primary ml-2 shrink-0" />
+                    )}
+                  </button>
+                ))}
+              </div>
 
               <div className="my-1 border-t border-border" />
               <button

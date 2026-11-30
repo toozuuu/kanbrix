@@ -139,7 +139,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function IssueProjectScope({ project, workspace, children }: {
+export function ProjectScope({ project, workspace, children }: {
   project: Project;
   workspace?: Workspace;
   children: React.ReactNode;

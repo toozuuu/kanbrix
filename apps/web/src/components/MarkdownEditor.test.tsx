@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import {useState} from "react";
-import {describe,it,expect,afterEach} from "vitest";
-import {cleanup,fireEvent,render,screen} from "@testing-library/react";
-import {MarkdownEditor,Markdown} from "./MarkdownEditor";
+import {describe,it,expect,afterEach,vi} from "vitest";
+import {act,cleanup,fireEvent,render,screen} from "@testing-library/react";
+import type {Editor} from "@tiptap/core";
+import {CompactRichEditor,MarkdownEditor,Markdown} from "./MarkdownEditor";
 afterEach(cleanup);
 describe("issue Markdown",()=>{
  it("renders existing plain text, bold, lists and fenced code",()=>{
@@ -32,5 +33,38 @@ describe("issue Markdown",()=>{
    expect(screen.getByText("Release")).toHaveAttribute("colspan","2");
    expect(container.querySelector("pre code")).toHaveAttribute("class","language-js");
    expect(container.querySelector(".fixed,[style]")).toBeNull();
+ });
+ it("preserves uploaded image and video tags and shows upload buttons in rich mode",async()=>{
+   const {container}=render(<Markdown text={'<img src="data:image/png;base64,AAAA" alt="pic"/><video src="data:video/mp4;base64,BBBB" controls></video>'}/>);
+   expect(container.querySelector("img")).toHaveAttribute("src","data:image/png;base64,AAAA");
+   expect(container.querySelector("video")).toHaveAttribute("src","data:video/mp4;base64,BBBB");
+   render(<MarkdownEditor label="Description" value="" onChange={()=>{}} defaultMode="rich"/>);
+   expect(await screen.findByRole("button",{name:"Upload image"})).toBeInTheDocument();
+   expect(screen.getByRole("button",{name:"Upload video"})).toBeInTheDocument();
+ });
+ it("preserves legacy Markdown formatting and saves a keyboard-selected member mention", async () => {
+   const onChange = vi.fn<(value: string) => void>();
+   const members = [
+     { user_id: "member-1", name: "Ada & Co", email: "ada@example.com", role: "Member" as const, joined_at: "" },
+     { user_id: "member-2", name: "Grace Lee", email: "grace@example.com", role: "Member" as const, joined_at: "" },
+   ];
+   const { unmount } = render(<CompactRichEditor label="Edit description" initialContent="**Release**"
+     placeholder="Write a description…" onChange={onChange} mentionMembers={members} />);
+   const textbox = await screen.findByRole("textbox", { name: "Edit description" }) as HTMLElement & { editor: Editor };
+   expect(textbox.querySelector("strong")).toHaveTextContent("Release");
+
+   act(() => textbox.focus());
+   act(() => { textbox.editor.commands.setTextSelection("Release".length + 1); });
+   act(() => { textbox.editor.commands.insertContent(" @Ad"); });
+   expect(await screen.findByRole("button", { name: "Ada & Co" })).toBeVisible();
+   expect(screen.queryByRole("button", { name: "Grace Lee" })).toBeNull();
+   fireEvent.keyDown(textbox, { key: "Enter" });
+
+   const saved = onChange.mock.lastCall?.[0] ?? "";
+   expect(saved).toContain('<span data-mention-id="member-1">@Ada &amp; Co</span>');
+   expect(saved).not.toContain("@Ad ");
+   unmount();
+   render(<Markdown text={saved} />);
+   expect(screen.getByText("@Ada & Co")).toHaveAttribute("data-mention-id", "member-1");
  });
 });

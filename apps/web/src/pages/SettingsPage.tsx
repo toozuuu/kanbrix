@@ -14,6 +14,7 @@ import { Textarea } from "../components/ui/Textarea";
 import { useToast } from "../components/ui/Toast";
 import { ConfirmModal } from "../components/ui/ConfirmModal";
 import { Modal } from "../components/ui/Modal";
+import { AvatarCropModal } from "../components/ui/AvatarCropModal";
 import { Building2, SlidersHorizontal, Workflow, Cable, UserRound, Info, Trash2, Pencil } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { Project, Workspace } from "../types";
@@ -81,8 +82,10 @@ export function SettingsPage() {
   const { user, refreshUser } = useAuth();
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
+  const [pendingProfileAvatar, setPendingProfileAvatar] = useState<File | null>(null);
   const workspaceAvatarInputRef = useRef<HTMLInputElement>(null);
   const [workspaceAvatarBusy, setWorkspaceAvatarBusy] = useState(false);
+  const [pendingWorkspaceAvatar, setPendingWorkspaceAvatar] = useState<File | null>(null);
   const [workspaceName, setWorkspaceName] = useState(currentWorkspace?.name || "");
   const [workspaceCode, setWorkspaceCode] = useState(
     () => extractWorkspaceSlugCode(currentWorkspace?.slug || "") || workspaceSlugCode(),
@@ -223,7 +226,7 @@ export function SettingsPage() {
   const active = available.find(item => item.id === requested)?.id || "workspace";
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-3">
+    <div className="w-full min-w-0 space-y-3">
       <header className="flex flex-wrap items-end justify-between gap-2">
         <div>
           {currentWorkspace ? (
@@ -233,7 +236,7 @@ export function SettingsPage() {
         </div>
       </header>
 
-      <div className="grid min-w-0 gap-3 lg:grid-cols-[11.5rem_minmax(0,1fr)] lg:gap-4">
+      <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-[11.5rem_minmax(0,1fr)] lg:gap-4">
         <nav
           aria-label="Settings sections"
           className="flex gap-1 overflow-x-auto border-b border-border pb-2 lg:sticky lg:top-3 lg:flex-col lg:self-start lg:overflow-visible lg:border-b-0 lg:pb-0"
@@ -279,24 +282,11 @@ export function SettingsPage() {
                             type="file"
                             accept="image/png,image/jpeg,image/gif,image/webp"
                             className="sr-only"
-                            onChange={async e => {
+                            onChange={e => {
                               const file = e.target.files?.[0];
                               e.target.value = "";
                               if (!file) return;
-                              setWorkspaceAvatarBusy(true);
-                              try {
-                                const updated = await api.workspaces.uploadAvatar(
-                                  currentWorkspace.id,
-                                  file,
-                                );
-                                await refreshWorkspaces();
-                                setCurrentWorkspace(updated);
-                                toast("Workspace avatar updated", "success");
-                              } catch (err: any) {
-                                toast(err.message || "Could not update workspace avatar", "error");
-                              } finally {
-                                setWorkspaceAvatarBusy(false);
-                              }
+                              setPendingWorkspaceAvatar(file);
                             }}
                           />
                           <Button
@@ -774,20 +764,11 @@ export function SettingsPage() {
                       type="file"
                       accept="image/png,image/jpeg,image/gif,image/webp"
                       className="sr-only"
-                      onChange={async e => {
+                      onChange={e => {
                         const file = e.target.files?.[0];
                         e.target.value = "";
                         if (!file) return;
-                        setAvatarBusy(true);
-                        try {
-                          await api.auth.uploadAvatar(file);
-                          await refreshUser();
-                          toast("Avatar updated", "success");
-                        } catch (err: any) {
-                          toast(err.message || "Could not update avatar", "error");
-                        } finally {
-                          setAvatarBusy(false);
-                        }
+                        setPendingProfileAvatar(file);
                       }}
                     />
                     <Button
@@ -858,6 +839,51 @@ export function SettingsPage() {
           </div>
         </div>
       </div>
+      <AvatarCropModal
+        file={pendingProfileAvatar}
+        shape="circle"
+        title="Crop profile photo"
+        busy={avatarBusy}
+        onClose={() => setPendingProfileAvatar(null)}
+        onConfirm={async (croppedFile) => {
+          setAvatarBusy(true);
+          try {
+            await api.auth.uploadAvatar(croppedFile);
+            await refreshUser();
+            setPendingProfileAvatar(null);
+            toast("Avatar updated", "success");
+          } catch (err: any) {
+            toast(err.message || "Could not update avatar", "error");
+          } finally {
+            setAvatarBusy(false);
+          }
+        }}
+      />
+      <AvatarCropModal
+        file={pendingWorkspaceAvatar}
+        shape="rounded"
+        title="Crop workspace avatar"
+        busy={workspaceAvatarBusy}
+        onClose={() => setPendingWorkspaceAvatar(null)}
+        onConfirm={async (croppedFile) => {
+          if (!currentWorkspace) return;
+          setWorkspaceAvatarBusy(true);
+          try {
+            const updated = await api.workspaces.uploadAvatar(
+              currentWorkspace.id,
+              croppedFile,
+            );
+            await refreshWorkspaces();
+            setCurrentWorkspace(updated);
+            setPendingWorkspaceAvatar(null);
+            toast("Workspace avatar updated", "success");
+          } catch (err: any) {
+            toast(err.message || "Could not update workspace avatar", "error");
+          } finally {
+            setWorkspaceAvatarBusy(false);
+          }
+        }}
+      />
     </div>
   );
 }

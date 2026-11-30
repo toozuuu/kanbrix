@@ -186,3 +186,15 @@ export type ProjectDoc = {
   created_at: string;
   updated_at: string;
 };
+
+export type ProjectDocVersion = {
+  id: string;
+  doc_id: string;
+  project_id: string;
+  version_number: number;
+  title: string;
+  content: string;
+  created_by?: string | null;
+  created_by_name?: string | null;
+  created_at: string;
+};

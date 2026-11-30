@@ -1,12 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {api, ApiError} from "./lib/api";
-import { issueIdFromLink, issuePath } from "./lib/issueLinks";
+import { isUuid, issueIdFromLink, issuePath } from "./lib/issueLinks";
 import { useWorkflow } from "./context/useWorkflow";
 import { useConfiguration } from "./context/useConfiguration";
 import { useState, useEffect, useMemo, useCallback, lazy, Suspense } from "react";
 import { Routes, Route, Navigate, Link, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
-import { IssueProjectScope, useWorkspace } from "./context/WorkspaceContext";
+import { ProjectScope, useWorkspace } from "./context/WorkspaceContext";
 import { Sidebar } from "./components/layout/Sidebar";
 import { Header } from "./components/layout/Header";
 import { ProjectSpinner } from "./components/ui/ProjectSpinner";
@@ -43,6 +43,10 @@ export default function ProtectedLayout() {
   const workflow=useWorkflow();
   const cfg=useConfiguration().data?.configuration;
   const { currentProject,currentWorkspace } = useWorkspace();
+  const projectName = currentProject?.name;
+  useEffect(() => {
+    if (user) document.title = projectName ? `Kanbrix | ${projectName}` : "Kanbrix";
+  }, [projectName, user]);
   const [isCreateIssueOpen, setIsCreateIssueOpen] = useState(false);
   const [initialStatusId, setInitialStatusId] = useState<string | undefined>();
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
@@ -69,8 +73,11 @@ export default function ProtectedLayout() {
 
   const navigate = useNavigate();
   const location = useLocation();
+  const search = new URLSearchParams(location.search);
   const isLinkedIssuePage = useMatch("/issues/:issueId") !== null;
   const linkedIssueId = issueIdFromLink(location.pathname, location.search);
+  const linkedComment = search.get("comment");
+  const linkedCommentId = isUuid(linkedComment) ? linkedComment.toLowerCase() : undefined;
   const linkedIssue = useQuery({
     queryKey: ["linked-issue", user?.id, linkedIssueId],
     queryFn: async () => {
@@ -84,6 +91,19 @@ export default function ProtectedLayout() {
   const linkedIssueUnavailable = linkedIssue.error instanceof ApiError &&
     [401, 403, 404].includes(linkedIssue.error.status);
   const linkedIssueData = linkedIssueUnavailable ? undefined : linkedIssue.data;
+  const isDocsPage = useMatch("/docs") !== null;
+  const docsProjectParam = isDocsPage ? search.get("project") : null;
+  const docsProjectId = isUuid(docsProjectParam) ? docsProjectParam.toLowerCase() : null;
+  const linkedDocsProject = useQuery({
+    queryKey: ["linked-docs-project", user?.id, docsProjectId],
+    queryFn: async () => {
+      const project = await api.projects.get(docsProjectId!);
+      const workspace = await api.workspaces.get(project.workspace_id);
+      return { project, workspace };
+    },
+    enabled: !!user && !!docsProjectId,
+    retry: (count, error) => count < 2 && !(error instanceof ApiError && [401, 403, 404].includes(error.status)),
+  });
   const isProjectsPage = useMatch("/projects") !== null;
   const isSettingsPage = useMatch("/settings") !== null;
   const isMyWorkPage = useMatch("/my-work") !== null;
@@ -229,7 +249,7 @@ export default function ProtectedLayout() {
         />
       <div className="flex flex-1 min-h-0 overflow-hidden">
         <Sidebar collapsed={sidebarCollapsed} onCollapsedChange={changeSidebarCollapsed} />
-        <main id="workspace-content" tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto p-3 sm:p-6 [scrollbar-gutter:stable]">
+        <main id="workspace-content" tabIndex={-1} className="min-w-0 flex-1 overflow-y-scroll p-3 sm:p-6 [scrollbar-gutter:stable]">
           <Suspense fallback={<ProjectSpinner size="sm" message="Loading page…" />}>
             <Routes key={routesKey}>
               <Route
@@ -261,7 +281,20 @@ export default function ProtectedLayout() {
                 }
               />
               <Route path="/projects" element={<ProjectsPage />} />
-              <Route path="/docs" element={<ProjectDocsPage />} />
+              <Route path="/docs" element={
+                docsProjectParam === null
+                  ? <ProjectDocsPage key={currentProject?.id} />
+                  : docsProjectId && linkedDocsProject.isPending
+                    ? <ProjectSpinner size="sm" message="Loading project docs…" />
+                    : linkedDocsProject.isSuccess
+                      ? <ProjectScope project={linkedDocsProject.data.project} workspace={linkedDocsProject.data.workspace}>
+                          <ProjectDocsPage key={docsProjectId} />
+                        </ProjectScope>
+                      : <div className="space-y-3">
+                          <p role="alert">This project’s docs are unavailable.</p>
+                          <Link className="text-sm font-medium text-primary underline" to="/docs">Go to project docs</Link>
+                        </div>
+              } />
               <Route path="/issues/:issueId" element={
                 linkedIssueId && linkedIssue.isPending
                   ? <ProjectSpinner size="sm" message="Loading issue…" />
@@ -297,12 +330,13 @@ export default function ProtectedLayout() {
 
       {selectedIssue && detailProject && (
         <Suspense fallback={null}>
-          <IssueProjectScope project={detailProject} workspace={isLinkedIssuePage ? linkedIssueData?.workspace : undefined}>
+          <ProjectScope project={detailProject} workspace={isLinkedIssuePage ? linkedIssueData?.workspace : undefined}>
           <IssueDetailModal
             key={selectedIssue.id}
             isOpen={Boolean(selectedIssue)}
             onClose={closeSelectedIssue}
             issue={selectedIssue}
+            linkedCommentId={isLinkedIssuePage ? linkedCommentId : undefined}
             statuses={detailProject.id === currentProject?.id && !isLinkedIssuePage ? statuses : detailProject.statuses ?? []}
             onIssueUpdated={(updated) => {
               updateSelectedIssue(updated);
@@ -314,7 +348,7 @@ export default function ProtectedLayout() {
               refreshIssueViews();
             }}
           />
-          </IssueProjectScope>
+          </ProjectScope>
         </Suspense>
       )}
 

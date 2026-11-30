@@ -2,15 +2,44 @@ import { ProjectSpinner } from "../ui/ProjectSpinner";
 import { useDropdownDisclosure } from "../ui/useDropdownDisclosure";
 import { useConfiguration } from "../../context/useConfiguration";
 import { Link, useMatch } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, Plus, Bell, Check, HelpCircle, Keyboard, Bot, X } from "lucide-react";
 import { Button } from "../ui/Button";
 import { Avatar } from "../ui/Avatar";
 import { useWorkspace } from "../../context/WorkspaceContext";
+import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../ui/Toast";
 import { api } from "../../lib/api";
 import { Notification } from "../../types";
 import { formatRelativeTime } from "../../lib/utils";
+import { projectDocPath } from "../../lib/docLinks";
+import { isUuid, issuePath } from "../../lib/issueLinks";
+
+function mentionDestination(notification: Notification) {
+  const { issue_id, comment_id, doc_id, project_id, title } = notification.payload ?? {};
+  const name = typeof title === "string" && title.trim() ? title : null;
+  const actor = notification.actor_name ?? "Someone";
+  switch (notification.type) {
+    case "issue.mention":
+      return isUuid(issue_id) ? {
+        to: issuePath(issue_id),
+        label: `${actor} mentioned you in ${name ?? "a ticket"}`,
+      } : null;
+    case "comment.mention":
+      return isUuid(issue_id) ? {
+        to: issuePath(issue_id, isUuid(comment_id) ? comment_id : undefined),
+        label: `${actor} mentioned you in a comment on ${name ?? "a ticket"}`,
+      } : null;
+    case "doc.mention":
+      return isUuid(project_id) && isUuid(doc_id) ? {
+        to: projectDocPath(project_id, doc_id),
+        label: `${actor} mentioned you in ${name ?? "a doc"}`,
+      } : null;
+    default:
+      return null;
+  }
+}
 
 interface HeaderProps {
   sidebarCollapsed: boolean;
@@ -29,6 +58,8 @@ export function Header({
 }: HeaderProps) {
   const cfg = useConfiguration().data?.configuration;
   const { currentProject, currentWorkspace, refreshWorkspaces } = useWorkspace();
+  const { user } = useAuth();
+  const client = useQueryClient();
   const { toast } = useToast();
   const isBoard = useMatch("/kanban") !== null;
   const role = currentWorkspace?.role;
@@ -38,42 +69,38 @@ export function Header({
     && !!role
     && role !== "Viewer"
     && (role === "Owner" || !cfg?.restrictions?.[role]?.includes("edit_issues"));
-  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const notificationKey = ["notifications", user?.id];
+  const notificationQuery = useQuery({
+    queryKey: notificationKey,
+    queryFn: api.notifications.list,
+    enabled: !!user,
+    refetchInterval: 30_000,
+  });
+  const notifications = notificationQuery.data ?? [];
   const [showNotifications, setShowNotifications] = useState(false);
   const disclosure = useDropdownDisclosure(showNotifications, setShowNotifications);
-  const [notificationStatus, setNotificationStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [inviteActionId, setInviteActionId] = useState<string | null>(null);
   const [showHelp, setShowHelp] = useState(false);
   const helpDisclosure = useDropdownDisclosure(showHelp, setShowHelp);
 
-  const fetchNotifications = async () => {
-    try {
-      setNotificationStatus("loading");
-      const list = await api.notifications.list();
-      setNotifications(list);
-      setNotificationStatus("ready");
-    } catch {
-      setNotificationStatus("error");
-    }
-  };
-
-  useEffect(() => {
-    void fetchNotifications();
-  }, []);
-
   const handleToggleNotifications = () => {
-    if (!showNotifications && notificationStatus === "error") {
-      void fetchNotifications();
+    if (!showNotifications && !notificationQuery.isFetching) {
+      void notificationQuery.refetch();
     }
     setShowNotifications(!showNotifications);
+  };
+
+  const recordRead = (id: string) => {
+    client.setQueryData<Notification[]>(notificationKey, previous => previous?.map(item =>
+      item.id === id ? { ...item, read_at: item.read_at ?? new Date().toISOString() } : item,
+    ));
+    void client.invalidateQueries({ queryKey: notificationKey });
   };
 
   const handleMarkRead = async (id: string) => {
     try {
       await api.notifications.markRead(id);
-      setNotifications(prev =>
-        prev.map(n => (n.id === id ? { ...n, read_at: new Date().toISOString() } : n)),
-      );
+      recordRead(id);
     } catch (e) {
       console.error(e);
     }
@@ -90,11 +117,7 @@ export function Header({
     try {
       setInviteActionId(n.id);
       await api.workspaces.acceptInvitation(invitationId);
-      setNotifications(prev =>
-        prev.map(item =>
-          item.id === n.id ? { ...item, read_at: item.read_at ?? new Date().toISOString() } : item,
-        ),
-      );
+      recordRead(n.id);
       await refreshWorkspaces();
       toast("Joined workspace", "success");
     } catch (err: any) {
@@ -110,11 +133,7 @@ export function Header({
     try {
       setInviteActionId(n.id);
       await api.workspaces.declineInvitation(invitationId);
-      setNotifications(prev =>
-        prev.map(item =>
-          item.id === n.id ? { ...item, read_at: item.read_at ?? new Date().toISOString() } : item,
-        ),
-      );
+      recordRead(n.id);
       toast("Invitation declined", "success");
     } catch (err: any) {
       toast(err?.message || "Could not decline invitation", "error");
@@ -211,12 +230,12 @@ export function Header({
                 </div>
 
                 <div className="mt-1 max-h-72 divide-y divide-border/40 overflow-y-auto">
-                  {notificationStatus === "loading" ? (
+                  {notificationQuery.isPending ? (
                     <ProjectSpinner size="sm" message="Loading notifications." className="p-3" />
-                  ) : notificationStatus === "error" ? (
+                  ) : notificationQuery.isError && !notificationQuery.data ? (
                     <p role="alert" className="p-3 text-sm">
                       Could not load notifications.{" "}
-                      <button type="button" className="underline" onClick={() => void fetchNotifications()}>
+                      <button type="button" className="underline" onClick={() => void notificationQuery.refetch()}>
                         Retry
                       </button>
                     </p>
@@ -228,6 +247,7 @@ export function Header({
                     notifications.map(n => {
                       const invitationId = invitationIdOf(n);
                       const invitePending = Boolean(invitationId) && !n.read_at;
+                      const destination = mentionDestination(n);
                       return (
                       <div
                         key={n.id}
@@ -236,9 +256,23 @@ export function Header({
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <p className="font-medium text-foreground/90">
-                            {n.payload?.message || n.type}
-                          </p>
+                          {destination ? (
+                            <Link
+                              to={destination.to}
+                              onClick={() => {
+                                setShowNotifications(false);
+                                if (!n.read_at) void handleMarkRead(n.id);
+                              }}
+                              className="min-w-0 flex-1 rounded-sm font-medium text-foreground/90 hover:underline"
+                            >
+                              {destination.label}
+                              <span className="mt-1 block font-normal text-muted-foreground">
+                                {formatRelativeTime(n.created_at)}
+                              </span>
+                            </Link>
+                          ) : (
+                            <p className="font-medium text-foreground/90">{n.payload?.message || n.type}</p>
+                          )}
                           {!n.read_at && !invitePending && (
                             <button
                               type="button"
@@ -251,9 +285,9 @@ export function Header({
                             </button>
                           )}
                         </div>
-                        <span className="mt-1 block text-xs text-muted-foreground">
+                        {!destination && <span className="mt-1 block text-xs text-muted-foreground">
                           {formatRelativeTime(n.created_at)}
-                        </span>
+                        </span>}
                         {invitePending ? (
                           <div className="mt-2 flex flex-wrap gap-1.5">
                             <Button
