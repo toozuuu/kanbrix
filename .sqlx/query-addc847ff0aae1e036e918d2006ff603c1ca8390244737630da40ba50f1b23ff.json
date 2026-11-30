@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE sprints\n        SET status = 'completed',\n            end_date = NOW()\n        WHERE id = $1 AND status <> 'completed'\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "addc847ff0aae1e036e918d2006ff603c1ca8390244737630da40ba50f1b23ff"
+}

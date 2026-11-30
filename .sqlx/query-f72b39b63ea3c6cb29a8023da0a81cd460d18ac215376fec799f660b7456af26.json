@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE issues\n        SET custom_values=$13, title = COALESCE($1, title),\n            description = COALESCE($2, description),\n            type = COALESCE($3, type),\n            priority = COALESCE($4, priority),\n            status_id = COALESCE($5, status_id),\n            assignee_id = CASE WHEN $6::boolean THEN $7 ELSE assignee_id END,\n            sprint_id = CASE WHEN $8::boolean THEN $9 ELSE sprint_id END,\n            position = COALESCE($10, position),\n            due_date = CASE WHEN $14::boolean THEN $11 ELSE due_date END,\n            story_points = CASE WHEN $15::boolean THEN $16 ELSE story_points END,\n            updated_at = NOW()\n        WHERE id = $12\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Varchar",
+        "Text",
+        "Varchar",
+        "Varchar",
+        "Uuid",
+        "Bool",
+        "Uuid",
+        "Bool",
+        "Uuid",
+        "Float8",
+        "Timestamptz",
+        "Uuid",
+        "Jsonb",
+        "Bool",
+        "Bool",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f72b39b63ea3c6cb29a8023da0a81cd460d18ac215376fec799f660b7456af26"
+}

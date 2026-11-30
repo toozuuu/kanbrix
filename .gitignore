@@ -5,11 +5,17 @@ target/
 # for reproducible builds. See: https://doc.rust-lang.org/cargo/faq.html
 # DO NOT add Cargo.lock to .gitignore for binary crates.
 
+# SQLx offline query cache
+# Commit workspace-root .sqlx/ (used by Docker COPY and cargo sqlx prepare --workspace).
+# apps/api/.sqlx is a local mirror for macros / SQLX_OFFLINE_DIR — regenerate via sqlx-prepare.
+apps/api/.sqlx/
+
 # Node / Frontend
 node_modules/
 dist/
 .vite/
 *.local
+*.tsbuildinfo
 
 # Environment & Secrets
 .env
@@ -33,10 +39,9 @@ storage/
 data/
 backups/
 
-# Logs
+# Logs & coverage
 *.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 coverage/
-/backups/

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET\n        login_attempts = CASE WHEN login_window > now() - interval '1 minute'\n                              THEN login_attempts + 1 ELSE 1 END,\n        login_window = CASE WHEN login_window > now() - interval '1 minute'\n                            THEN login_window ELSE now() END\n        WHERE id = $1 AND (login_window IS NULL OR login_window <= now() - interval '1 minute'\n                           OR login_attempts < 10)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1cdc2f3f72e041599f375f51e2a98808287b971cd88d6d44e6a73e452579aabe"
+}

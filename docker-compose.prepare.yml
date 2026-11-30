@@ -1,16 +1,14 @@
 # SQLx Offline Query Cache Preparation
 # ─────────────────────────────────────────────────────────────────────────────
-# Generates apps/api/.sqlx/ — the query metadata cache for SQLX_OFFLINE=true.
-# This must be re-run whenever sqlx::query!() macros change.
+# Generates ./.sqlx — the query metadata cache for SQLX_OFFLINE=true.
+# Re-run whenever sqlx::query!() / sqlx::query_as!() macros change.
 #
 # Usage:
 #   docker compose -f docker-compose.prepare.yml run --rm sqlx-prepare
-#
-# Or with PowerShell helper:
 #   .\scripts\sqlx-prepare.ps1
 #
-# After running, commit apps/api/.sqlx/:
-#   git add apps/api/.sqlx/
+# Then commit:
+#   git add .sqlx/
 #   git commit -m "chore: update sqlx offline query cache"
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -36,6 +34,6 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://postgres:prepare_password@postgres-prepare:5432/rusttrack_prepare
-    # Mount the host .sqlx/ directory so the generated files persist on host
+    # Workspace-root .sqlx cache (required by cargo sqlx prepare --workspace)
     volumes:
-      - ./apps/api/.sqlx:/app/apps/api/.sqlx
+      - ./.sqlx:/app/.sqlx

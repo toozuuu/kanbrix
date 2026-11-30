@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE notifications\n        SET read_at = NOW()\n        WHERE id = $1 AND recipient_id = $2\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "501cbb690c008c49dbcb6df0b2276fbe7ba364ad124ccfb083405ae17b09f1a0"
+}

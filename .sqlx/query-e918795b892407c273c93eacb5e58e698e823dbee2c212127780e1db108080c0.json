@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO activity_logs (workspace_id, actor_id, entity_type, entity_id, action, metadata)\n        VALUES ($1, $2, 'issue', $3, 'created', $4)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e918795b892407c273c93eacb5e58e698e823dbee2c212127780e1db108080c0"
+}
