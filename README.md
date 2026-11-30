@@ -46,7 +46,7 @@ Kanbrix is an independent Jira alternative. The [roadmap](docs/ROADMAP.md) track
 
 ### Landing page
 
-![Kanbrix landing page with an interactive release workflow and sample board](docs/screenshots/landing.png)
+![Kanbrix landing page with the interactive release board, project docs, and ticket tools](docs/screenshots/landing.png)
 
 ## Run locally
 

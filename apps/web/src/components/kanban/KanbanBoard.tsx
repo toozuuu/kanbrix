@@ -17,6 +17,7 @@ import { IssueCard } from "./IssueCard";
 import { api } from "../../lib/api";
 import { cn } from "../../lib/utils";
 import { useToast } from "../ui/Toast";
+import "./board.css";
 interface KanbanBoardProps {
   statuses: IssueStatus[];
   issues: Issue[];
@@ -196,7 +197,7 @@ export function KanbanBoard({
         data-board-scroll
         onPointerDown={handleBoardPointerDown}
         className={cn(
-          "flex items-start gap-3 overflow-x-auto overscroll-x-contain pb-3",
+          "board-surface flex gap-3 overflow-x-auto overscroll-x-contain p-4",
           canPan && !isPanning && "cursor-grab",
           isPanning && "cursor-grabbing select-none",
         )}
