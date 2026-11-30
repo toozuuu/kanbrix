@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO workspace_members (workspace_id, user_id, role)\n        VALUES ($1, $2, 'Owner')\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e82c8ec1c6c48ddcbd7af87595db4a695347086195b2e8a0b1cf7718e8dca8a1"
+}

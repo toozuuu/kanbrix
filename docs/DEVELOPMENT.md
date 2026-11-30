@@ -29,6 +29,25 @@ npm ci
 npm run dev
 ```
 
+## Docker image builds
+
+API images use `SQLX_OFFLINE=true` and BuildKit cache mounts. Keep BuildKit enabled (`DOCKER_BUILDKIT=1`, default in current Docker Desktop).
+
+When you change `sqlx::query!` / `sqlx::query_as!` macros or migrations that affect those queries, refresh the offline cache and commit it:
+
+```powershell
+.\scripts\sqlx-prepare.ps1
+git add .sqlx/
+```
+
+Docker copies the workspace `.sqlx` cache into `apps/api/.sqlx` (where sqlx macros look via `CARGO_MANIFEST_DIR`).
+
+Then rebuild:
+
+```sh
+docker compose build api web
+```
+
 ## Running Tests
 
 ```bash

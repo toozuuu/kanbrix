@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
-# Requires apps/api/.sqlx (SQLX_OFFLINE). Refresh with:
-#   docker compose -f docker-compose.prepare.yml run --rm sqlx-prepare
-# or: .\scripts\sqlx-prepare.ps1
+# Requires ./.sqlx (SQLX_OFFLINE). Refresh with:
+#   .\scripts\sqlx-prepare.ps1
+# sqlx macros read apps/api/.sqlx; the Dockerfile copies ./.sqlx there.
 
 FROM rust:1.94.0-alpine AS builder
 
@@ -10,7 +10,8 @@ RUN apk add --no-cache musl-dev pkgconfig openssl-dev openssl-libs-static
 WORKDIR /app
 ENV CARGO_TERM_COLOR=never \
     CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse \
-    SQLX_OFFLINE=true
+    SQLX_OFFLINE=true \
+    SQLX_OFFLINE_DIR=/app/apps/api/.sqlx
 
 COPY Cargo.toml Cargo.lock ./
 COPY apps/api/Cargo.toml ./apps/api/Cargo.toml
@@ -19,19 +20,21 @@ COPY apps/api/Cargo.toml ./apps/api/Cargo.toml
 RUN --mount=type=cache,id=kanbrix-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=kanbrix-cargo-git,target=/usr/local/cargo/git,sharing=locked \
     --mount=type=cache,id=kanbrix-api-target,target=/app/target,sharing=locked \
-    mkdir -p apps/api/src && \
+    mkdir -p apps/api/src apps/api/.sqlx && \
     echo 'fn main() {}' > apps/api/src/main.rs && \
     cargo build --locked --release -p rusttrack-api && \
     rm -rf apps/api/src
 
 COPY apps/api/src ./apps/api/src
 COPY apps/api/migrations ./apps/api/migrations
-COPY apps/api/.sqlx ./apps/api/.sqlx
+# sqlx macros resolve cache via CARGO_MANIFEST_DIR/.sqlx (apps/api/.sqlx)
+COPY .sqlx ./apps/api/.sqlx
 
 # Build the real binary and copy it out of the cache mount into the image layer.
 RUN --mount=type=cache,id=kanbrix-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=kanbrix-cargo-git,target=/usr/local/cargo/git,sharing=locked \
     --mount=type=cache,id=kanbrix-api-target,target=/app/target,sharing=locked \
+    test -n "$(ls -A apps/api/.sqlx)" || (echo "Missing .sqlx offline cache. Run: .\\scripts\\sqlx-prepare.ps1" && exit 1) && \
     touch apps/api/src/main.rs && \
     cargo build --locked --release -p rusttrack-api && \
     cp /app/target/release/rusttrack-api /app/rusttrack-api

@@ -25,5 +25,5 @@ CMD ["sh", "-c", "\
     cargo sqlx migrate run --source apps/api/migrations; \
     echo 'Generating .sqlx offline cache...'; \
     cargo sqlx prepare --workspace; \
-    echo 'Done. Commit apps/api/.sqlx/ before docker compose build.'; \
+    echo 'Done. Commit .sqlx/ before docker compose build.'; \
 "]

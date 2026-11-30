@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE sprints\n        SET status = 'active',\n            start_date = COALESCE(start_date, NOW())\n        WHERE id = $1 AND status <> 'completed'\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4d438a171e32f2fba454f7d265a3de56e1baf78b3016fa73ba89e989ec6c81b4"
+}
