@@ -1,5 +1,4 @@
 import { lazy, Suspense, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Activity, ArrowRight, CalendarClock, CheckCircle2, Clock, Kanban, Plus, UserCheck } from "lucide-react";
@@ -36,8 +35,7 @@ const priorityTones: Record<string, string> = {
 };
 
 export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPageProps) {
-  const { t } = useTranslation();
-  const { currentWorkspace, currentProject } = useWorkspace();
+    const { currentWorkspace, currentProject } = useWorkspace();
   const { user } = useAuth();
   const projectId = currentProject?.id;
   const workspaceId = currentWorkspace?.id;
@@ -70,7 +68,7 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
   const activityQuery = useQuery({
     queryKey: ["workspace-activity", userId, workspaceId],
     queryFn: () => api.workspaces.activity(workspaceId!),
-    enabled: !!workspaceId,
+    enabled: !!workspaceId && !!projectId,
   });
 
   const { total = 0, assigned = 0, in_progress: inProgress = 0, completed = 0, assignedToMe = [] } =
@@ -78,10 +76,10 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
   const completionPct = total ? Math.round((completed * 100) / total) : 0;
   const { items: deadlines = [], overdue_count: overdueCount = 0 } = deadlineQuery.data ?? {};
   const metrics = [
-    { label: t("Total Issues"), value: total, icon: Kanban },
-    { label: t("Assigned to You"), value: assigned, icon: UserCheck },
-    { label: t("In Progress"), value: inProgress, icon: Clock },
-    { label: t("Completed"), value: completed, icon: CheckCircle2 },
+    { label: "Total Issues", value: total, icon: Kanban },
+    { label: "Assigned to You", value: assigned, icon: UserCheck },
+    { label: "In Progress", value: inProgress, icon: Clock },
+    { label: "Completed", value: completed, icon: CheckCircle2 },
   ];
 
   return (
@@ -92,7 +90,7 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
             <p className="mb-1 break-words text-sm text-muted-foreground">{currentWorkspace.name}</p>
           )}
           <h1 className="break-words font-serif text-3xl leading-tight tracking-tight text-foreground sm:text-4xl">
-            {currentProject?.name ?? t("Dashboard")}
+            {currentProject?.name ?? "Dashboard"}
           </h1>
         </div>
         {currentProject && (
@@ -106,7 +104,7 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
             </Link>
             <Button onClick={onOpenCreateIssue} size="sm" className="gap-2">
               <Plus className="h-4 w-4" aria-hidden="true" />
-              {t("New Issue")}
+              {"New Issue"}
             </Button>
           </div>
         )}
@@ -159,7 +157,7 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
               <div className={panelHeader}>
                 <h2 id="dashboard-assigned" className={panelTitle}>
                   <UserCheck className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                  {t("Assigned to You")}
+                  {"Assigned to You"}
                 </h2>
                 <Link to="/kanban?assignment=mine" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
                   View board <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -260,7 +258,7 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
         </>
       )}
 
-      {workspaceId && (
+      {workspaceId && projectId && (
         <section className={panel} aria-labelledby="dashboard-activity">
           <div className={panelHeader}>
             <h2 id="dashboard-activity" className={panelTitle}>

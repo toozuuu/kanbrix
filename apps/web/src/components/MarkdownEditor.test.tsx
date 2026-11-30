@@ -2,7 +2,6 @@
 import {useState} from "react";
 import {describe,it,expect,afterEach} from "vitest";
 import {cleanup,fireEvent,render,screen} from "@testing-library/react";
-import "../i18n";
 import {MarkdownEditor,Markdown} from "./MarkdownEditor";
 afterEach(cleanup);
 describe("issue Markdown",()=>{

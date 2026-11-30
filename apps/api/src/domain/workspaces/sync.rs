@@ -54,7 +54,14 @@ pub struct SyncImportRequest {
     pub description: Option<String>,
     #[serde(default)]
     pub status_map: HashMap<String, String>,
+    pub status_mapping: Option<ImportStatusMapping>,
     pub issues: Vec<SyncIssueItem>,
+}
+
+#[derive(Deserialize)]
+pub struct ImportStatusMapping {
+    workflow_revision: i64,
+    status_ids: HashMap<String, Uuid>,
 }
 
 #[derive(Serialize)]
@@ -461,7 +468,7 @@ async fn preview_jira_with_client(
             let status = fields
                 .pointer("/status/name")
                 .and_then(Value::as_str)
-                .unwrap_or("Todo")
+                .unwrap_or_default()
                 .to_string();
             let priority = normalize_priority(
                 fields
@@ -806,14 +813,19 @@ pub async fn import_project(
         return Err(AppError::BadRequest("Project name is required".into()));
     }
     let project_key = normalize_key(&req.project_key);
+    if req.status_mapping.is_some() && req.target_project_id.is_none() {
+        return Err(AppError::BadRequest(
+            "Create a destination project before mapping its workflow statuses.".into(),
+        ));
+    }
 
     let mut tx = state.pool.begin().await.map_err(AppError::DatabaseError)?;
 
     let (project_id, final_key, mut issue_counter): (Uuid, String, i32) = if let Some(pid) =
         req.target_project_id
     {
-        let row = sqlx::query_as::<_, (Uuid, String, i32)>(
-                "SELECT id, project_key, issue_counter FROM projects WHERE id = $1 AND workspace_id = $2 FOR UPDATE",
+        let (id, key, counter, revision, archived) = sqlx::query_as::<_, (Uuid, String, i32, i64, bool)>(
+                "SELECT id, project_key, issue_counter, workflow_revision, archived_at IS NOT NULL FROM projects WHERE id = $1 AND workspace_id = $2 FOR UPDATE",
             )
             .bind(pid)
             .bind(ws)
@@ -821,7 +833,20 @@ pub async fn import_project(
             .await
             .map_err(AppError::DatabaseError)?
             .ok_or_else(|| AppError::NotFound("Target project not found in workspace".into()))?;
-        row
+        if let Some(mapping) = &req.status_mapping {
+            if archived {
+                return Err(AppError::NotFound(
+                    "The destination project was archived.".into(),
+                ));
+            }
+            if mapping.workflow_revision != revision {
+                return Err(AppError::Conflict(
+                    "The destination workflow changed. Review the status mappings and try again."
+                        .into(),
+                ));
+            }
+        }
+        (id, key, counter)
     } else {
         let created = sqlx::query_as::<_, (Uuid, String, i32)>(
                 "INSERT INTO projects (workspace_id, name, project_key, description) VALUES ($1, $2, $3, $4) RETURNING id, project_key, issue_counter",
@@ -862,6 +887,10 @@ pub async fn import_project(
     .fetch_all(&mut *tx)
     .await
     .map_err(AppError::DatabaseError)?;
+
+    if let Some(mapping) = &req.status_mapping {
+        validate_import_status_mapping(mapping, &req.issues, &status_rows)?;
+    }
 
     let fallback_status_id = status_rows
         .first()
@@ -927,7 +956,11 @@ pub async fn import_project(
         } else {
             Some(ext_id)
         };
-        let status_id = resolve_status(&item.status);
+        let status_id = if let Some(mapping) = &req.status_mapping {
+            mapping.status_ids[&item.status]
+        } else {
+            resolve_status(&item.status)
+        };
         let norm_type = normalize_type(&item.issue_type);
         let norm_prio = normalize_priority(&item.priority);
 
@@ -1047,6 +1080,32 @@ pub async fn import_project(
     }))
 }
 
+fn validate_import_status_mapping(
+    mapping: &ImportStatusMapping,
+    issues: &[SyncIssueItem],
+    statuses: &[(Uuid, String, String)],
+) -> Result<(), AppError> {
+    let destination_ids: BTreeSet<_> = statuses.iter().map(|entry| entry.0).collect();
+    for issue in issues.iter().filter(|issue| !issue.title.trim().is_empty()) {
+        let Some(id) = mapping.status_ids.get(&issue.status) else {
+            let label = if issue.status.trim().is_empty() {
+                "(No Jira status)"
+            } else {
+                &issue.status
+            };
+            return Err(AppError::BadRequest(format!(
+                "Choose a destination column for {label}."
+            )));
+        };
+        if !destination_ids.contains(id) {
+            return Err(AppError::Conflict(
+                "A mapped destination column is no longer available. Review the status mappings and try again.".into(),
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub async fn seed_demo(
     user: AuthenticatedUser,
     State(state): State<AppState>,
@@ -1122,6 +1181,7 @@ pub async fn seed_demo(
                 "Sample project seeded with realistic issues, labels, and workflow states.".into(),
             ),
             status_map: HashMap::new(),
+            status_mapping: None,
             issues: demo_issues,
         }),
     )
@@ -1346,6 +1406,36 @@ pub async fn git_webhook(
 #[cfg(test)]
 mod jira_tests {
     use super::*;
+
+    #[test]
+    fn strict_status_mapping_requires_an_explicit_column_in_the_destination() {
+        let destination = Uuid::new_v4();
+        let columns = [(destination, "Todo".into(), "Todo".into())];
+        let issues = [SyncIssueItem {
+            external_id: "ENG-1".into(),
+            title: "Issue".into(),
+            description: None,
+            issue_type: "task".into(),
+            priority: "medium".into(),
+            status: "Todo".into(),
+            labels: vec![],
+        }];
+        let mut mapping = ImportStatusMapping {
+            workflow_revision: 0,
+            status_ids: HashMap::new(),
+        };
+        assert!(matches!(
+            validate_import_status_mapping(&mapping, &issues, &columns),
+            Err(AppError::BadRequest(_))
+        ));
+        mapping.status_ids.insert("Todo".into(), Uuid::new_v4());
+        assert!(matches!(
+            validate_import_status_mapping(&mapping, &issues, &columns),
+            Err(AppError::Conflict(_))
+        ));
+        mapping.status_ids.insert("Todo".into(), destination);
+        assert!(validate_import_status_mapping(&mapping, &issues, &columns).is_ok());
+    }
     use axum::{extract::Query, routing::get, Router};
 
     #[test]

@@ -1,8 +1,7 @@
 import { ProjectSpinner } from "../ui/ProjectSpinner";
 import { useDropdownDisclosure } from "../ui/useDropdownDisclosure";
-import {useTranslation} from "react-i18next";
 import { useConfiguration } from "../../context/useConfiguration";
-import { Link } from "react-router-dom";
+import { Link, useMatch } from "react-router-dom";
 import { useState } from "react";
 import { Search, Plus, Bell, Check, HelpCircle } from "lucide-react";
 import { Button } from "../ui/Button";
@@ -19,9 +18,12 @@ interface HeaderProps {
 }
 
 export function Header({ sidebarCollapsed, onOpenCreateIssue, onOpenCommandPalette, onOpenKeyboardShortcuts }: HeaderProps) {
-  const {t}=useTranslation();
-  const cfg=useConfiguration().data?.configuration;
+    const cfg=useConfiguration().data?.configuration;
   const { currentProject, currentWorkspace } = useWorkspace();
+  const isBoard = useMatch("/kanban") !== null;
+  const role = currentWorkspace?.role;
+  const showCreateIssue = !isBoard && !!currentProject && !!role && role !== "Viewer" &&
+    (role === "Owner" || !cfg?.restrictions?.[role]?.includes("edit_issues"));
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [showNotifications, setShowNotifications] = useState(false);
   const disclosure = useDropdownDisclosure(showNotifications, setShowNotifications);
@@ -68,7 +70,7 @@ export function Header({ sidebarCollapsed, onOpenCreateIssue, onOpenCommandPalet
       <div className="hidden min-w-0 flex-1 items-center gap-3 px-4 md:flex">
         <div className="min-w-0">
           <p className="truncate text-xs text-muted-foreground">{currentWorkspace?.name}</p>
-          <p className="truncate text-sm font-semibold">{currentProject?.name || t("All Projects")}</p>
+          <p className="truncate text-sm font-semibold">{currentProject?.name || "All Projects"}</p>
         </div>
         {currentProject && <span className="hidden max-w-24 truncate rounded border border-border px-1.5 font-mono text-xs text-muted-foreground xl:inline">{currentProject.project_key}</span>}
       </div>
@@ -95,8 +97,8 @@ export function Header({ sidebarCollapsed, onOpenCreateIssue, onOpenCommandPalet
             {...disclosure.trigger}
             onClick={handleToggleNotifications}
             className="relative grid size-11 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors sm:size-9"
-            aria-label={t("Notifications")}
-            title={t("Notifications")}
+            aria-label={"Notifications"}
+            title={"Notifications"}
           >
             <Bell className="h-4 w-4" aria-hidden="true" />
             {unreadCount > 0 && (
@@ -109,7 +111,7 @@ export function Header({ sidebarCollapsed, onOpenCreateIssue, onOpenCommandPalet
               <div className="fixed inset-0 z-40" onClick={() => setShowNotifications(false)} />
               <div {...disclosure.panel} className="dropdown-surface fixed inset-x-3 top-14 z-50 sm:absolute sm:inset-auto sm:right-0 sm:mt-2 sm:w-80 ">
                 <div className="flex items-center justify-between px-3 py-2 border-b border-border/60">
-                  <span className="text-xs font-semibold text-foreground">{t("Notifications")}</span>
+                  <span className="text-xs font-semibold text-foreground">{"Notifications"}</span>
                   {unreadCount > 0 && (
                     <span className="text-xs bg-primary/10 text-primary font-semibold px-2 py-0.5 rounded-full">
                       {unreadCount} unread
@@ -161,10 +163,10 @@ export function Header({ sidebarCollapsed, onOpenCreateIssue, onOpenCommandPalet
         </div>
 
         {/* Quick New Issue Action */}
-        <Button type="button" size="sm" aria-label={t("New Issue")} onClick={onOpenCreateIssue} className="size-11 gap-1.5 p-0 sm:h-9 sm:w-auto sm:px-3">
+        {showCreateIssue && <Button type="button" size="sm" aria-label={"New Issue"} onClick={onOpenCreateIssue} className="size-11 gap-1.5 p-0 sm:h-9 sm:w-auto sm:px-3">
           <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-          <span className="hidden sm:inline">{t("New Issue")}</span>
-        </Button>
+          <span className="hidden sm:inline">{"New Issue"}</span>
+        </Button>}
 
         {/* Keyboard Shortcuts Help */}
         <Button
@@ -173,8 +175,8 @@ export function Header({ sidebarCollapsed, onOpenCreateIssue, onOpenCommandPalet
           variant="ghost"
           onClick={onOpenKeyboardShortcuts}
           className="size-11 p-0 sm:size-9"
-          aria-label={t("keyboard_shortcuts.help")}
-          title={t("keyboard_shortcuts.help")}
+          aria-label={"Keyboard Shortcuts"}
+          title={"Keyboard Shortcuts"}
         >
           <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
         </Button>

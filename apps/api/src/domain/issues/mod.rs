@@ -26,7 +26,7 @@ pub fn routes() -> Router<AppState> {
                 axum::extract::DefaultBodyLimit::max(attachments::MAX_BYTES + 65536),
             ),
         )
-        .route("/{issue_id}/attachments/{id}", get(attachments::download))
+        .route("/{issue_id}/attachments/{id}", get(attachments::download).delete(attachments::remove))
         .route("/{issue_id}/reorder", post(handlers::reorder_issue))
         .route("/{issue_id}/relations", get(relations::get_relations))
         .route("/{issue_id}/links", post(relations::add_link))

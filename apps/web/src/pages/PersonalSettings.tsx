@@ -1,19 +1,70 @@
 import { useTheme, type FontScale } from "../context/ThemeContext";
 import { SelectBox } from "../components/ui/SelectBox";
-import {useTranslation} from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../context/AuthContext";
 import { useConfiguration } from "../context/useConfiguration";
 import { request } from "../lib/api";
-import { useState } from "react";
-import { control } from "../components/CustomFields";
+import { useMemo, useState } from "react";
 import { Button } from "../components/ui/Button";
 import { useToast } from "../components/ui/Toast";
+
 interface Preferences {
   timezone: string;
   language: string;
   notify: boolean;
 }
+
+const ENGLISH_LOCALE = "en-US";
+
+function listTimeZones() {
+  const intlWithZones = Intl as typeof Intl & {
+    supportedValuesOf?: (key: "timeZone") => string[];
+  };
+  const supported = intlWithZones.supportedValuesOf?.("timeZone") ?? [];
+  const fallback = [
+    "UTC",
+    "America/New_York",
+    "America/Chicago",
+    "America/Denver",
+    "America/Los_Angeles",
+    "America/Toronto",
+    "America/Sao_Paulo",
+    "Europe/London",
+    "Europe/Paris",
+    "Europe/Berlin",
+    "Europe/Moscow",
+    "Africa/Cairo",
+    "Asia/Dubai",
+    "Asia/Kolkata",
+    "Asia/Singapore",
+    "Asia/Shanghai",
+    "Asia/Tokyo",
+    "Australia/Sydney",
+    "Pacific/Auckland",
+  ];
+  return Array.from(new Set([...(supported.length ? supported : fallback)])).sort((a, b) =>
+    a.localeCompare(b),
+  );
+}
+
+function prettyZone(zone: string) {
+  return zone.replace(/_/g, " ");
+}
+
+function zoneLabel(zone: string, now = new Date()) {
+  try {
+    const offset = new Intl.DateTimeFormat("en-US", {
+      timeZone: zone,
+      timeZoneName: "shortOffset",
+    } as Intl.DateTimeFormatOptions)
+      .formatToParts(now)
+      .find(part => part.type === "timeZoneName")?.value;
+    return offset ? `${prettyZone(zone)} (${offset})` : prettyZone(zone);
+  } catch {
+    return prettyZone(zone);
+  }
+}
+
 export function usePreferences() {
   const { user } = useAuth();
   return useQuery({
@@ -22,6 +73,7 @@ export function usePreferences() {
     queryFn: () => request<Preferences>("/auth/preferences"),
   });
 }
+
 export function useCalendar() {
   const prefs = usePreferences().data;
   const org = useConfiguration().data?.configuration;
@@ -29,17 +81,17 @@ export function useCalendar() {
     prefs?.timezone ||
     org?.timezone ||
     Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const locale = prefs?.language || undefined;
   return {
+    timeZone: zone,
     day: (date = new Date()) =>
-      new Intl.DateTimeFormat("sv-SE", {
+      new Intl.DateTimeFormat("en-CA", {
         timeZone: zone,
         year: "numeric",
         month: "2-digit",
         day: "2-digit",
       }).format(date),
     display: (value: string) =>
-      new Date(value).toLocaleDateString(locale, {
+      new Date(value).toLocaleDateString(ENGLISH_LOCALE, {
         timeZone: zone,
         year: "numeric",
         month: "short",
@@ -47,6 +99,7 @@ export function useCalendar() {
       }),
   };
 }
+
 export function PersonalSettings() {
   const q = usePreferences();
   const { user } = useAuth();
@@ -54,23 +107,34 @@ export function PersonalSettings() {
     <Editor key={user.id} userId={user.id} initial={q.data} />
   ) : null;
 }
+
 function Editor({ userId, initial }: { userId: string; initial: Preferences }) {
-  const {t}=useTranslation();
   const { fontScale, setFontScale } = useTheme();
-  const [draft, set] = useState(initial);
+  const orgZone = useConfiguration().data?.configuration.timezone;
+  const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const [draft, set] = useState({ ...initial, language: ENGLISH_LOCALE });
   const [busy, pending] = useState(false);
   const client = useQueryClient();
   const { toast } = useToast();
+  const timeZones = useMemo(() => {
+    const zones = listTimeZones();
+    if (draft.timezone && !zones.includes(draft.timezone)) zones.unshift(draft.timezone);
+    if (browserZone && !zones.includes(browserZone)) zones.unshift(browserZone);
+    return zones;
+  }, [browserZone, draft.timezone]);
+  const effectiveZone = draft.timezone || orgZone || browserZone;
+
   return (
     <form
-      className="rounded-2xl border border-border/75 bg-card p-5 sm:p-6 space-y-3 shadow-[var(--shadow-sm)]"
+      className="space-y-3 rounded-2xl border border-border/75 bg-card p-5 shadow-[var(--shadow-sm)] sm:p-6"
       onSubmit={async (e) => {
         e.preventDefault();
         pending(true);
         try {
+          const payload = { ...draft, language: ENGLISH_LOCALE };
           const p = await request<Preferences>("/auth/preferences", {
             method: "PUT",
-            body: JSON.stringify(draft),
+            body: JSON.stringify(payload),
           });
           client.setQueryData(["personal-preferences", userId], p);
           toast("Preferences saved", "success");
@@ -81,35 +145,35 @@ function Editor({ userId, initial }: { userId: string; initial: Preferences }) {
         }
       }}
     >
-      <h2 className="font-semibold">{t("Personal preferences")}</h2>
-      <label className="block text-sm">
-        {t("Time zone")}
-        <input
-          className={control}
-          placeholder="Use organization time zone"
+      <h2 className="font-semibold">Personal preferences</h2>
+      <label className="block space-y-1.5 text-sm">
+        <span>Time zone</span>
+        <SelectBox
+          fullWidth
+          aria-label="Time zone"
           value={draft.timezone}
-          onChange={(e) => set({ ...draft, timezone: e.target.value })}
-        />
-      </label>
-      <label className="block text-sm">
-        {t("Language")}
-        <SelectBox fullWidth
-          value={draft.language}
-          onChange={(e) => set({ ...draft, language: e.target.value })}
+          onChange={e => set({ ...draft, timezone: e.target.value })}
         >
-          <option value="">{t("Browser language")}</option>
-          <option value="en-GB">English (UK)</option>
-          <option value="en-US">English (US)</option>
-          <option value="sv-SE">Svenska</option>
+          <option value="">
+            Use organization time zone{orgZone ? ` (${prettyZone(orgZone)})` : ""}
+          </option>
+          {timeZones.map(zone => (
+            <option key={zone} value={zone}>
+              {zone === browserZone ? `Detected · ${zoneLabel(zone)}` : zoneLabel(zone)}
+            </option>
+          ))}
         </SelectBox>
+        <span className="block text-xs text-muted-foreground">
+          Dates and “today” filters use {prettyZone(effectiveZone)}.
+        </span>
       </label>
-      <label className="block text-sm">
-        Font size
+      <label className="block space-y-1.5 text-sm">
+        <span>Font size</span>
         <SelectBox
           fullWidth
           aria-label="Font size"
           value={fontScale}
-          onChange={(e) => setFontScale(e.target.value as FontScale)}
+          onChange={e => setFontScale(e.target.value as FontScale)}
         >
           <option value="compact">Compact (14px)</option>
           <option value="default">Default (16px)</option>
@@ -117,16 +181,16 @@ function Editor({ userId, initial }: { userId: string; initial: Preferences }) {
           <option value="large">Large (18px)</option>
         </SelectBox>
       </label>
-      <label className="flex gap-2">
+      <label className="flex gap-2 text-sm">
         <input
           type="checkbox"
           checked={draft.notify}
-          onChange={(e) => set({ ...draft, notify: e.target.checked })}
+          onChange={e => set({ ...draft, notify: e.target.checked })}
         />
         Receive organization automation notifications
       </label>
       <Button size="sm" isLoading={busy}>
-        {t("Save preferences")}
+        Save preferences
       </Button>
     </form>
   );

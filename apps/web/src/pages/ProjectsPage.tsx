@@ -1,11 +1,11 @@
 import { ProjectTemplateGallery, BUILTIN_TEMPLATES } from "../components/ProjectTemplateGallery";
 import { ProjectSpinner } from "../components/ui/ProjectSpinner";
-import { EmptyProjectIcon } from "../components/ui/ProjectEmptyState";
+import { canCreateProject, LoadSampleProjectButton, ProjectEmptyState } from "../components/ui/ProjectEmptyState";
 import { SelectBox } from "../components/ui/SelectBox";
 import { useConfiguration } from "../context/useConfiguration";
 import React, { useState } from "react";
 import { useWorkspace } from "../context/WorkspaceContext";
-import { api, request } from "../lib/api";
+import { api, ApiError } from "../lib/api";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Modal";
 import { Input } from "../components/ui/Input";
@@ -14,18 +14,37 @@ import { useToast } from "../components/ui/Toast";
 import { useCalendar } from "./PersonalSettings";
 import { ConfirmModal } from "../components/ui/ConfirmModal";
 import { Plus, Layers, ArrowRight, Pencil, Trash2, Workflow } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import type { Project } from "../types";
 
+const minimumProjectKeyLength = 2;
+const maximumProjectKeyLength = 10;
+
+function suggestProjectKey(name: string) {
+  const words = name.toUpperCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const characters = words.length > 1 ? words.map(word => Array.from(word)[0]) : Array.from(words[0] ?? "");
+  return characters.length >= minimumProjectKeyLength ? characters.slice(0, 4).join("") : "";
+}
+
+function validateProjectKey(key: string) {
+  const length = Array.from(key.trim()).length;
+  return length >= minimumProjectKeyLength && length <= maximumProjectKeyLength
+    ? ""
+    : `Project key must be between ${minimumProjectKeyLength} and ${maximumProjectKeyLength} characters.`;
+}
+
 export function ProjectsPage() {
-  const { currentWorkspace, projects, currentProject, setCurrentProject, refreshProjects, projectStatus, isLoading: loadingWorkspaces } =
+  const { currentWorkspace, projects, currentProject, setCurrentProject, refreshProjects, projectStatus } =
     useWorkspace();
   const canManage = !!currentWorkspace && ["Owner", "Admin"].includes(currentWorkspace.role);
   const cfg=useConfiguration().data?.configuration;
+  const canCreate = canCreateProject(currentWorkspace, cfg);
   const [template,setTemplate]=useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [name, setName] = useState("");
-  const [projectKey, setProjectKey] = useState("");
+  const [customProjectKey, setCustomProjectKey] = useState<string | null>(null);
+  const [keyError, setKeyError] = useState("");
+  const projectKey = customProjectKey ?? suggestProjectKey(name);
   const [description, setDescription] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
@@ -34,8 +53,20 @@ export function ProjectsPage() {
   const [deletingProject, setDeletingProject] = useState<Project | null>(null);
   const {display:formatDate}=useCalendar();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const openFromSetup = searchParams.get("new") === "1";
   const [firstProject, setFirstProject] = useState<string | null>(null);
   const { toast } = useToast();
+
+  function closeCreateProject() {
+    setIsModalOpen(false);
+    setKeyError("");
+    if (openFromSetup) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("new");
+      setSearchParams(next, { replace: true });
+    }
+  }
 
   const handleEditOpen = (proj: Project) => {
     setEditingProject(proj);
@@ -85,14 +116,18 @@ export function ProjectsPage() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentWorkspace || !name.trim() || !projectKey.trim()) return;
+    if (!currentWorkspace || !canCreate || !name.trim() || isLoading) return;
+    const key = projectKey.trim().toUpperCase();
+    const validation = validateProjectKey(key);
+    setKeyError(validation);
+    if (validation) return;
 
     try {
       setIsLoading(true);
       const newProj = await api.projects.create(currentWorkspace.id, {
         template: template || undefined,
         name: name.trim(),
-        project_key: projectKey.trim().toUpperCase(),
+        project_key: key,
         description: description.trim() || undefined,
       });
 
@@ -100,32 +135,16 @@ export function ProjectsPage() {
       await refreshProjects();
       setCurrentProject(newProj);
       if (!projects.length) setFirstProject(newProj.id);
-      setIsModalOpen(false);
+      closeCreateProject();
       setName("");
-      setProjectKey("");
+      setCustomProjectKey(null);
       setDescription("");
-    } catch (err: any) {
-      toast(err.message || "Failed to create project", "error");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleSeedDemo = async () => {
-    if (!currentWorkspace) return;
-    try {
-      setIsLoading(true);
-      const res = await request<{ project_id: string; project_key: string; imported_count: number }>(
-        `/workspaces/${currentWorkspace.id}/sync/seed-demo`,
-        { method: "POST" },
-      );
-      toast(`Loaded sample project (${res.project_key}) with ${res.imported_count} issues`, "success");
-      await refreshProjects();
-      const seeded = await api.projects.get(res.project_id);
-      setCurrentProject(seeded);
-      navigate("/kanban");
-    } catch (err: any) {
-      toast(err.message || "Failed to load sample project", "error");
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        setKeyError(error.message);
+      } else {
+        toast(error instanceof Error ? error.message : "Failed to create project", "error");
+      }
     } finally {
       setIsLoading(false);
     }
@@ -151,20 +170,11 @@ export function ProjectsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {canManage && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={!currentWorkspace || isLoading}
-              onClick={() => void handleSeedDemo()}
-            >
-              Load sample project
-            </Button>
-          )}
-          <Button size="sm" disabled={!currentWorkspace} onClick={() => setIsModalOpen(true)} className="gap-1.5">
+          {canManage && projects.length > 0 && <LoadSampleProjectButton disabled={isLoading}/>}
+          {canCreate && projects.length > 0 && <Button size="sm" onClick={() => setIsModalOpen(true)} className="gap-1.5">
             <Plus className="h-3.5 w-3.5" />
             <span>New Project</span>
-          </Button>
+          </Button>}
         </div>
       </div>
 
@@ -265,29 +275,17 @@ export function ProjectsPage() {
           );
         })}
 
-        {loadingWorkspaces && <ProjectSpinner size="sm" message="Loading workspaces."/>}
-        {!loadingWorkspaces && !currentWorkspace && <p>Select or create a workspace to add projects.</p>}
-        {currentWorkspace && projectStatus === "error" && <p role="alert">Could not load projects. <button className="underline" onClick={() => void refreshProjects()}>Retry</button></p>}
-        {currentWorkspace && projectStatus === "loading" && <ProjectSpinner size="sm" message="Loading projects."/>}
-        {currentWorkspace && projectStatus === "ready" && projects.length === 0 && (
-          <div className="col-span-full py-16 text-center space-y-3 border border-dashed border-border/60 rounded-xl">
-            <EmptyProjectIcon/>
-            <h3 className="text-sm font-semibold text-foreground">No Projects in Workspace</h3>
-            <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-              Create your first project to begin tracking issues, sprints, and Kanban workflows.
-            </p>
-            <Button size="sm" disabled={!currentWorkspace} onClick={() => setIsModalOpen(true)}>
-              Create Project
-            </Button>
-            {canManage && <Button variant="outline" size="sm" onClick={() => navigate("/settings?view=integrations")}>Import existing project</Button>}
-          </div>
+        {projects.length > 0 && projectStatus === "error" && <p role="alert">Could not load projects. <button className="underline" onClick={() => void refreshProjects()}>Retry</button></p>}
+        {projects.length > 0 && projectStatus === "loading" && <ProjectSpinner size="sm" message="Loading projects."/>}
+        {!projects.length && (
+          <div className="col-span-full"><ProjectEmptyState onCreate={() => setIsModalOpen(true)}/></div>
         )}
       </div>
 
       {/* New Project Modal */}
       <Modal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        isOpen={canCreate && (isModalOpen || openFromSetup)}
+        onClose={closeCreateProject}
         title="Create New Project"
         description="Projects define separate issue backlogs, workflows, and issue identifiers."
       >
@@ -298,28 +296,20 @@ export function ProjectsPage() {
             value={name}
             onChange={(e) => {
               setName(e.target.value);
-              if (!projectKey) {
-                setProjectKey(
-                  e.target.value
-                    .split(" ")
-                    .map((w) => w[0])
-                    .join("")
-                    .toUpperCase()
-                    .slice(0, 4)
-                );
-              }
+              if (customProjectKey === null) setKeyError("");
             }}
             required
           />
 
           <Input
-            label="Project Key (2-5 uppercase letters)"
+            label="Project Key"
             placeholder="e.g. CORE"
             value={projectKey}
-            onChange={(e) => setProjectKey(e.target.value.toUpperCase())}
-            helperText="Prefix for issue IDs, e.g. CORE-101"
-            maxLength={6}
-            required
+            onChange={e => { setCustomProjectKey(e.target.value.toUpperCase()); setKeyError(""); }}
+            onBlur={() => setKeyError(validateProjectKey(projectKey))}
+            helperText="Use 2–10 characters. This is the prefix for issue IDs such as CORE-101."
+            maxLength={maximumProjectKeyLength}
+            error={keyError}
           />
 
           <label className="block text-sm">Project template<SelectBox fullWidth value={template} onChange={e=>setTemplate(e.target.value)}><option value="">Organization default</option>{cfg?.templates.map(t=><option key={t.name} value={t.name}>{t.name}</option>)}{BUILTIN_TEMPLATES.filter(b => !cfg?.templates.some(t => t.name === b.name)).map(b => <option key={b.name} value={b.name}>{b.name}</option>)}</SelectBox></label>
@@ -332,7 +322,7 @@ export function ProjectsPage() {
           />
 
           <div className="flex justify-end gap-2 pt-2 border-t border-border">
-            <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>
+            <Button type="button" variant="outline" onClick={closeCreateProject}>
               Cancel
             </Button>
             <Button type="submit" isLoading={isLoading}>
@@ -387,7 +377,7 @@ export function ProjectsPage() {
         isLoading={isLoading}
       />
 
-      {currentWorkspace && (
+      {canCreate && (
         <ProjectTemplateGallery
           onSelectTemplate={(tpl) => {
             setTemplate(tpl);

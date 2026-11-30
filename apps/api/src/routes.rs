@@ -12,7 +12,7 @@ use utoipa_swagger_ui::SwaggerUi;
 
 use crate::{
     common::state::AppState,
-    domain::{audit, auth, comments, issues, labels, notifications, projects, sprints, workspaces},
+    domain::{audit, auth, comments, issues, labels, notifications, projects, sprints, system, workspaces},
 };
 
 #[derive(OpenApi)]
@@ -97,7 +97,8 @@ pub fn create_router(state: AppState) -> Router {
         .nest("/issues", issues::routes())
         .nest("/issues", comments::routes())
         .nest("/sprints", sprints::routes())
-        .nest("/notifications", notifications::routes());
+        .nest("/notifications", notifications::routes())
+        .nest("/system", system::routes());
 
     Router::new()
         .route("/health", get(health_check))

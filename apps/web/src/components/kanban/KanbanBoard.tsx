@@ -21,16 +21,19 @@ interface KanbanBoardProps {
   statuses: IssueStatus[];
   issues: Issue[];
   nextPositions: Map<string, number>;
-  loadMore: (id: string) => void;
+  loadMore?: (id: string) => void;
+  loadingMore?: ReadonlySet<string>;
+  movingIssueIds?: ReadonlySet<string>;
+  onMoveIssue?: (issue: Issue, statusId: string) => void;
   onIssueClick: (issue: Issue) => void;
-  onAddIssueToStatus: (statusId: string) => void;
+  onAddIssueToStatus?: (statusId: string) => void;
   onRefresh: () => void;
 }
 
 export function KanbanBoard({
   statuses,
   issues: initialIssues,
-  nextPositions, loadMore,
+  nextPositions, loadMore, loadingMore, movingIssueIds, onMoveIssue,
   onIssueClick,
   onAddIssueToStatus,
   onRefresh,
@@ -98,16 +101,15 @@ export function KanbanBoard({
       ? { ...item, status_id: status.id, status_name: status.name, status_category: status.category, position: newPosition }
       : item));
 
-    // Persist to server
     try {
       await api.issues.reorder(issue.id, {
         status_id: currentStatusId,
         position: newPosition,
       });
       onRefresh();
-    } catch {
+    } catch (error) {
       setIssues(initialIssues);
-      toast("Failed to update issue order on server", "error");
+      toast(error instanceof Error ? error.message : "Could not move issue.", "error");
       onRefresh(); // rollback to server state
     }
   };
@@ -129,7 +131,11 @@ export function KanbanBoard({
               key={status.id}
               status={status}
               issues={columnIssues}
-              loadMore={nextPositions.has(status.id) ? () => loadMore(status.id) : undefined}
+              loadMore={loadMore && nextPositions.has(status.id) ? () => loadMore(status.id) : undefined}
+              loadingMore={loadingMore?.has(status.id)}
+              statuses={statuses}
+              movingIssueIds={movingIssueIds}
+              onMoveIssue={onMoveIssue}
               onIssueClick={onIssueClick}
               onAddIssueToStatus={onAddIssueToStatus}
             />
@@ -138,7 +144,7 @@ export function KanbanBoard({
       </div>
 
       <DragOverlay>
-        {activeIssue ? <IssueCard issue={activeIssue} onClick={() => {}} isOverlay /> : null}
+        {activeIssue ? <IssueCard issue={activeIssue} isOverlay /> : null}
       </DragOverlay>
     </DndContext>
   );

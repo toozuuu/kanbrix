@@ -2,6 +2,7 @@ import { PersonalSettings } from "./PersonalSettings";
 import { WorkflowSettings } from "./WorkflowSettings";
 import { IntegrationSettings } from "./IntegrationSettings";
 import { OrganizationSettings } from "./OrganizationSettings";
+import { BackupSettings } from "../components/system/BackupSettings";
 import React, { useState } from "react";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { useAuth } from "../context/AuthContext";
@@ -22,7 +23,7 @@ const sections = [
   { id: "workflow", label: "Project workflow", icon: Workflow },
   { id: "integrations", label: "Integrations", icon: Cable },
   { id: "personal", label: "Personal settings", icon: UserRound },
-  { id: "system", label: "System information", icon: Info },
+  { id: "system", label: "System", icon: Info },
 ];
 
 export function SettingsPage() {
@@ -466,7 +467,9 @@ export function SettingsPage() {
           />
           <div hidden={active !== "organization"}><OrganizationSettings/></div>
           <div hidden={active !== "workflow"}><WorkflowSettings/></div>
-          <div hidden={active !== "integrations"}><IntegrationSettings/></div>
+          <div hidden={active !== "integrations"}>
+            <IntegrationSettings focusJiraImport={active === "integrations" && params.get("panel") === "import" && params.get("provider") === "jira"} />
+          </div>
           <div hidden={active !== "personal"} className="space-y-4">
             <section className="rounded-2xl border border-border/75 bg-card p-5 sm:p-6 shadow-[var(--shadow-sm)]">
               <h2 className="mb-4 text-lg font-semibold">Your account</h2>
@@ -477,14 +480,21 @@ export function SettingsPage() {
             </section>
             <PersonalSettings/>
           </div>
-          <section hidden={active !== "system"} className="rounded-2xl border border-border/75 bg-card p-5 sm:p-6 shadow-[var(--shadow-sm)]">
-            <h2 className="mb-3 text-lg font-semibold">System information</h2>
-            <dl className="divide-y divide-border text-sm">
-              {[["Application version","0.1.0"],["Backend runtime","Rust (Axum + Tokio + SQLx)"],["Frontend stack","React 18 + Vite + Tailwind CSS"],["License","MIT"]].map(([label,value]) =>
-                <div key={label} className="grid gap-1 py-3 sm:grid-cols-2"><dt className="text-muted-foreground">{label}</dt><dd>{value}</dd></div>
-              )}
-            </dl>
-          </section>
+          <div hidden={active !== "system"} className="space-y-4">
+            <section className="rounded-2xl border border-border/75 bg-card p-5 sm:p-6 shadow-[var(--shadow-sm)]">
+              <h2 className="mb-3 text-lg font-semibold">System information</h2>
+              <dl className="divide-y divide-border text-sm">
+                {[["Application version","0.1.0"],["Backend runtime","Rust (Axum + Tokio + SQLx)"],["Frontend stack","React 18 + Vite + Tailwind CSS"],["License","MIT"]].map(([label,value]) =>
+                  <div key={label} className="grid gap-1 py-3 sm:grid-cols-2"><dt className="text-muted-foreground">{label}</dt><dd>{value}</dd></div>
+                )}
+              </dl>
+            </section>
+            {canManage && (
+              <section className="rounded-2xl border border-border/75 bg-card p-5 sm:p-6 shadow-[var(--shadow-sm)]">
+                <BackupSettings />
+              </section>
+            )}
+          </div>
         </div>
       </div>
     </div>

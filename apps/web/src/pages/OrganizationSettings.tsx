@@ -1,7 +1,6 @@
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { ProjectSpinner } from "../components/ui/ProjectSpinner";
 import { SelectBox } from "../components/ui/SelectBox";
-import {useTranslation} from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -84,8 +83,7 @@ function Editor({
   snapshot: Snapshot;
   admin: boolean;
 }) {
-  const {t}=useTranslation();
-  const [draft, setDraft] = useState<Configuration>(snapshot.configuration);
+    const [draft, setDraft] = useState<Configuration>(snapshot.configuration);
   const [affected, impact] = useState<number>();
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -175,7 +173,7 @@ function Editor({
   return (
     <section className="rounded-2xl border border-border/75 bg-card p-5 sm:p-6 space-y-5 shadow-[var(--shadow-sm)]">
       <div>
-        <h2 className="font-semibold">{t("Organization configuration")}</h2>
+        <h2 className="font-semibold">{"Organization configuration"}</h2>
         <p className="text-sm text-muted-foreground">
           Revision {snapshot.revision}
         </p>
@@ -196,7 +194,7 @@ function Editor({
               setParams(next);
             }}
           >
-            {t(tabName)}
+            {tabName}
           </Button>
         ))}
       </nav>
@@ -249,7 +247,7 @@ function Editor({
         {tab === "Calendar" && (
           <>
             <label className="block text-sm">
-              {t("Time zone")}
+              {"Time zone"}
               <input
                 className={control}
                 value={draft.timezone}

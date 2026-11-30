@@ -5,10 +5,9 @@ import { SelectBox } from "../ui/SelectBox";
 import { DateField } from "../ui/DateField";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../../context/AuthContext";
-import {useTranslation} from "react-i18next";
-import {Attachments} from "./Attachments";
-import {Markdown,MarkdownEditor} from "../MarkdownEditor";
-import React, { useState, useEffect } from "react";
+import { Attachments } from "./Attachments";
+import { Markdown, MarkdownEditor } from "../MarkdownEditor";
+import React, { useMemo, useState, useEffect } from "react";
 import { useIssueForm } from "../../context/useIssueForm";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { CustomFields } from "../CustomFields";
@@ -21,8 +20,8 @@ import { Issue, Comment, IssueStatus } from "../../types";
 import { api } from "../../lib/api";
 import { issuePath } from "../../lib/issueLinks";
 import { useToast } from "../ui/Toast";
-import { formatDate, formatRelativeTime } from "../../lib/utils";
-import { Link2, Trash2, Send, MessageSquare } from "lucide-react";
+import { cn, formatDate, formatRelativeTime } from "../../lib/utils";
+import { History, Link2, Pencil, Trash2, Send, MessageSquare, UserRound } from "lucide-react";
 
 type IssueDraft = {
   title: string;
@@ -52,6 +51,34 @@ function createDraft(issue: Issue): IssueDraft {
   };
 }
 
+function PropertyRow({
+  label,
+  children,
+  align = "center",
+}: {
+  label: string;
+  children: React.ReactNode;
+  align?: "center" | "start";
+}) {
+  return (
+    <div className={cn(
+      "grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 border-b border-border/40 py-2.5 last:border-b-0",
+      align === "center" ? "items-center" : "items-start",
+    )}>
+      <dt className="pt-0.5 text-xs text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-sm text-foreground">{children}</dd>
+    </div>
+  );
+}
+
+function MetaChip({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="inline-flex max-w-full items-center truncate rounded-md border border-border/70 bg-background/80 px-2 py-0.5 text-xs font-medium text-foreground">
+      {children}
+    </span>
+  );
+}
+
 interface IssueDetailModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -70,8 +97,7 @@ export function IssueDetailModal({
   onIssueDeleted,
 }: IssueDetailModalProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const {t}=useTranslation();
-  const cfg=useIssueForm();
+    const cfg = useIssueForm();
   const { currentWorkspace } = useWorkspace();
   const { user } = useAuth();
   const projectId = issue?.project_id;
@@ -96,6 +122,11 @@ export function IssueDetailModal({
   const { toast } = useToast();
   const draft = editor?.draft;
 
+  const isDirty = useMemo(() => {
+    if (!editor) return false;
+    return JSON.stringify(editor.draft) !== JSON.stringify(editor.original);
+  }, [editor]);
+
   function changeDraft(fields: Partial<IssueDraft>) {
     setEditor(current => current && { ...current, draft: { ...current.draft, ...fields } });
   }
@@ -103,7 +134,13 @@ export function IssueDetailModal({
   function cancelEditing() {
     setEditor(null);
     setSaveError("");
-    setNewComment("");
+  }
+
+  function startEditing() {
+    if (!issue) return;
+    const original = createDraft(issue);
+    setEditor({ original, draft: { ...original } });
+    setSaveError("");
   }
 
   const issueId = issue?.id;
@@ -131,27 +168,23 @@ export function IssueDetailModal({
 
   if (!issue) return null;
 
-  const viewDetails = [
-    [t("Status"), statuses.find(status => status.id === issue.status_id)?.name ?? issue.status_name],
-    [t("Priority"), issue.priority],
-    [t("Type"), issue.type],
-    [t("Assignee"), issue.assignee_name ?? t("Unassigned")],
-    [t("Sprint"), sprints.data?.find(sprint => sprint.id === issue.sprint_id)?.name ??
-      (issue.sprint_id ? t("Current sprint") : t("No sprint"))],
-    [t("Due date"), issue.due_date ? formatDate(issue.due_date.slice(0, 10)) : "—"],
-  ];
-  const visibleFields = cfg?.fields.filter(field => !field.issue_type || field.issue_type === issue.type) ?? [];
+  const statusName = statuses.find(status => status.id === (draft?.status_id ?? issue.status_id))?.name
+    ?? issue.status_name;
+  const sprintName = sprints.data?.find(sprint => sprint.id === (draft?.sprint_id ?? issue.sprint_id))?.name
+    ?? (issue.sprint_id ? "Current sprint" : "No sprint");
+  const visibleFields = cfg?.fields.filter(field => !field.issue_type || field.issue_type === (draft?.type ?? issue.type)) ?? [];
+  const archivedValues = Object.entries(issue.custom_values ?? {}).filter(([id]) => cfg && !cfg.fields.some(field => field.id === id));
 
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!editor || isUpdating) return;
-    const { original, draft } = editor;
-    if (!draft.title.trim()) {
-      setSaveError(t("Enter an issue title."));
+    const { original, draft: next } = editor;
+    if (!next.title.trim()) {
+      setSaveError("Enter an issue title.");
       return;
     }
     const fields = Object.fromEntries(
-      Object.entries(draft).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(original[key as keyof IssueDraft])),
+      Object.entries(next).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(original[key as keyof IssueDraft])),
     ) as Partial<IssueDraft>;
     if (!Object.keys(fields).length) {
       cancelEditing();
@@ -168,7 +201,7 @@ export function IssueDetailModal({
       cancelEditing();
       toast("Issue updated", "success");
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : t("Failed to update issue"));
+      setSaveError(error instanceof Error ? error.message : "Failed to update issue");
     } finally {
       setIsUpdating(false);
     }
@@ -181,7 +214,7 @@ export function IssueDetailModal({
     try {
       setIsSubmittingComment(true);
       const created = await api.comments.create(issue.id, { body: newComment.trim() });
-      setComments((prev) => [...prev, created]);
+      setComments(prev => [...prev, created]);
       setNewComment("");
       toast("Comment posted", "success");
     } catch (err: any) {
@@ -204,77 +237,6 @@ export function IssueDetailModal({
     }
   };
 
-  const activity = (
-    <div className="space-y-6">
-    <Attachments issue={issue.id} readOnly={!draft}/>
-    <IssueRelationsPanel issue={issue} statuses={statuses} readOnly={!draft} onChanged={() => onIssueUpdated(issue)} />
-    {/* Discussion / Comments Section */}
-    <div className="space-y-3 pt-3 border-t border-border/60">
-      <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-        <MessageSquare className="h-4 w-4 text-primary" />
-        <span>Activity</span>
-      </div>
-
-      <div className="flex gap-2" role="group" aria-label="Issue activity view">
-        <Button type="button" size="sm" variant={activityView === "comments" ? "default" : "outline"}
-          aria-pressed={activityView === "comments"} onClick={() => setActivityView("comments")}>
-          Comments ({comments.length})
-        </Button>
-        <Button type="button" size="sm" variant={activityView === "history" ? "default" : "outline"}
-          aria-pressed={activityView === "history"} onClick={() => setActivityView("history")}>
-          History
-        </Button>
-      </div>
-      {activityView === "comments" ? <>
-        {/* Comment list */}
-        <div className="space-y-3">
-          {comments.map((c) => (
-            <div key={c.id} className="flex gap-2.5 text-xs bg-secondary/20 p-2.5 rounded-lg border border-border/40">
-              <Avatar name={c.author_name} size="sm" className="shrink-0 mt-0.5" />
-              <div className="space-y-1 flex-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-foreground">{c.author_name}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {formatRelativeTime(c.created_at)}
-                  </span>
-                </div>
-                <Markdown text={c.body}/>
-              </div>
-            </div>
-          ))}
-
-          {comments.length === 0 && (
-            <div className="py-4 text-center text-xs text-muted-foreground/60 italic">
-              No comments yet.
-            </div>
-          )}
-        </div>
-
-        {/* Add comment input */}
-        {draft && <form onSubmit={handleAddComment} className="flex flex-col items-start gap-2">
-          <MarkdownEditor className="w-full" label={t("Add a comment")} value={newComment} onChange={setNewComment} defaultMode="rich"/>
-          <Button size="sm" type="submit" isLoading={isSubmittingComment} className="gap-1">
-            <Send className="h-3.5 w-3.5" />
-            <span>Post</span>
-          </Button>
-        </form>}
-      </> : (
-        <div className="space-y-2 text-sm" aria-live="polite">
-          {history.isPending && <p>Loading issue history…</p>}
-          {history.isError && <button type="button" className="text-primary underline" onClick={() => void history.refetch()}>Retry history</button>}
-          {historyEntries?.length === 0 && <p className="text-muted-foreground">No recorded changes.</p>}
-          {historyEntries?.map(entry => (
-            <div key={entry.id} className="flex flex-wrap justify-between gap-2 rounded-lg border border-border p-2">
-              <span>{entry.actor_name ?? "System"} · {entry.action}</span>
-              <span className="text-muted-foreground">{formatRelativeTime(entry.created_at)}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-    </div>
-  );
-
   return (
     <Modal
       isOpen={isOpen}
@@ -294,206 +256,491 @@ export function IssueDetailModal({
       description={issue.project_key}
       maxWidth="issue"
     >
-      <form className="space-y-6" onSubmit={handleSave}>
-        <fieldset disabled={isUpdating} className="min-w-0 space-y-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          {draft ? (
-            <label className="min-w-48 flex-1 space-y-1 text-sm font-medium">
-              <span>{t("Title")}</span>
-              <input type="text" autoFocus required maxLength={255} value={draft.title}
-                onChange={event => changeDraft({ title: event.target.value })}
-                className="w-full rounded-md border border-input bg-card px-2 py-1 text-base font-semibold" />
-            </label>
-          ) : <h3 className="min-w-0 flex-1 break-words text-xl font-semibold">{issue.title}</h3>}
-
-          <div className="flex flex-wrap items-center gap-2">
-          {draft ? <>
-            <Button type="submit" size="sm" isLoading={isUpdating}>{t("Save")}</Button>
-            <Button type="button" variant="outline" size="sm" onClick={cancelEditing}>{t("Cancel")}</Button>
-          </> : (
-            <Button type="button" size="sm" onClick={() => {
-              const original = createDraft(issue);
-              setEditor({ original, draft: original });
-            }}>{t("Edit issue")}</Button>
-          )}
-          <Button type="button" variant="outline" size="sm" className="gap-1.5"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(new URL(issuePath(issue.id), window.location.origin).href);
-                toast(t("Issue link copied"), "success");
-              } catch {
-                toast(t("Could not copy issue link"), "error");
-              }
-            }}>
-            <Link2 className="h-4 w-4" aria-hidden="true" />
-            {t("Copy issue link")}
-          </Button>
-          {draft && <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setConfirmDelete(true)}
-            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-            title="Delete issue"
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>}
-          </div>
-        </div>
-
-        {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
-        <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,22rem)]">
-          <div className="min-w-0 space-y-6">
-            {/* Description Section */}
-            <div className="space-y-2">
-              <h3 className="text-sm font-semibold">{t("Description")}</h3>
-              {draft ? (
-                <MarkdownEditor label={t("Edit description")} value={draft.description}
-                  onChange={description => changeDraft({ description })} defaultMode="rich" />
-              ) : <Markdown text={issue.description || "No description provided."}/>}
-            </div>
-
-            {!draft && activity}
-          </div>
-          <aside aria-label="Issue details" className="min-w-0 space-y-4 rounded-xl border border-border bg-secondary/30 p-4">
-            <h3 className="text-sm font-semibold">Issue details</h3>
-            {/* Metadata Controls Panel */}
-            {draft ? <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-3 text-xs">
-              {/* Status selector */}
-              <div className="space-y-1">
-                <span className="text-xs uppercase font-semibold text-muted-foreground tracking-wider">
-                  {t("Status")}
-                </span>
-                <SelectBox fullWidth
-                  aria-label={t("Status")}
-                  value={draft.status_id}
-                  unavailableLabel={issue.status_name}
-                  onChange={event => changeDraft({ status_id: event.target.value })}
-                  disabled={isUpdating}
-                >
-                  {statuses.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </SelectBox>
-              </div>
-
-              {/* Priority selector */}
-              <div className="space-y-1">
-                <span className="text-xs uppercase font-semibold text-muted-foreground tracking-wider">
-                  {t("Priority")}
-                </span>
-                <SelectBox fullWidth
-                  aria-label={t("Priority")}
-                  value={draft.priority}
-                  onChange={event => changeDraft({ priority: event.target.value })}
-                  disabled={isUpdating}
-                >
-                  {Array.from(new Set([issue.priority,...(cfg?.priorities??[])])).map(v=><option key={v}>{v}</option>)}
-                </SelectBox>
-              </div>
-
-              {/* Type selector */}
-              <div className="space-y-1">
-                <span className="text-xs uppercase font-semibold text-muted-foreground tracking-wider">
-                  {t("Type")}
-                </span>
-                <SelectBox fullWidth
-                  aria-label={t("Type")}
-                  value={draft.type}
-                  onChange={event => changeDraft({ type: event.target.value })}
-                  disabled={isUpdating}
-                >
-                  {Array.from(new Set([issue.type, draft.type, ...(cfg?.types ?? [])])).map(value => <option key={value} value={value}>{value}</option>)}
-                </SelectBox>
-              </div>
-            </div> : (
-              <dl className="grid grid-cols-2 gap-3 text-sm">
-                {viewDetails.map(([label, value]) => (
-                  <div key={label} className="min-w-0">
-                    <dt className="text-xs text-muted-foreground">{label}</dt>
-                    <dd className="break-words font-medium">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-
-            {/* Labels Section */}
-            <div className="space-y-2">
-              <h4 className="text-xs font-semibold uppercase tracking-wider">{t("Labels")}</h4>
-              {draft ? (
-                <ProjectLabelPicker selected={draft.labels} toggle={id => changeDraft({
-                  labels: draft.labels.includes(id) ? draft.labels.filter(label => label !== id) : [...draft.labels, id].sort(),
-                })} />
-              ) : issue.labels?.length ? (
-                <div className="flex flex-wrap gap-2">
-                  {issue.labels.map(label => <LabelBadge key={label.id} label={label} />)}
+      <form className="space-y-5" onSubmit={handleSave}>
+        <fieldset disabled={isUpdating} className="min-w-0 space-y-5">
+          <header className="space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 flex-1 space-y-2">
+                {draft ? (
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-medium text-muted-foreground">{"Title"}</span>
+                    <input
+                      type="text"
+                      autoFocus
+                      required
+                      maxLength={255}
+                      value={draft.title}
+                      onChange={event => changeDraft({ title: event.target.value })}
+                      className="w-full rounded-lg border border-input bg-background px-3 py-2 text-xl font-semibold tracking-tight text-foreground shadow-sm outline-none transition-[border-color,box-shadow] focus:border-primary focus:ring-2 focus:ring-primary/20"
+                    />
+                  </label>
+                ) : (
+                  <h3 className="min-w-0 break-words text-2xl font-semibold tracking-tight text-foreground">
+                    {issue.title}
+                  </h3>
+                )}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <MetaChip>{statusName}</MetaChip>
+                  <MetaChip>{draft?.priority ?? issue.priority}</MetaChip>
+                  <MetaChip>{draft?.type ?? issue.type}</MetaChip>
+                  {draft && isDirty && (
+                    <span className="inline-flex items-center rounded-md border border-warning/30 bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning">
+                      Unsaved changes
+                    </span>
+                  )}
                 </div>
-              ) : <p className="text-xs text-muted-foreground/60 italic">No labels</p>}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {draft ? (
+                  <>
+                    <Button type="submit" size="sm" isLoading={isUpdating}>
+                      {"Save"}
+                    </Button>
+                    <Button type="button" variant="outline" size="sm" onClick={cancelEditing}>
+                      {"Cancel"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setConfirmDelete(true)}
+                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      title="Delete issue"
+                      aria-label="Delete issue"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </>
+                ) : (
+                  <Button type="button" size="sm" className="gap-1.5" onClick={startEditing}>
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                    {"Edit issue"}
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(new URL(issuePath(issue.id), window.location.origin).href);
+                      toast("Issue link copied", "success");
+                    } catch {
+                      toast("Could not copy issue link", "error");
+                    }
+                  }}
+                >
+                  <Link2 className="h-4 w-4" aria-hidden="true" />
+                  {"Copy issue link"}
+                </Button>
+              </div>
+            </div>
+            {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
+          </header>
+
+          <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(16.5rem,20rem)]">
+            <div className="min-w-0 space-y-5">
+              <section className="space-y-2 rounded-xl border border-border/70 bg-background/40 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-foreground">{"Description"}</h3>
+                  {!draft && !issue.description && (
+                    <button
+                      type="button"
+                      onClick={startEditing}
+                      className="text-xs font-medium text-primary hover:underline"
+                    >
+                      Add description
+                    </button>
+                  )}
+                </div>
+                {draft ? (
+                  <MarkdownEditor
+                    label={"Edit description"}
+                    value={draft.description}
+                    onChange={description => changeDraft({ description })}
+                    defaultMode="rich"
+                  />
+                ) : issue.description ? (
+                  <div className="prose-issue text-sm leading-relaxed text-foreground">
+                    <Markdown text={issue.description} />
+                  </div>
+                ) : (
+                  <p className="rounded-lg border border-dashed border-border/80 bg-secondary/20 px-3 py-6 text-center text-sm text-muted-foreground">
+                    No description yet.
+                  </p>
+                )}
+              </section>
+
+              <section className="space-y-4">
+                <Attachments issue={issue.id} readOnly={!draft} />
+                <IssueRelationsPanel
+                  issue={issue}
+                  statuses={statuses}
+                  readOnly={!draft}
+                  onChanged={() => onIssueUpdated(issue)}
+                />
+              </section>
+
+              <section className="space-y-3 rounded-xl border border-border/70 bg-card p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                    <MessageSquare className="h-4 w-4 text-primary" aria-hidden="true" />
+                    Activity
+                  </div>
+                  <div className="inline-flex rounded-lg border border-border/70 bg-secondary/40 p-0.5" role="group" aria-label="Issue activity view">
+                    <button
+                      type="button"
+                      aria-pressed={activityView === "comments"}
+                      onClick={() => setActivityView("comments")}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
+                        activityView === "comments"
+                          ? "bg-background text-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                      Comments ({comments.length})
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={activityView === "history"}
+                      onClick={() => setActivityView("history")}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
+                        activityView === "history"
+                          ? "bg-background text-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <History className="h-3.5 w-3.5" aria-hidden="true" />
+                      History
+                    </button>
+                  </div>
+                </div>
+
+                {activityView === "comments" ? (
+                  <div className="space-y-3">
+                    <div className="space-y-2.5">
+                      {comments.map(comment => (
+                        <article
+                          key={comment.id}
+                          className="flex gap-3 rounded-lg border border-border/50 bg-secondary/15 px-3 py-2.5"
+                        >
+                          <Avatar name={comment.author_name} size="sm" className="mt-0.5 shrink-0" />
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-baseline justify-between gap-2">
+                              <span className="text-sm font-semibold text-foreground">{comment.author_name}</span>
+                              <time className="text-xs text-muted-foreground" dateTime={comment.created_at}>
+                                {formatRelativeTime(comment.created_at)}
+                              </time>
+                            </div>
+                            <Markdown text={comment.body} />
+                          </div>
+                        </article>
+                      ))}
+
+                      {comments.length === 0 && (
+                        <p className="rounded-lg border border-dashed border-border/70 px-3 py-5 text-center text-sm text-muted-foreground">
+                          No comments yet. Start the discussion below.
+                        </p>
+                      )}
+                    </div>
+
+                    <form onSubmit={handleAddComment} className="space-y-2 border-t border-border/60 pt-3">
+                      <MarkdownEditor
+                        className="w-full"
+                        label={"Add a comment"}
+                        value={newComment}
+                        onChange={setNewComment}
+                        defaultMode="rich"
+                      />
+                      <div className="flex justify-end">
+                        <Button size="sm" type="submit" isLoading={isSubmittingComment} className="gap-1.5">
+                          <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                          Post comment
+                        </Button>
+                      </div>
+                    </form>
+                  </div>
+                ) : (
+                  <div className="space-y-2 text-sm" aria-live="polite">
+                    {history.isPending && <p className="text-muted-foreground">Loading issue history…</p>}
+                    {history.isError && (
+                      <button type="button" className="text-primary underline" onClick={() => void history.refetch()}>
+                        Retry history
+                      </button>
+                    )}
+                    {historyEntries?.length === 0 && (
+                      <p className="rounded-lg border border-dashed border-border/70 px-3 py-5 text-center text-muted-foreground">
+                        No recorded changes.
+                      </p>
+                    )}
+                    {historyEntries?.map(entry => (
+                      <div
+                        key={entry.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-secondary/10 px-3 py-2"
+                      >
+                        <span className="text-sm text-foreground">
+                          <span className="font-medium">{entry.actor_name ?? "System"}</span>
+                          <span className="text-muted-foreground"> · {entry.action}</span>
+                        </span>
+                        <time className="text-xs text-muted-foreground" dateTime={entry.created_at}>
+                          {formatRelativeTime(entry.created_at)}
+                        </time>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
             </div>
 
-            {Object.entries(issue.custom_values??{}).some(([id])=>cfg && !cfg.fields.some(f=>f.id===id)) && <details><summary>Archived field values</summary>{Object.entries(issue.custom_values??{}).filter(([id])=>!cfg?.fields.some(f=>f.id===id)).map(([id,value])=><p key={id} className="text-sm">{id}: {String(value??"")}</p>)}</details>}
-            {draft && <CustomFields fields={cfg?.fields ?? []} kind={draft.type}
-              values={draft.custom_values} change={custom_values => changeDraft({ custom_values })} />}
-            {!draft && visibleFields.length > 0 && (
-              <dl className="space-y-2 border-t border-border pt-3 text-sm">
-                {visibleFields.map(field => {
-                  const value = issue.custom_values?.[field.id];
-                  const options = Array.isArray(value) ? value.map(option => field.option_labels?.[option] || option).join(", ") : value;
-                  const display = typeof options === "string" && !Array.isArray(value)
-                    ? field.option_labels?.[options] || options : options;
-                  return (
-                    <div key={field.id}>
-                      <dt className="text-xs text-muted-foreground">{field.label}</dt>
-                      <dd className="break-words">{display == null || display === "" ? "—" : display}</dd>
+            <aside
+              aria-label={"Issue details"}
+              className="min-w-0 space-y-1 rounded-xl border border-border/70 bg-secondary/25 p-3 sm:p-4 lg:sticky lg:top-0"
+            >
+              <div className="mb-1 flex items-center justify-between gap-2 px-0.5">
+                <h3 className="text-sm font-semibold text-foreground">{"Issue details"}</h3>
+                {!draft && (
+                  <button
+                    type="button"
+                    onClick={startEditing}
+                    className="text-xs font-medium text-primary hover:underline"
+                  >
+                    Edit fields
+                  </button>
+                )}
+              </div>
+
+              <dl className="min-w-0">
+                <PropertyRow label={"Status"}>
+                  {draft ? (
+                    <SelectBox
+                      fullWidth
+                      aria-label={"Status"}
+                      value={draft.status_id}
+                      unavailableLabel={issue.status_name}
+                      onChange={event => changeDraft({ status_id: event.target.value })}
+                      disabled={isUpdating}
+                    >
+                      {statuses.map(status => (
+                        <option key={status.id} value={status.id}>{status.name}</option>
+                      ))}
+                    </SelectBox>
+                  ) : statusName}
+                </PropertyRow>
+
+                <PropertyRow label={"Priority"}>
+                  {draft ? (
+                    <SelectBox
+                      fullWidth
+                      aria-label={"Priority"}
+                      value={draft.priority}
+                      onChange={event => changeDraft({ priority: event.target.value })}
+                      disabled={isUpdating}
+                    >
+                      {Array.from(new Set([issue.priority, ...(cfg?.priorities ?? [])])).map(value => (
+                        <option key={value}>{value}</option>
+                      ))}
+                    </SelectBox>
+                  ) : issue.priority}
+                </PropertyRow>
+
+                <PropertyRow label={"Type"}>
+                  {draft ? (
+                    <SelectBox
+                      fullWidth
+                      aria-label={"Type"}
+                      value={draft.type}
+                      onChange={event => changeDraft({ type: event.target.value })}
+                      disabled={isUpdating}
+                    >
+                      {Array.from(new Set([issue.type, draft.type, ...(cfg?.types ?? [])])).map(value => (
+                        <option key={value} value={value}>{value}</option>
+                      ))}
+                    </SelectBox>
+                  ) : issue.type}
+                </PropertyRow>
+
+                <PropertyRow label="Assignee">
+                  {draft ? (
+                    <div className="space-y-1.5">
+                      <SelectBox
+                        fullWidth
+                        value={draft.assignee_id ?? ""}
+                        unavailableLabel={issue.assignee_name ?? "Current assignee"}
+                        disabled={isUpdating || members.isPending || members.isError}
+                        onChange={event => changeDraft({ assignee_id: event.target.value || null })}
+                      >
+                        <option value="">{members.isPending ? "Loading assignees…" : "Unassigned"}</option>
+                        {members.data?.map(member => (
+                          <option key={member.user_id} value={member.user_id}>{member.name}</option>
+                        ))}
+                      </SelectBox>
+                      {user && draft.assignee_id !== user.id && (
+                        <button
+                          type="button"
+                          disabled={isUpdating}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                          onClick={() => changeDraft({ assignee_id: user.id })}
+                        >
+                          <UserRound className="h-3 w-3" aria-hidden="true" />
+                          Assign to me
+                          <kbd className="rounded border border-border/70 bg-background px-1 text-[0.65rem] text-muted-foreground">L</kbd>
+                        </button>
+                      )}
+                      {members.isError && (
+                        <button type="button" className="block text-xs text-primary underline" onClick={() => void members.refetch()}>
+                          Retry assignees
+                        </button>
+                      )}
                     </div>
-                  );
-                })}
+                  ) : (
+                    <span className="inline-flex items-center gap-2">
+                      {issue.assignee_name ? <Avatar name={issue.assignee_name} size="sm" /> : null}
+                      {issue.assignee_name ?? "Unassigned"}
+                    </span>
+                  )}
+                </PropertyRow>
+
+                <PropertyRow label="Sprint">
+                  {draft ? (
+                    <div className="space-y-1.5">
+                      <SelectBox
+                        fullWidth
+                        value={draft.sprint_id ?? ""}
+                        unavailableLabel="Current sprint"
+                        disabled={isUpdating || sprints.isPending || sprints.isError}
+                        onChange={event => changeDraft({ sprint_id: event.target.value || null })}
+                      >
+                        <option value="">{sprints.isPending ? "Loading sprints…" : "No sprint"}</option>
+                        {sprints.data
+                          ?.filter(sprint => sprint.status !== "completed" || sprint.id === issue.sprint_id)
+                          .map(sprint => (
+                            <option key={sprint.id} value={sprint.id}>{sprint.name}</option>
+                          ))}
+                      </SelectBox>
+                      {sprints.isError && (
+                        <button type="button" className="text-xs text-primary underline" onClick={() => void sprints.refetch()}>
+                          Retry sprints
+                        </button>
+                      )}
+                    </div>
+                  ) : sprintName}
+                </PropertyRow>
+
+                <PropertyRow label="Due date">
+                  {draft ? (
+                    <DateField
+                      label="Due date"
+                      hideLabel
+                      value={draft.due_date ?? ""}
+                      onChange={date => changeDraft({ due_date: date || null })}
+                    />
+                  ) : (
+                    issue.due_date ? formatDate(issue.due_date.slice(0, 10)) : "—"
+                  )}
+                </PropertyRow>
+
+                <PropertyRow label={"Labels"} align="start">
+                  {draft ? (
+                    <ProjectLabelPicker
+                      selected={draft.labels}
+                      toggle={id => changeDraft({
+                        labels: draft.labels.includes(id)
+                          ? draft.labels.filter(label => label !== id)
+                          : [...draft.labels, id].sort(),
+                      })}
+                    />
+                  ) : issue.labels?.length ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {issue.labels.map(label => <LabelBadge key={label.id} label={label} />)}
+                    </div>
+                  ) : (
+                    <span className="text-muted-foreground">No labels</span>
+                  )}
+                </PropertyRow>
+
+                {draft ? (
+                  <div className="border-b border-border/40 py-2.5 last:border-b-0">
+                    <CustomFields
+                      fields={cfg?.fields ?? []}
+                      kind={draft.type}
+                      values={draft.custom_values}
+                      change={custom_values => changeDraft({ custom_values })}
+                    />
+                  </div>
+                ) : visibleFields.length > 0 ? (
+                  visibleFields.map(field => {
+                    const value = issue.custom_values?.[field.id];
+                    const options = Array.isArray(value)
+                      ? value.map(option => field.option_labels?.[option] || option).join(", ")
+                      : value;
+                    const display = typeof options === "string" && !Array.isArray(value)
+                      ? field.option_labels?.[options] || options
+                      : options;
+                    return (
+                      <PropertyRow key={field.id} label={field.label}>
+                        {display == null || display === "" ? "—" : display}
+                      </PropertyRow>
+                    );
+                  })
+                ) : null}
+
+                {archivedValues.length > 0 && (
+                  <details className="border-b border-border/40 py-2.5 text-sm last:border-b-0">
+                    <summary className="cursor-pointer text-xs text-muted-foreground">Archived field values</summary>
+                    <div className="mt-2 space-y-1">
+                      {archivedValues.map(([id, value]) => (
+                        <p key={id} className="text-sm">{id}: {String(value ?? "")}</p>
+                      ))}
+                    </div>
+                  </details>
+                )}
+
+                <PropertyRow label="Reporter">
+                  <span className="inline-flex items-center gap-2">
+                    <Avatar name={issue.reporter_name} size="sm" />
+                    {issue.reporter_name}
+                  </span>
+                </PropertyRow>
               </dl>
-            )}
-            <div className="space-y-3 border-t border-border pt-3">
-              {draft && <>
-              <label className="block space-y-1 text-xs font-medium">
-                Assignee
-                <SelectBox fullWidth value={draft.assignee_id ?? ""} unavailableLabel={issue.assignee_name ?? "Current assignee"}
-                  disabled={isUpdating || members.isPending || members.isError}
-                  onChange={event => changeDraft({ assignee_id: event.target.value || null })}>
-                  <option value="">{members.isPending ? "Loading assignees…" : "Unassigned"}</option>
-                  {members.data?.map(member => <option key={member.user_id} value={member.user_id}>{member.name}</option>)}
-                </SelectBox>
-              </label>
-              {user && draft.assignee_id !== user.id && (
-                <button type="button" disabled={isUpdating} className="text-xs text-primary underline"
-                  onClick={() => changeDraft({ assignee_id: user.id })}>Assign to me</button>
-              )}
-              {members.isError && <button type="button" className="block text-xs text-primary underline" onClick={() => void members.refetch()}>Retry assignees</button>}
-              <label className="block space-y-1 text-xs font-medium">
-                Sprint
-                <SelectBox fullWidth value={draft.sprint_id ?? ""} unavailableLabel="Current sprint"
-                  disabled={isUpdating || sprints.isPending || sprints.isError}
-                  onChange={event => changeDraft({ sprint_id: event.target.value || null })}>
-                  <option value="">{sprints.isPending ? "Loading sprints…" : "No sprint"}</option>
-                  {sprints.data?.filter(sprint => sprint.status !== "completed" || sprint.id === issue.sprint_id)
-                    .map(sprint => <option key={sprint.id} value={sprint.id}>{sprint.name}</option>)}
-                </SelectBox>
-              </label>
-              {sprints.isError && <button type="button" className="text-xs text-primary underline" onClick={() => void sprints.refetch()}>Retry sprints</button>}
-              <DateField label="Due date" value={draft.due_date ?? ""}
-                onChange={date => changeDraft({ due_date: date || null })}/>
-              </>}
-              <dl className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <dt className="text-muted-foreground">Reporter</dt>
-                <dd>{issue.reporter_name}</dd>
-              </dl>
-            </div>
-            <p className="text-xs text-muted-foreground">Created {formatRelativeTime(issue.created_at)}</p>
-          </aside>
-        </div>
+
+              <p className="px-0.5 pt-2 text-xs text-muted-foreground">
+                Created {formatRelativeTime(issue.created_at)}
+              </p>
+            </aside>
+          </div>
         </fieldset>
+
+        {draft && (
+          <div className="sticky bottom-0 -mx-1 flex flex-wrap items-center justify-between gap-3 border-t border-border/70 bg-card/95 px-1 py-3 backdrop-blur supports-[backdrop-filter]:bg-card/80">
+            <p className="text-xs text-muted-foreground">
+              {isDirty ? "You have unsaved changes." : "No changes yet."}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={cancelEditing} disabled={isUpdating}>
+                {"Cancel"}
+              </Button>
+              <Button type="submit" size="sm" isLoading={isUpdating} disabled={!isDirty}>
+                {"Save"}
+              </Button>
+            </div>
+          </div>
+        )}
       </form>
-      {draft && <div className="mt-6">{activity}</div>}
-      {confirmDelete && <ConfirmAction title="Delete issue?" description={`“${issue.title}” will be archived.`} action="Delete issue" onCancel={() => setConfirmDelete(false)} onConfirm={handleDelete} />}
+
+      {confirmDelete && (
+        <ConfirmAction
+          title="Delete issue?"
+          description={`“${issue.title}” will be archived.`}
+          action="Delete issue"
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={handleDelete}
+        />
+      )}
     </Modal>
   );
 }

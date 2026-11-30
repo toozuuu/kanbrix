@@ -1,9 +1,9 @@
 import { ProjectEmptyState } from "../components/ui/ProjectEmptyState";
 import { SelectBox } from "../components/ui/SelectBox";
-import {useTranslation} from "react-i18next";
 import {useLiveBoard} from "../context/useLiveBoard";
 import { useIssueForm } from "../context/useIssueForm";
-import { useState } from "react";
+import { useConfiguration } from "../context/useConfiguration";
+import { useState, useSyncExternalStore } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCalendar } from "./PersonalSettings";
@@ -12,20 +12,28 @@ import { useWorkspace } from "../context/WorkspaceContext";
 import { api } from "../lib/api";
 import { Issue } from "../types";
 import { KanbanBoard } from "../components/kanban/KanbanBoard";
+import { IssueList } from "../components/kanban/IssueList";
 import { FilterBar } from "../components/issues/FilterBar";
 import { Button } from "../components/ui/Button";
 import { ProjectSpinner } from "../components/ui/ProjectSpinner";
 import { useToast } from "../components/ui/Toast";
-import { Plus, Kanban as KanbanIcon, ListTree, LayoutDashboard, Bookmark, X } from "lucide-react";
+import { Plus, Kanban as KanbanIcon, List, ListTree, LayoutDashboard, Bookmark, X } from "lucide-react";
 
 interface KanbanPageProps {
   onIssueClick: (issue: Issue) => void;
   onAddIssueToStatus: (statusId?: string) => void;
 }
 
+const filterKeys = ["q", "priority", "type", "assignment", "due", "updated", "field", "value", "label", "labels", "sprint"];
+const pageSize = 50;
+
+function subscribeToViewport(onChange: () => void) {
+  window.addEventListener("resize", onChange);
+  return () => window.removeEventListener("resize", onChange);
+}
+
 export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps) {
-  const {t}=useTranslation();
-  const { currentProject } = useWorkspace();
+    const { currentProject, currentWorkspace } = useWorkspace();
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const search = params.get("q") ?? "";
@@ -38,9 +46,15 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
   const labelIdsParam = params.get("labels");
   const projectId = currentProject?.id;
   const sprintId = params.get("sprint") ?? "";
-  const [groupBy, setGroupBy] = useState<"none" | "assignee" | "priority">("none");
+  const narrowScreen = useSyncExternalStore(subscribeToViewport, () => window.innerWidth < 768);
+  const selectedView = params.get("view");
+  const view = selectedView === "board" || selectedView === "list" ? selectedView : narrowScreen ? "list" : "board";
+  const group = params.get("group");
+  const groupBy = group === "assignee" || group === "priority" ? group : "none";
+  const useSwimlanes = view === "board" && groupBy !== "none";
   const [filterName, setFilterName] = useState("");
   const [savingFilter, setSavingFilter] = useState(false);
+  const [movingIssueIds, setMovingIssueIds] = useState<Set<string>>(new Set());
   const client = useQueryClient();
   const { toast } = useToast();
   const savedFilters = useQuery({
@@ -61,7 +75,12 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
   });
   const today = useCalendar().day();
   const cfg=useIssueForm();
-  const fieldId=params.get("field")??"";const fieldValue=params.get("value")??"";
+  const permissions = useConfiguration().data?.configuration.restrictions;
+  const fieldId = params.get("field") ?? "";
+  const fieldValue = params.get("value") ?? "";
+  const hasFilters = filterKeys.some(key => Boolean(params.get(key)));
+  const role = currentWorkspace?.role;
+  const canEdit = !!role && role !== "Viewer" && (role === "Owner" || !permissions?.[role]?.includes("edit_issues"));
 
   // Parse label_ids from URL parameter (comma-separated)
   const urlLabelIds = labelIdsParam ? labelIdsParam.split(',').filter(id => id.trim()) : [];
@@ -72,7 +91,6 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
     label_id: labelFilter, label_ids: allActiveLabelIds.length > 0 ? allActiveLabelIds : undefined,
     sprint_id: sprints.data?.some(sprint => sprint.id === sprintId) ? sprintId : undefined };
   const [extraPages, setExtraPages] = useState<Record<string, number>>({});
-  const pageSize = 50;
   const statuses = workflow.data?.statuses ?? [];
   const pageKey = (id: string) => JSON.stringify([projectId, filters, id]);
   const pages = statuses.flatMap(status => Array.from(
@@ -85,18 +103,60 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
   })) });
   const issues = Array.from(new Map(queries.flatMap(q => (q.data ?? []).slice(0, pageSize)).map(i => [i.id, i])).values());
   const nextPositions = new Map<string, number>();
+  const loadingMore = new Set<string>();
   pages.forEach(({ statusId, page }, index) => {
-    const next = queries[index].data?.[pageSize];
-    if (next && page === (extraPages[pageKey(statusId)] ?? 0)) nextPositions.set(statusId, next.position);
+    const query = queries[index];
+    if (page > 0 && query.isFetching && !query.data) loadingMore.add(statusId);
+    if (!query.data) return;
+    const next = query.data[pageSize];
+    if (next) nextPositions.set(statusId, next.position);
+    else nextPositions.delete(statusId);
   });
+  const initialQueries = queries.filter((_, index) => pages[index].page === 0);
+  const hasPageError = queries.some((query, index) => pages[index].page > 0 && query.isError && !query.data);
   const refresh = () => queries.forEach(q => { void q.refetch(); });
 
-  const updateFilter = (key: string, value?: string | undefined) => {
+  function loadMore(statusId: string) {
+    const key = pageKey(statusId);
+    const latest = queries[pages.findIndex(page => page.statusId === statusId && page.page === (extraPages[key] ?? 0))];
+    if (latest?.isFetching && !latest.data) return;
+    if (latest?.isError && !latest.data) {
+      void latest.refetch();
+      return;
+    }
+    setExtraPages(previous => ({ ...previous, [key]: (previous[key] ?? 0) + 1 }));
+  }
+
+  async function moveIssue(issue: Issue, statusId: string) {
+    if (!statusId || statusId === issue.status_id || movingIssueIds.has(issue.id)) return;
+    setMovingIssueIds(previous => new Set(previous).add(issue.id));
+    try {
+      await api.issues.update(issue.id, { status_id: statusId });
+      await client.invalidateQueries({ queryKey: ["board-issues", user?.id, projectId] });
+      toast(`${issue.identifier} moved to ${statuses.find(status => status.id === statusId)?.name ?? "the selected status"}`, "success");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not move issue.", "error");
+    } finally {
+      setMovingIssueIds(previous => {
+        const next = new Set(previous);
+        next.delete(issue.id);
+        return next;
+      });
+    }
+  }
+
+  const updateFilter = (key: string, value?: string) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
     else next.delete(key);
     setParams(next, { replace: true });
   };
+
+  function clearFilters() {
+    const next = new URLSearchParams(params);
+    filterKeys.forEach(key => next.delete(key));
+    return next;
+  }
 
   const handleSelectedLabelsChange = (labelIds: string[]) => {
     const next = new URLSearchParams(params);
@@ -121,35 +181,35 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
           <h1 className="page-heading">{currentProject.name}</h1>
         </div>
 
-        <Button size="sm" onClick={() => onAddIssueToStatus()} className="gap-1.5">
-          <Plus className="h-3.5 w-3.5" />
-          <span>{t("New Issue")}</span>
-        </Button>
+        {canEdit && <Button size="sm" onClick={() => onAddIssueToStatus()} className="gap-1.5">
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{"New Issue"}</span>
+        </Button>}
       </div>
       <nav aria-label="Project views" className="flex flex-wrap items-center gap-2 text-sm">
-        <span aria-current="page" className="inline-flex items-center gap-1.5 rounded-md bg-primary/10 px-3 py-1.5 font-semibold text-primary">
-          <KanbanIcon size={15} aria-hidden="true" /> Board
-        </span>
+        <div role="group" aria-label="Issue view" className="inline-flex rounded-lg border border-border bg-secondary/40 p-0.5">
+          <button type="button" aria-label="Board view" aria-pressed={view === "board"} onClick={() => updateFilter("view", "board")}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 font-medium text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm">
+            <KanbanIcon size={15} aria-hidden="true" /> Board
+          </button>
+          <button type="button" aria-label="List view" aria-pressed={view === "list"} onClick={() => updateFilter("view", "list")}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 font-medium text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm">
+            <List size={15} aria-hidden="true" /> List
+          </button>
+        </div>
         <Link to="/backlog" className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-accent">
           <ListTree size={15} aria-hidden="true" /> Backlog
         </Link>
         <Link to="/dashboard" className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-accent">
           <LayoutDashboard size={15} aria-hidden="true" /> Dashboard
         </Link>
-        <div className="w-full sm:w-auto sm:ml-auto flex flex-wrap items-center gap-2">
-          <SelectBox aria-label="Group board by swimlane" value={groupBy} onChange={e => setGroupBy(e.target.value as "none" | "assignee" | "priority")}>
+        {view === "board" && <div className="sm:ml-auto">
+          <SelectBox aria-label="Group board by swimlane" value={groupBy} onChange={event => updateFilter("group", event.target.value === "none" ? undefined : event.target.value)}>
             <option value="none">No swimlanes</option>
             <option value="assignee">Swimlanes: Assignee</option>
             <option value="priority">Swimlanes: Priority</option>
           </SelectBox>
-          <SelectBox fullWidth aria-label="Filter board by sprint" value={sprintId} data-filter-active={!!sprintId}
-            unavailableLabel={sprints.isPending ? "Loading sprints…" : "Sprint unavailable"}
-            onChange={event => updateFilter("sprint", event.target.value)}>
-            <option value="">All sprints</option>
-            {sprints.data?.map(sprint => <option key={sprint.id} value={sprint.id}>{sprint.name}</option>)}
-          </SelectBox>
-          {sprints.isError && <button type="button" className="text-xs text-primary underline" onClick={() => void sprints.refetch()}>Retry sprints</button>}
-        </div>
+        </div>}
       </nav>
 
       {/* Filter Bar */}
@@ -168,17 +228,36 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
         onOverdueChange={() => updateFilter("due", overdue ? undefined : "overdue")}
         selectedLabels={allActiveLabelIds}
         onSelectedLabelsChange={handleSelectedLabelsChange}
-        onClear={() => {
-          const next = new URLSearchParams(params);
-          for (const key of ["q", "priority", "type", "assignment", "due", "updated", "field", "value", "label", "labels", "sprint"]) next.delete(key);
-          setParams(next, { replace: true });
-        }}
+        onClear={() => setParams(clearFilters(), { replace: true })}
+        additionalActiveFilters={Number(Boolean(sprintId)) + Number(Boolean(fieldId))}
+        additionalFilters={<>
+          <SelectBox aria-label="Filter board by sprint" value={sprintId} data-filter-active={!!sprintId}
+            unavailableLabel={sprints.isPending ? "Loading sprints…" : "Sprint unavailable"}
+            onChange={event => updateFilter("sprint", event.target.value)}>
+            <option value="">All sprints</option>
+            {sprints.data?.map(sprint => <option key={sprint.id} value={sprint.id}>{sprint.name}</option>)}
+          </SelectBox>
+          {sprints.isError && <button type="button" className="text-sm text-primary underline" onClick={() => void sprints.refetch()}>Retry sprints</button>}
+          {!!cfg?.fields.length && (
+            <SelectBox aria-label="Filter by custom field" data-filter-active={Boolean(fieldId)} value={fieldId} onChange={event => {
+              const next = new URLSearchParams(params);
+              next.delete("value");
+              if (event.target.value) next.set("field", event.target.value);
+              else next.delete("field");
+              setParams(next, { replace: true });
+            }}>
+              <option value="">All custom fields</option>
+              {cfg.fields.map(field => <option key={field.id} value={field.id}>{field.label}</option>)}
+            </SelectBox>
+          )}
+          {fieldId && <input aria-label="Custom field value" className="min-w-0 max-w-full rounded-md border border-input bg-card p-2 text-sm"
+            placeholder="Exact value" value={fieldValue} onChange={event => updateFilter("value", event.target.value)} />}
+        </>}
       />
 
-      {!!cfg?.fields.length && <div className="flex flex-wrap gap-2 text-sm"><SelectBox aria-label="Filter by custom field" data-filter-active={Boolean(fieldId)} value={fieldId} onChange={e=>{const next=new URLSearchParams(params);next.delete("value");if(e.target.value)next.set("field",e.target.value);else next.delete("field");setParams(next,{replace:true});}}><option value="">All custom fields</option>{cfg.fields.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</SelectBox>{fieldId && <input aria-label="Custom field value" className="min-w-0 max-w-full rounded border border-input bg-card p-2" placeholder="Exact value" value={fieldValue} onChange={e=>updateFilter("value",e.target.value)}/>}</div>}
-
       {/* Saved Quick Filters */}
-      <div className="flex flex-wrap items-center gap-2 text-xs">
+      {(!!savedFilters.data?.length || hasFilters || savedFilters.isError) && <div className="flex flex-wrap items-center gap-2 text-xs">
+        {savedFilters.isError && <button type="button" className="text-sm text-primary underline" onClick={() => void savedFilters.refetch()}>Retry saved filters</button>}
         {savedFilters.data?.map((f) => (
           <span
             key={f.id}
@@ -187,9 +266,9 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
             <button
               type="button"
               onClick={() => {
-                const next = new URLSearchParams();
+                const next = clearFilters();
                 Object.entries(f.query_params).forEach(([k, v]) => {
-                  if (v) next.set(k, v);
+                  if (v && filterKeys.includes(k)) next.set(k, v);
                 });
                 setParams(next, { replace: true });
               }}
@@ -202,8 +281,12 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
               type="button"
               aria-label={`Remove saved filter ${f.name}`}
               onClick={async () => {
-                await api.projects.filters.delete(projectId!, f.id);
-                await client.invalidateQueries({ queryKey: ["saved-filters", projectId] });
+                try {
+                  await api.projects.filters.delete(projectId!, f.id);
+                  await client.invalidateQueries({ queryKey: ["saved-filters", projectId] });
+                } catch (error) {
+                  toast(error instanceof Error ? error.message : "Could not remove filter.", "error");
+                }
               }}
               className="text-muted-foreground hover:text-destructive"
             >
@@ -211,7 +294,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
             </button>
           </span>
         ))}
-        {Array.from(params.keys()).length > 0 && (
+        {hasFilters && (
           <form
             className="inline-flex items-center gap-1.5"
             onSubmit={async (e) => {
@@ -221,7 +304,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
               try {
                 const query_params: Record<string, string> = {};
                 params.forEach((v, k) => {
-                  query_params[k] = v;
+                  if (filterKeys.includes(k)) query_params[k] = v;
                 });
                 await api.projects.filters.create(projectId, {
                   name: filterName.trim(),
@@ -249,7 +332,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
             </Button>
           </form>
         )}
-      </div>
+      </div>}
       {/* Kanban Board Canvas */}
       <div className="relative">
         {queries.some(q => q.isFetching && !q.isPending) && (
@@ -261,24 +344,36 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
             Syncing project…
           </div>
         )}
-        {queries.some(q => q.isError) || workflow.isError ? (
+        {initialQueries.some(query => query.isError && !query.data) || (workflow.isError && !workflow.data) ? (
           <div className="flex h-96 flex-col items-center justify-center text-center space-y-3">
             <p className="text-sm text-destructive font-medium">Could not load board.</p>
             <button className="text-sm font-semibold text-primary underline" onClick={() => { refresh(); workflow.refetch(); }}>Retry</button>
           </div>
-        ) : queries.some(q => q.isPending) || workflow.isPending ? (
+        ) : initialQueries.some(query => query.isPending) || workflow.isPending ? (
           <ProjectSpinner
             message="Loading board…"
             subMessage={currentProject?.name ? `Refreshing ${currentProject.name}` : "Fetching board columns and issues"}
           />
-        ) : groupBy === "none" ? <KanbanBoard
+        ) : issues.length === 0 && (hasFilters || view === "list" || useSwimlanes) ? (
+          <div className="rounded-xl border border-dashed border-border bg-card p-6 text-center">
+            <p className="font-semibold">{hasFilters ? "No issues match your filters" : "No issues yet"}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{hasFilters ? "Try clearing or changing the filters above." : "Issues will appear here once they’re added to the project."}</p>
+            {!hasFilters && canEdit && statuses.length > 0 && <Button type="button" size="sm" className="mt-3" onClick={() => onAddIssueToStatus()}>Create issue</Button>}
+          </div>
+        ) : view === "list" ? (
+          <IssueList issues={issues} statuses={statuses} movingIssueIds={movingIssueIds}
+            onIssueClick={onIssueClick} onMoveIssue={canEdit ? moveIssue : undefined} />
+        ) : !useSwimlanes ? <KanbanBoard
           key={projectId}
-          statuses={workflow.data.statuses ?? []}
+          statuses={statuses}
           issues={issues}
           nextPositions={nextPositions}
-          loadMore={id => setExtraPages(old => ({ ...old, [pageKey(id)]: (old[pageKey(id)] ?? 0) + 1 }))}
+          loadMore={loadMore}
+          loadingMore={loadingMore}
+          movingIssueIds={movingIssueIds}
+          onMoveIssue={canEdit ? moveIssue : undefined}
           onIssueClick={onIssueClick}
-          onAddIssueToStatus={(statusId) => onAddIssueToStatus(statusId)}
+          onAddIssueToStatus={canEdit ? onAddIssueToStatus : undefined}
           onRefresh={refresh}
         /> : (
           <div className="space-y-6 pr-1">
@@ -302,15 +397,28 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
                 </div>
                 <KanbanBoard
                   key={`${projectId}-${lane}`}
-                  statuses={workflow.data.statuses ?? []}
+                  statuses={statuses}
                   issues={laneIssues}
-                  nextPositions={new Map()}
-                  loadMore={() => {}}
+                  nextPositions={nextPositions}
+                  movingIssueIds={movingIssueIds}
+                  onMoveIssue={canEdit ? moveIssue : undefined}
                   onIssueClick={onIssueClick}
-                  onAddIssueToStatus={(statusId) => onAddIssueToStatus(statusId)}
+                  onAddIssueToStatus={canEdit ? onAddIssueToStatus : undefined}
                   onRefresh={refresh}
                 />
               </div>
+            ))}
+          </div>
+        )}
+        {hasPageError && <p role="status" className="mt-3 text-sm text-destructive">Could not load more issues. Use Load more to retry.</p>}
+        {(view === "list" || useSwimlanes) && nextPositions.size > 0 && (
+          <div className="mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-3">
+            <p className="mr-1 text-sm text-muted-foreground">More issues are available.</p>
+            {statuses.filter(status => nextPositions.has(status.id)).map(status => (
+              <Button key={status.id} type="button" size="sm" variant="outline" disabled={loadingMore.has(status.id)}
+                aria-label={`Load more ${status.name} issues`} onClick={() => loadMore(status.id)}>
+                {loadingMore.has(status.id) ? "Loading issues…" : `Load more ${status.name} issues`}
+              </Button>
             ))}
           </div>
         )}

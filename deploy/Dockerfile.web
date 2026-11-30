@@ -1,15 +1,19 @@
-# Build Stage
+# syntax=docker/dockerfile:1.7
+
 FROM node:24-alpine AS builder
 
 WORKDIR /app
-COPY apps/web/package*.json ./
-RUN npm ci
+
+COPY apps/web/package.json apps/web/package-lock.json ./
+RUN --mount=type=cache,id=kanbrix-npm-cache,target=/root/.npm,sharing=locked \
+    npm ci --no-audit --no-fund
 
 COPY apps/web/ ./
 ARG SITE_URL
-RUN npm run build
+ENV SITE_URL=$SITE_URL
+RUN --mount=type=cache,id=kanbrix-npm-cache,target=/root/.npm,sharing=locked \
+    npm run build
 
-# Production Stage
 FROM nginx:alpine
 
 COPY --from=builder /app/dist /usr/share/nginx/html

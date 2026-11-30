@@ -43,13 +43,13 @@ Open [Kanbrix](http://localhost:5173). The API exposes a [readiness check](http:
 
 Issue descriptions and comments support Markdown with a preview and a rich-text editor. Open an issue to attach files by dropping them into the attachments area or using the file chooser. Each file can be up to 10 MiB. Self-hosted installations should back up the uploads volume alongside PostgreSQL.
 
-Use **Copy issue link** in the issue details to share a link with workspace members. Developers can also look up a ticket by key or link from Cursor, GitHub Copilot Chat in VS Code, or Claude Code after setting up the [read-only MCP connector](docs/MCP.md).
+Use **Copy issue link** in the issue details to share a link with workspace members. Developers can also read tickets, create follow-on work, comment, and update status from Cursor, GitHub Copilot Chat in VS Code, or Claude Code after setting up the [Kanbrix MCP connector](docs/MCP.md).
 
 Press **C** to create an issue or **.** to open the command palette. Search the palette for an issue key across the current workspace or jump to a settings section. While editing an issue, press **L** to select yourself as the assignee, then choose **Save**. Boards automatically refresh when a teammate changes an issue.
 
 The dashboard reports show up to 90 days of recorded workflow history, with a sprint selector for burndown. Lead time starts at issue creation and cycle time starts at the first In Progress transition. Both finish at first completion. Issues predating history collection contribute to flow counts and are excluded from timing averages.
 
-English and Swedish are available for the core issue and navigation flows in personal preferences. Redis caches workspace and project metadata when available. With the API running locally, run `npm run generate:api` in `apps/web` to refresh frontend types from the published OpenAPI document. Run `npm test` there for component and live-board hook tests.
+The product UI is English-only. Redis caches workspace and project metadata when available. With the API running locally, run `npm run generate:api` in `apps/web` to refresh frontend types from the published OpenAPI document. Run `npm test` there for component and live-board hook tests.
 
 ## Configuring an organization
 

@@ -10,21 +10,26 @@ interface KanbanColumnProps {
   status: IssueStatus;
   issues: Issue[];
   loadMore?: () => void;
+  loadingMore?: boolean;
+  statuses: IssueStatus[];
+  movingIssueIds?: ReadonlySet<string>;
+  onMoveIssue?: (issue: Issue, statusId: string) => void;
   onIssueClick: (issue: Issue) => void;
-  onAddIssueToStatus: (statusId: string) => void;
+  onAddIssueToStatus?: (statusId: string) => void;
 }
 
 const ticketsBeforeScrolling = 20;
 
 export function KanbanColumn({
   status,
-  issues, loadMore,
+  issues, loadMore, loadingMore, statuses, movingIssueIds, onMoveIssue,
   onIssueClick,
   onAddIssueToStatus,
 }: KanbanColumnProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: status.id,
     data: { status },
+    disabled: !onMoveIssue,
   });
   const cardList = useRef<HTMLDivElement>(null);
   const [scrollHeight, setScrollHeight] = useState<number>();
@@ -38,7 +43,6 @@ export function KanbanColumn({
     const lastCard = visibleCards.at(-1);
     if (!(lastCard instanceof HTMLElement)) return;
 
-    // Use layout positions so drag transforms don't change the scroll viewport.
     const measure = () => {
       const bottomPadding = parseFloat(getComputedStyle(list).paddingBottom);
       setScrollHeight(Math.ceil(lastCard.offsetTop + lastCard.offsetHeight + bottomPadding));
@@ -76,7 +80,6 @@ export function KanbanColumn({
       overWip && "border-amber-500/70 bg-amber-500/[0.04]",
       isOver && "border-primary/50 bg-primary/5 ring-2 ring-primary/15",
     )}>
-      {/* Column Header */}
       <div className="flex shrink-0 items-center justify-between border-b border-border/50 px-3.5 py-2.5">
         <div className="flex items-center gap-2">
           <span className={cn("h-2.5 w-2.5 rounded-full shrink-0", getStatusColor(status.category))} />
@@ -98,7 +101,6 @@ export function KanbanColumn({
 
       </div>
 
-      {/* Issues Droppable Area */}
       <div
         className={cn("min-h-3", needsScroll && "overflow-y-auto")}
         style={needsScroll ? { maxHeight: scrollHeight } : undefined}
@@ -106,24 +108,25 @@ export function KanbanColumn({
         <div ref={cardList} className="relative space-y-2 px-2 py-1">
           <SortableContext items={issues.map((i) => i.id)} strategy={verticalListSortingStrategy}>
             {issues.map((issue) => (
-              <IssueCard key={issue.id} issue={issue} onClick={onIssueClick} />
+              <IssueCard key={issue.id} issue={issue} onClick={onIssueClick} statuses={statuses} onMove={onMoveIssue} moving={movingIssueIds?.has(issue.id)} />
             ))}
           </SortableContext>
 
-          {loadMore && (
-            <button type="button" onClick={loadMore} className="w-full py-2 text-sm text-primary hover:text-primary/80 font-medium transition-colors">
-              Load more issues
-            </button>
-          )}
         </div>
       </div>
-      <button type="button"
+      {loadMore && (
+        <button type="button" onClick={loadMore} aria-label={`Load more ${status.name} issues`} disabled={loadingMore}
+          className="mx-2 min-h-10 rounded-md border border-border/80 px-2 text-sm font-medium text-primary hover:bg-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60">
+          {loadingMore ? "Loading issues…" : "Load more issues"}
+        </button>
+      )}
+      {onAddIssueToStatus && <button type="button"
         onClick={() => onAddIssueToStatus(status.id)}
         aria-label={`Add issue to ${status.name}`}
         className="min-h-10 m-2 mt-1 inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-dashed border-border/80 bg-card/50 px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/60 hover:bg-card hover:text-primary"
       >
         <Plus size={14} aria-hidden="true" /> Add issue
-      </button>
+      </button>}
     </section>
   );
 }

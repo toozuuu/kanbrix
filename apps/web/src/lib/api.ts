@@ -324,4 +324,54 @@ export const api = {
         body: JSON.stringify(labelIds),
       }),
   },
+
+  systemBackups: {
+    settings: () =>
+      request<{
+        enabled: boolean;
+        interval_hours: number;
+        retention_count: number;
+        next_run_at?: string | null;
+        updated_at: string;
+      }>("/system/backups/settings"),
+    updateSettings: (body: {
+      enabled: boolean;
+      interval_hours: number;
+      retention_count: number;
+    }) =>
+      request<{
+        enabled: boolean;
+        interval_hours: number;
+        retention_count: number;
+        next_run_at?: string | null;
+        updated_at: string;
+      }>("/system/backups/settings", {
+        method: "PUT",
+        body: JSON.stringify(body),
+      }),
+    list: () =>
+      request<Array<{
+        id: string;
+        created_at: string;
+        finished_at?: string | null;
+        created_by?: string | null;
+        trigger: string;
+        status: string;
+        filename?: string | null;
+        size_bytes?: number | null;
+        error?: string | null;
+      }>>("/system/backups"),
+    run: () =>
+      request<{
+        id: string;
+        created_at: string;
+        finished_at?: string | null;
+        trigger: string;
+        status: string;
+        filename?: string | null;
+        size_bytes?: number | null;
+        error?: string | null;
+      }>("/system/backups", { method: "POST" }),
+    downloadUrl: (id: string) => `/api/v1/system/backups/${id}/download`,
+  },
 };

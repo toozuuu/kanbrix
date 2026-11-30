@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, afterEach, vi, beforeEach } from "vitest";
+import { describe, it, expect, afterEach, vi, beforeEach, beforeAll } from "vitest";
 import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Attachments } from "./Attachments";
@@ -8,6 +8,11 @@ import { apiHooks } from "../../lib/generated-api";
 
 vi.mock("../../lib/api", () => ({ request: vi.fn() }));
 vi.mock("../ui/Toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
+
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+});
 
 afterEach(() => {
   cleanup();
@@ -124,5 +129,62 @@ describe("Attachments component", () => {
     await waitFor(() => expect(request).toHaveBeenCalledWith(
       "/issues/test-issue-id/attachments", {method: "POST", body: expect.any(FormData)}
     ));
+  });
+
+  it("hides remove controls while read-only", async () => {
+    vi.spyOn(apiHooks, "useQuery").mockReturnValue({
+      data: [{ id: "1", filename: "document.pdf", size: 1024, content_type: "application/pdf" }],
+      isError: false,
+      isPending: false,
+      isFetching: false,
+      refetch: vi.fn(),
+    } as any);
+
+    render(<Attachments issue="test-issue-id" readOnly />, { wrapper });
+
+    expect(screen.getByText("document.pdf")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /remove document\.pdf/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /preview document\.pdf/i })).toBeTruthy();
+  });
+
+  it("opens an image preview from the attachment list", async () => {
+    vi.spyOn(apiHooks, "useQuery").mockReturnValue({
+      data: [{ id: "img-1", filename: "shot.png", size: 2048, content_type: "image/png" }],
+      isError: false,
+      isPending: false,
+      isFetching: false,
+      refetch: vi.fn(),
+    } as any);
+
+    render(<Attachments issue="test-issue-id" readOnly />, { wrapper });
+
+    fireEvent.click(screen.getByRole("button", { name: "Preview shot.png" }));
+    expect(screen.getByRole("heading", { name: "shot.png" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "shot.png" })).toHaveAttribute(
+      "src",
+      "/api/v1/issues/test-issue-id/attachments/img-1?inline=1",
+    );
+  });
+
+  it("removes an attachment after confirmation while editing", async () => {
+    const refetch = vi.fn();
+    vi.spyOn(apiHooks, "useQuery").mockReturnValue({
+      data: [{ id: "att-1", filename: "document.pdf", size: 1024, content_type: "application/pdf" }],
+      isError: false,
+      isPending: false,
+      isFetching: false,
+      refetch,
+    } as any);
+    vi.mocked(request).mockResolvedValueOnce({} as never);
+
+    render(<Attachments issue="test-issue-id" />, { wrapper });
+
+    fireEvent.click(screen.getByRole("button", { name: /remove document\.pdf/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove attachment" }));
+
+    await waitFor(() => {
+      expect(request).toHaveBeenCalledWith("/issues/test-issue-id/attachments/att-1", { method: "DELETE" });
+      expect(refetch).toHaveBeenCalled();
+    });
   });
 });

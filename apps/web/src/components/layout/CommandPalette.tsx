@@ -1,4 +1,3 @@
-import {useTranslation} from "react-i18next";
 import { Modal } from "../ui/Modal";
 import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
@@ -15,8 +14,7 @@ interface CommandPaletteProps {
 }
 
 export function CommandPalette({ isOpen, onClose, onToggle }: CommandPaletteProps) {
-  const {t}=useTranslation();
-  const [query, setQuery] = useState("");
+    const [query, setQuery] = useState("");
   const [issues, setIssues] = useState<Pick<Issue,"id"|"project_id"|"identifier"|"title">[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
@@ -85,16 +83,13 @@ export function CommandPalette({ isOpen, onClose, onToggle }: CommandPaletteProp
     return () => { current = false; clearTimeout(timer); };
   }, [query, isOpen, currentWorkspace?.id, projects, setCurrentProject, navigate, onClose]);
 
-  // Focus input when opened
   useEffect(() => {
     if (isOpen && inputRef.current) {
       inputRef.current.focus();
       setQuery("");
-
     }
   }, [isOpen]);
 
-  // Handle keyboard navigation within results
   if (!isOpen) return null;
 
   const quickLinks = [
@@ -108,7 +103,7 @@ export function CommandPalette({ isOpen, onClose, onToggle }: CommandPaletteProp
   ].filter(item=>item.label.toLowerCase().includes(query.trim().toLowerCase()));
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={t("Search workspace")} maxWidth="xl">
+    <Modal isOpen={isOpen} onClose={onClose} title={"Search workspace"} maxWidth="xl">
         <div onKeyDown={event => {
           if (!["ArrowDown", "ArrowUp", "Enter"].includes(event.key)) return;
           const buttons = Array.from(resultsRef.current?.querySelectorAll("button") ?? []);
@@ -127,10 +122,10 @@ export function CommandPalette({ isOpen, onClose, onToggle }: CommandPaletteProp
           <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input
             ref={inputRef}
-            aria-label={t("Search workspace")}
+            aria-label={"Search workspace"}
             autoFocus
             type="text"
-            placeholder={t("Type a command or search issues...")}
+            placeholder={"Type a command or search issues..."}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="w-full rounded-lg border border-input pl-10 pr-3 text-sm text-foreground placeholder:text-muted-foreground "
@@ -177,7 +172,7 @@ export function CommandPalette({ isOpen, onClose, onToggle }: CommandPaletteProp
           {quickLinks.length>0 && (
             <div>
               <div className="px-2 py-1 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                {t("Quick Navigation")}
+                {"Quick Navigation"}
               </div>
               {quickLinks.map((link) => (
                 <button

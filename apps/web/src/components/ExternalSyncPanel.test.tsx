@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { ExternalSyncPanel } from "./ExternalSyncPanel";
 import { issuesToCsv, parseImportFile } from "../lib/syncParsers";
-import { request } from "../lib/api";
+import { ApiError, request } from "../lib/api";
 
 vi.mock("../context/WorkspaceContext", () => ({
   useWorkspace: () => ({
@@ -15,7 +16,8 @@ vi.mock("../context/WorkspaceContext", () => ({
 vi.mock("./ui/Toast", () => ({
   useToast: () => ({ toast: vi.fn() }),
 }));
-vi.mock("../lib/api", () => ({
+vi.mock("../lib/api", async importOriginal => ({
+  ...await importOriginal<typeof import("../lib/api")>(),
   request: vi.fn(),
   api: { issues: { list: vi.fn().mockResolvedValue([]) } },
 }));
@@ -61,9 +63,11 @@ describe("syncParsers", () => {
 });
 
 describe("ExternalSyncPanel", () => {
-  it("fetches Jira preview, allows status mapping, and imports tickets", async () => {
-    vi.mocked(request)
-      .mockResolvedValueOnce({
+  it("maps Jira statuses to destination columns and refreshes a stale workflow before retrying", async () => {
+    let revision = 7;
+    let column = { id: "column-1", name: "Release verification" };
+    vi.mocked(request).mockImplementation(async path => {
+      if (path.endsWith("/sync/preview")) return {
         provider: "jira",
         project_name: "Platform",
         project_key: "PLAT",
@@ -79,16 +83,25 @@ describe("ExternalSyncPanel", () => {
             labels: ["security"],
           },
         ],
-      })
-      .mockResolvedValueOnce({
-        project_id: "p-2",
+      };
+      if (path === "/projects/p-1/workflow") return { revision, columns: [column] };
+      if (revision === 7) {
+        revision = 8;
+        column = { id: "column-2", name: "Release testing" };
+        throw new ApiError(409, "CONFLICT", "The destination workflow changed.");
+      }
+      return {
+        project_id: "p-1",
         project_key: "PLAT",
         imported_count: 1, updated_count: 0, skipped_count: 0,
-      });
+      };
+    });
 
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <ExternalSyncPanel workspaceId="ws-1" />
+        <MemoryRouter>
+          <ExternalSyncPanel workspaceId="ws-1" jiraOnly />
+        </MemoryRouter>
       </QueryClientProvider>,
     );
 
@@ -104,23 +117,36 @@ describe("ExternalSyncPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: /Fetch & Preview Tickets/ }));
 
     await waitFor(() =>
-      expect(screen.getByText(/Preview: 1 tickets ready to sync/)).toBeInTheDocument(),
+      expect(screen.getByText("1 Jira ticket in preview")).toBeInTheDocument(),
     );
-
-    fireEvent.change(screen.getByRole("combobox", { name: "Map status QA Review" }), {
-      target: { value: "In Review" },
+    const sync = screen.getByRole("button", { name: "Sync 1 Ticket to Kanbrix" });
+    expect(sync).toBeDisabled();
+    expect(screen.getByRole("link", { name: /Create a destination project/ })).toHaveAttribute("href", "/projects");
+    fireEvent.change(screen.getByRole("combobox", { name: "Destination project" }), {
+      target: { value: "p-1" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /Sync 1 Tickets to Kanbrix/ }));
+    const mapping = await screen.findByRole("combobox", { name: "Map status QA Review" });
+    expect(mapping).toHaveValue("");
+    expect(screen.getByText("1 Jira status needs a destination column.")).toBeInTheDocument();
+    expect(sync).toBeDisabled();
+
+    fireEvent.change(mapping, { target: { value: "column-1" } });
+    expect(sync).toBeEnabled();
+    fireEvent.click(sync);
+    await screen.findByRole("option", { name: "Release testing" });
+    expect(screen.getByText(/The destination workflow changed/)).toBeInTheDocument();
+    expect(mapping).toHaveValue("");
+    expect(sync).toBeDisabled();
+    fireEvent.change(mapping, { target: { value: "column-2" } });
+    fireEvent.click(sync);
 
     await waitFor(() =>
       expect(screen.getByRole("status")).toHaveTextContent("PLAT: 1 created, 0 updated, 0 skipped"),
     );
-    expect(request).toHaveBeenLastCalledWith(
-      "/workspaces/ws-1/sync/import",
-      expect.objectContaining({
-        method: "POST",
-        body: expect.stringContaining('"QA Review":"In Review"'),
-      }),
-    );
+    const imports = vi.mocked(request).mock.calls.filter(([path]) => path.endsWith("/sync/import"));
+    expect(imports.map(([, options]) => JSON.parse(String(options?.body)).status_mapping)).toEqual([
+      { workflow_revision: 7, status_ids: { "QA Review": "column-1" } },
+      { workflow_revision: 8, status_ids: { "QA Review": "column-2" } },
+    ]);
   });
 });

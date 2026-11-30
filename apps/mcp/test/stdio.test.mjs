@@ -5,60 +5,159 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
-test("reads one ticket over MCP stdio with exact workspace lookup and Viewer access", async t => {
-  const workspace = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-  const project = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-  const issue = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
-  const date = "2026-11-25T12:00:00Z";
-  let role = "Viewer";
-  let projectWorkspace = workspace;
-  let loginCount = 0;
-  let forceExpiredSession = false;
-  let lastSearch;
-  const requests = [];
+const workspace = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const project = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const issue = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const child = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const statusTodo = "11111111-1111-4111-8111-111111111111";
+const statusDoing = "22222222-2222-4222-8222-222222222222";
+const date = "2026-11-25T12:00:00Z";
 
+const expectedTools = [
+  "kanbrix_get_ticket",
+  "kanbrix_list_projects",
+  "kanbrix_get_project",
+  "kanbrix_create_issue",
+  "kanbrix_update_issue",
+  "kanbrix_add_comment",
+  "kanbrix_link_issue",
+];
+
+function issueBody(overrides = {}) {
+  return {
+    id: issue,
+    project_id: project,
+    identifier: "CORE-12",
+    title: "Improve release workflow",
+    description: "Document rollback steps",
+    type: "Task",
+    priority: "Medium",
+    status_id: statusTodo,
+    status_name: "Todo",
+    reporter_name: "Ada",
+    created_at: date,
+    updated_at: date,
+    labels: [{ name: "release" }],
+    ...overrides,
+  };
+}
+
+async function startApi(state) {
+  const requests = [];
+  const bodies = [];
   const api = createServer(async (request, response) => {
     const url = new URL(request.url, "http://localhost");
     const path = url.pathname;
     requests.push([request.method, path]);
+    async function readBody() {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      const text = Buffer.concat(chunks).toString("utf8");
+      const parsed = text ? JSON.parse(text) : undefined;
+      bodies.push(parsed);
+      return parsed;
+    }
     function reply(status, body) {
       response.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));
     }
     if (path === "/api/v1/auth/login") {
-      for await (const _chunk of request) { /* drain the sign-in request */ }
-      loginCount++;
-      response.setHeader("Set-Cookie", `rusttrack_session=session-${loginCount}; HttpOnly; Path=/`);
+      await readBody();
+      state.loginCount++;
+      response.setHeader("Set-Cookie", `rusttrack_session=session-${state.loginCount}; HttpOnly; Path=/`);
       return reply(200, {});
     }
-    if (forceExpiredSession || request.headers.authorization !== `Bearer session-${loginCount}`) {
-      forceExpiredSession = false;
+    if (state.forceExpiredSession || request.headers.authorization !== `Bearer session-${state.loginCount}`) {
+      state.forceExpiredSession = false;
       return reply(401, {});
     }
-    if (path === "/api/v1/workspaces") return reply(200, [{ id: workspace, slug: "engineering", role }]);
-    if (path === `/api/v1/workspaces/${workspace}/search`) {
-      lastSearch = url.searchParams.get("q");
-      return reply(200, [{ id: issue, identifier: "CORE-120" }, { id: issue, identifier: "CORE-12" }]);
+    if (path === "/api/v1/workspaces") {
+      return reply(200, [{ id: workspace, slug: "engineering", role: state.role }]);
     }
-    if (path === `/api/v1/issues/${issue}`) {
+    if (path === `/api/v1/workspaces/${workspace}/projects`) {
+      return reply(200, [{
+        id: project,
+        workspace_id: workspace,
+        name: "Core",
+        project_key: "CORE",
+        description: "Platform work",
+      }]);
+    }
+    if (path === `/api/v1/workspaces/${workspace}/search`) {
+      state.lastSearch = url.searchParams.get("q");
+      return reply(200, [
+        { id: issue, identifier: "CORE-120" },
+        { id: issue, identifier: "CORE-12" },
+        { id: child, identifier: "CORE-13" },
+      ]);
+    }
+    if (path === `/api/v1/projects/${project}`) {
       return reply(200, {
-        id: issue, project_id: project, identifier: "CORE-12", title: "Improve release workflow",
-        description: "Document rollback steps", type: "Task", priority: "Medium", status_name: "Todo",
-        reporter_name: "Ada", created_at: date, updated_at: date, labels: [{ name: "release" }],
+        id: project,
+        workspace_id: state.projectWorkspace,
+        name: "Core",
+        project_key: "CORE",
+        description: "Platform work",
+        statuses: [
+          { id: statusTodo, name: "Todo", category: "todo", position: 1 },
+          { id: statusDoing, name: "In Progress", category: "in_progress", position: 2 },
+        ],
       });
     }
-    if (path === `/api/v1/projects/${project}`) return reply(200, { workspace_id: projectWorkspace });
-    if (path === `/api/v1/issues/${issue}/comments`) {
+    if (path === `/api/v1/projects/${project}/issues` && request.method === "POST") {
+      const payload = await readBody();
+      return reply(201, issueBody({
+        id: child,
+        identifier: "CORE-13",
+        title: payload.title,
+        description: payload.description ?? null,
+        type: payload.type ?? "Task",
+        priority: payload.priority ?? "Medium",
+        status_id: payload.status_id,
+        status_name: payload.status_id === statusDoing ? "In Progress" : "Todo",
+        parent_issue_id: payload.parent_issue_id ?? null,
+      }));
+    }
+    if (path === `/api/v1/issues/${issue}` || path === `/api/v1/issues/${child}`) {
+      if (request.method === "PATCH") {
+        const payload = await readBody();
+        const current = path.endsWith(child) ? state.childIssue : state.issue;
+        const next = {
+          ...current,
+          ...payload,
+          status_name: payload.status_id === statusDoing ? "In Progress" : current.status_name,
+        };
+        if (path.endsWith(child)) state.childIssue = next;
+        else state.issue = next;
+        return reply(200, next);
+      }
+      return reply(200, path.endsWith(child) ? state.childIssue : state.issue);
+    }
+    if (path === `/api/v1/issues/${issue}/comments` || path === `/api/v1/issues/${child}/comments`) {
+      if (request.method === "POST") {
+        const payload = await readBody();
+        return reply(201, {
+          id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+          issue_id: path.includes(child) ? child : issue,
+          author_name: "Bot",
+          body: payload.body,
+          created_at: date,
+        });
+      }
       const comment = { author_name: "Kai", created_at: date };
       return reply(200, [{ ...comment, body: "First comment" }, { ...comment, body: "New comment" }]);
+    }
+    if ((path === `/api/v1/issues/${issue}/links` || path === `/api/v1/issues/${child}/links`) && request.method === "POST") {
+      await readBody();
+      response.writeHead(201).end();
+      return;
     }
     reply(404, {});
   });
   await new Promise(resolve => api.listen(0, "127.0.0.1", resolve));
-  t.after(() => new Promise(resolve => api.close(resolve)));
-  const origin = `http://127.0.0.1:${api.address().port}`;
-  const canonical = `${origin}/issues/${issue}`;
-  const legacy = `${origin}/kanban?project=${project}&issue=${issue}`;
+  return { api, requests, bodies };
+}
 
+async function connectClient(origin, t) {
   const client = new Client({ name: "kanbrix-test", version: "1.0.0" });
   const transport = new StdioClientTransport({
     command: process.execPath,
@@ -66,22 +165,43 @@ test("reads one ticket over MCP stdio with exact workspace lookup and Viewer acc
     env: {
       KANBRIX_URL: origin,
       KANBRIX_WORKSPACE: "engineering",
-      KANBRIX_EMAIL: "viewer@example.test",
+      KANBRIX_EMAIL: "bot@example.test",
       KANBRIX_PASSWORD: "test-only",
     },
   });
   await client.connect(transport);
   t.after(() => client.close());
+  return client;
+}
+
+test("reads one ticket over MCP stdio with exact workspace lookup", async t => {
+  const state = {
+    role: "Viewer",
+    projectWorkspace: workspace,
+    loginCount: 0,
+    forceExpiredSession: false,
+    lastSearch: undefined,
+    issue: issueBody(),
+    childIssue: issueBody({ id: child, identifier: "CORE-13", title: "Child" }),
+  };
+  const { api, requests } = await startApi(state);
+  t.after(() => new Promise(resolve => api.close(resolve)));
+  const origin = `http://127.0.0.1:${api.address().port}`;
+  const canonical = `${origin}/issues/${issue}`;
+  const legacy = `${origin}/kanban?project=${project}&issue=${issue}`;
+  const client = await connectClient(origin, t);
 
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(tool => tool.name), ["kanbrix_get_ticket"]);
-  assert.equal(tools[0].annotations.readOnlyHint, true);
+  assert.deepEqual(tools.map(tool => tool.name), expectedTools);
+  assert.equal(tools.find(tool => tool.name === "kanbrix_get_ticket").annotations.readOnlyHint, true);
+  assert.equal(tools.find(tool => tool.name === "kanbrix_create_issue").annotations.readOnlyHint, false);
+
   function lookup(reference, commentLimit) {
     return client.callTool({ name: "kanbrix_get_ticket", arguments: { reference, commentLimit } });
   }
 
   const byKey = await lookup("core-12", 1);
-  assert.equal(lastSearch, "CORE-12");
+  assert.equal(state.lastSearch, "CORE-12");
   assert.equal(byKey.structuredContent.issue.description, "Document rollback steps");
   assert.equal(byKey.structuredContent.url, canonical);
   assert.equal(byKey.structuredContent.total_comments, 2);
@@ -91,7 +211,7 @@ test("reads one ticket over MCP stdio with exact workspace lookup and Viewer acc
     assert.equal(result.structuredContent.issue.identifier, "CORE-12");
     assert.deepEqual(result.structuredContent.comments, []);
   }
-  assert.equal(loginCount, 1);
+  assert.equal(state.loginCount, 1);
   assert.equal(requests.filter(([, path]) => path.endsWith("/comments")).length, 1);
 
   let count = requests.length;
@@ -99,20 +219,110 @@ test("reads one ticket over MCP stdio with exact workspace lookup and Viewer acc
   assert.equal((await lookup(origin + "/dashboard")).isError, true);
   assert.equal(requests.length, count);
   assert.equal((await lookup("CORE-1")).isError, true);
-  assert.equal((await lookup("dddddddd-dddd-4ddd-8ddd-dddddddddddd")).isError, true);
+  assert.equal((await lookup("ffffffff-ffff-4fff-8fff-ffffffffffff")).isError, true);
 
-  projectWorkspace = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  state.projectWorkspace = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
   assert.equal((await lookup(canonical)).isError, true);
   assert.equal(requests.filter(([, path]) => path.endsWith("/comments")).length, 1);
-  projectWorkspace = workspace;
-  count = requests.length;
-  role = "Member";
-  assert.equal((await lookup(canonical)).isError, true);
-  assert.deepEqual(requests.slice(count), [["GET", "/api/v1/workspaces"]]);
+  state.projectWorkspace = workspace;
 
-  role = "Viewer";
-  forceExpiredSession = true;
-  assert.equal((await lookup(canonical)).structuredContent.issue.identifier, "CORE-12");
-  assert.equal(loginCount, 2);
-  assert.ok(requests.every(([method, path]) => method === "GET" || (method === "POST" && path.endsWith("/auth/login"))));
+  state.role = "Member";
+  const asMember = await lookup(canonical, 0);
+  assert.equal(asMember.structuredContent.issue.identifier, "CORE-12");
+
+  state.forceExpiredSession = true;
+  assert.equal((await lookup(canonical, 0)).structuredContent.issue.identifier, "CORE-12");
+  assert.equal(state.loginCount, 2);
+});
+
+test("discovers projects and writes tickets with Member access", async t => {
+  const state = {
+    role: "Member",
+    projectWorkspace: workspace,
+    loginCount: 0,
+    forceExpiredSession: false,
+    lastSearch: undefined,
+    issue: issueBody(),
+    childIssue: issueBody({ id: child, identifier: "CORE-13", title: "Child", parent_issue_id: issue }),
+  };
+  const { api, requests, bodies } = await startApi(state);
+  t.after(() => new Promise(resolve => api.close(resolve)));
+  const origin = `http://127.0.0.1:${api.address().port}`;
+  const client = await connectClient(origin, t);
+
+  const projects = await client.callTool({ name: "kanbrix_list_projects", arguments: {} });
+  assert.equal(projects.structuredContent.projects[0].project_key, "CORE");
+
+  const details = await client.callTool({ name: "kanbrix_get_project", arguments: { project: "CORE" } });
+  assert.deepEqual(details.structuredContent.statuses.map(status => status.name), ["Todo", "In Progress"]);
+
+  const created = await client.callTool({
+    name: "kanbrix_create_issue",
+    arguments: {
+      project: "CORE",
+      title: "Document rollback steps",
+      status: "Todo",
+      type: "Task",
+      parentIssue: "CORE-12",
+      description: "Child of the seed ticket",
+    },
+  });
+  assert.equal(created.structuredContent.identifier, "CORE-13");
+  assert.equal(created.structuredContent.parent_issue_id, issue);
+  assert.equal(created.structuredContent.url, `${origin}/issues/${child}`);
+  assert.equal(bodies.at(-1).parent_issue_id, issue);
+  assert.equal(bodies.at(-1).status_id, statusTodo);
+
+  const updated = await client.callTool({
+    name: "kanbrix_update_issue",
+    arguments: { reference: "CORE-13", status: "In Progress" },
+  });
+  assert.equal(updated.structuredContent.status_name, "In Progress");
+  assert.equal(updated.structuredContent.status_id, statusDoing);
+
+  const commented = await client.callTool({
+    name: "kanbrix_add_comment",
+    arguments: { reference: "CORE-12", body: "Split into child tickets." },
+  });
+  assert.equal(commented.structuredContent.body, "Split into child tickets.");
+  assert.equal(commented.structuredContent.issue_url, `${origin}/issues/${issue}`);
+
+  const linked = await client.callTool({
+    name: "kanbrix_link_issue",
+    arguments: { reference: "CORE-12", targetIdentifier: "CORE-13", linkType: "relates_to" },
+  });
+  assert.equal(linked.structuredContent.target_identifier, "CORE-13");
+  assert.equal(linked.structuredContent.link_type, "relates_to");
+
+  assert.ok(requests.some(([method, path]) => method === "POST" && path.endsWith(`/projects/${project}/issues`)));
+  assert.ok(requests.some(([method, path]) => method === "PATCH" && path.endsWith(`/issues/${child}`)));
+  assert.ok(requests.some(([method, path]) => method === "POST" && path.endsWith(`/issues/${issue}/comments`)));
+  assert.ok(requests.some(([method, path]) => method === "POST" && path.endsWith(`/issues/${issue}/links`)));
+});
+
+test("blocks write tools for Viewer accounts", async t => {
+  const state = {
+    role: "Viewer",
+    projectWorkspace: workspace,
+    loginCount: 0,
+    forceExpiredSession: false,
+    lastSearch: undefined,
+    issue: issueBody(),
+    childIssue: issueBody({ id: child, identifier: "CORE-13", title: "Child" }),
+  };
+  const { api, requests } = await startApi(state);
+  t.after(() => new Promise(resolve => api.close(resolve)));
+  const origin = `http://127.0.0.1:${api.address().port}`;
+  const client = await connectClient(origin, t);
+
+  const created = await client.callTool({
+    name: "kanbrix_create_issue",
+    arguments: { project: "CORE", title: "Should fail", status: "Todo" },
+  });
+  assert.equal(created.isError, true);
+  assert.match(created.content[0].text, /Member, Admin, or Owner/);
+  assert.deepEqual(
+    requests.filter(([method, path]) => method !== "GET" && !(method === "POST" && path.endsWith("/auth/login"))),
+    [],
+  );
 });

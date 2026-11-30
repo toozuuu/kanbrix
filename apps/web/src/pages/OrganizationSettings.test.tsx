@@ -5,9 +5,6 @@ import { expect, it, vi } from "vitest";
 import { OrganizationSettings } from "./OrganizationSettings";
 import { api, request } from "../lib/api";
 
-vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (k: string) => k }),
-}));
 vi.mock("../context/useWorkflow", () => ({
   useWorkflow: () => ({ data: undefined }),
 }));

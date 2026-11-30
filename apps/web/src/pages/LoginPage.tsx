@@ -1,4 +1,3 @@
-import {useTranslation} from "react-i18next";
 import React, { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Input } from "../components/ui/Input";
@@ -13,8 +12,7 @@ export function LoginPage() {
     title: "Sign in | Kanbrix",
     description: "Sign in to your Kanbrix workspace to manage issues, Kanban boards, and sprints.",
   });
-  const {t}=useTranslation();
-  const [email, setEmail] = useState("");
+    const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const { login } = useAuth();
@@ -49,7 +47,7 @@ export function LoginPage() {
               Kanbrix
             </span>
           </Link>
-          <h1 className="page-heading">{t("Sign in to your account")}</h1>
+          <h1 className="page-heading">{"Sign in to your account"}</h1>
           <p className="text-xs text-muted-foreground">{invitationToken
             ? "Sign in with the email address that received the invitation."
             : "Enter your credentials below to access your workspaces"}</p>
@@ -59,7 +57,7 @@ export function LoginPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <Input
               type="email"
-              label={t("Email")}
+              label={"Email"}
               placeholder="alex@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -69,7 +67,7 @@ export function LoginPage() {
             <Input
               type="password"
               autoComplete="current-password"
-              label={t("Password")}
+              label={"Password"}
               placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -77,7 +75,7 @@ export function LoginPage() {
             />
 
             <Button type="submit" className="w-full" isLoading={isLoading}>
-              {t("Sign In")}
+              {"Sign In"}
             </Button>
           </form>
 

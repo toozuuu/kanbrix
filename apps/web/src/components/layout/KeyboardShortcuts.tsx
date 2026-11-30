@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { Modal } from "../ui/Modal";
 import { Command, FileText, Layout, Folder, Users, BarChart3 } from "lucide-react";
 
@@ -8,22 +7,21 @@ interface KeyboardShortcutsProps {
 }
 
 export function KeyboardShortcuts({ isOpen, onClose }: KeyboardShortcutsProps) {
-  const { t } = useTranslation();
-
+  
   const shortcuts = [
-    { keys: ".", action: t("keyboard_shortcuts.open_command_palette"), icon: Command },
-    { keys: "/", action: t("keyboard_shortcuts.open_command_palette"), icon: Command },
-    { keys: "c", action: t("keyboard_shortcuts.create_new_issue"), icon: FileText },
-    { keys: "l", action: t("keyboard_shortcuts.assign_to_self"), icon: FileText },
-    { keys: "g k", action: t("keyboard_shortcuts.go_to_kanban"), icon: Layout },
-    { keys: "g b", action: t("keyboard_shortcuts.go_to_backlog"), icon: BarChart3 },
-    { keys: "g p", action: t("keyboard_shortcuts.go_to_projects"), icon: Folder },
-    { keys: "g d", action: t("keyboard_shortcuts.go_to_dashboard"), icon: BarChart3 },
-    { keys: "g m", action: t("keyboard_shortcuts.go_to_members"), icon: Users },
+    { keys: ".", action: "Open Command Palette", icon: Command },
+    { keys: "/", action: "Open Command Palette", icon: Command },
+    { keys: "c", action: "Create new issue", icon: FileText },
+    { keys: "l", action: "Assign the issue to yourself while editing", icon: FileText },
+    { keys: "g k", action: "Go to Kanban Board", icon: Layout },
+    { keys: "g b", action: "Go to Backlog & Sprints", icon: BarChart3 },
+    { keys: "g p", action: "Go to Projects", icon: Folder },
+    { keys: "g d", action: "Go to Dashboard", icon: BarChart3 },
+    { keys: "g m", action: "Go to Team Members", icon: Users },
   ];
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={t("keyboard_shortcuts.title")} maxWidth="lg">
+    <Modal isOpen={isOpen} onClose={onClose} title={"Keyboard Shortcuts"} maxWidth="lg">
       <div className="grid gap-1.5 py-2">
         {shortcuts.map((shortcut, idx) => {
           const Icon = shortcut.icon;

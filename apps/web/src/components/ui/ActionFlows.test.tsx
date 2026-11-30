@@ -60,8 +60,8 @@ it("displays the workspace date format and clears an optional due date", () => {
 it("limits sprint dates and emits the selected day in API format", () => {
   const onChange = vi.fn();
   render(<DateField label="Sprint end" value="2028-02-21" min="2028-02-20" max="2028-02-29" onChange={onChange} />);
-  fireEvent.focus(screen.getByLabelText("Sprint end"));
-  expect(screen.getByLabelText("February 19, 2028")).toHaveClass("flatpickr-disabled");
+  fireEvent.click(screen.getByRole("textbox", { name: "Sprint end" }));
+  expect(screen.getByLabelText("February 19, 2028")).toBeDisabled();
   fireEvent.click(screen.getByLabelText("February 29, 2028"));
   expect(onChange).toHaveBeenLastCalledWith("2028-02-29");
 });
