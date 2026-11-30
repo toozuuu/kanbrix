@@ -130,6 +130,13 @@ export type Comment = {
   updated_at: string;
 };
 
+export type TicketTime = {
+  original_estimate_minutes: number | null;
+  logged_seconds: number;
+  started_at: string | null;
+  server_time: string;
+};
+
 export type Sprint = {
   id: string;
   project_id: string;

@@ -6,6 +6,7 @@ import {
   Notification,
   Project,
   Sprint,
+  TicketTime,
   User,
   Workspace,
   WorkspaceMember,
@@ -217,6 +218,13 @@ export const api = {
 
   // Issues
   issues: {
+    time: (issueId: string) => request<TicketTime>(`/issues/${issueId}/time`),
+    setTimeEstimate: (issueId: string, minutes: number | null) =>
+      request<TicketTime>(`/issues/${issueId}/time/estimate`, {
+        method: "PUT", body: JSON.stringify(minutes),
+      }),
+    changeTimer: (issueId: string, action: "start" | "stop") =>
+      request<TicketTime>(`/issues/${issueId}/time/${action}`, { method: "POST" }),
     automation: (issueId: string) => request<{
       id: number;
       event: string;

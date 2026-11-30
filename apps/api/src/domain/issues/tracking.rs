@@ -28,7 +28,7 @@ async fn require_access(
          FROM issues issue
          JOIN projects project ON project.id = issue.project_id
          JOIN workspace_members member ON member.workspace_id = project.workspace_id
-         WHERE issue.id = $1 AND issue.archived_at IS NULL AND member.user_id = $2",
+         WHERE issue.id = $1 AND issue.archived_at IS NULL AND project.archived_at IS NULL AND member.user_id = $2",
     )
     .bind(issue_id)
     .bind(user_id)
@@ -38,14 +38,21 @@ async fn require_access(
 
     if write {
         if role == "Viewer" {
-            return Err(AppError::Forbidden("Edit access required to track time".into()));
+            return Err(AppError::Forbidden(
+                "Edit access required to track time".into(),
+            ));
         }
-        crate::domain::workspaces::configuration::permit(pool, workspace, &role, "edit_issues").await?;
+        crate::domain::workspaces::configuration::permit(pool, workspace, &role, "edit_issues")
+            .await?;
     }
     Ok(())
 }
 
-async fn current(pool: &PgPool, issue_id: Uuid, user_id: Uuid) -> Result<Json<TicketTime>, AppError> {
+async fn current(
+    pool: &PgPool,
+    issue_id: Uuid,
+    user_id: Uuid,
+) -> Result<Json<TicketTime>, AppError> {
     Ok(Json(
         sqlx::query_as(
             "SELECT (SELECT original_minutes FROM issue_time_estimates WHERE issue_id = $1) AS original_estimate_minutes,
@@ -79,7 +86,9 @@ pub async fn set_estimate(
     require_access(&state.pool, issue_id, user.id, true).await?;
     if let Some(minutes) = minutes {
         if minutes < 0 {
-            return Err(AppError::BadRequest("Estimate must be zero or more minutes".into()));
+            return Err(AppError::BadRequest(
+                "Estimate must be zero or more minutes".into(),
+            ));
         }
         sqlx::query(
             "INSERT INTO issue_time_estimates (issue_id, original_minutes) VALUES ($1, $2)
@@ -105,11 +114,15 @@ pub async fn start(
 ) -> Result<Json<TicketTime>, AppError> {
     require_access(&state.pool, issue_id, user.id, true).await?;
     let mut tx = state.pool.begin().await?;
-    sqlx::query_scalar::<_, Uuid>("SELECT id FROM issues WHERE id = $1 AND archived_at IS NULL FOR SHARE")
-        .bind(issue_id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or_else(|| AppError::NotFound("Issue is unavailable".into()))?;
+    sqlx::query_scalar::<_, Uuid>(
+        "SELECT issue.id FROM issues issue JOIN projects project ON project.id = issue.project_id
+         WHERE issue.id = $1 AND issue.archived_at IS NULL AND project.archived_at IS NULL
+         FOR SHARE OF issue, project",
+    )
+    .bind(issue_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| AppError::NotFound("Issue is unavailable".into()))?;
 
     // Close timers on tickets the user can no longer access before reserving a new one.
     sqlx::query(
@@ -118,7 +131,8 @@ pub async fn start(
            SELECT 1 FROM issues issue
            JOIN projects project ON project.id = issue.project_id
            JOIN workspace_members member ON member.workspace_id = project.workspace_id
-           WHERE issue.id = entry.issue_id AND member.user_id = $1 AND member.role <> 'Viewer'
+           WHERE issue.id = entry.issue_id AND issue.archived_at IS NULL AND project.archived_at IS NULL
+             AND member.user_id = $1 AND member.role <> 'Viewer'
          )",
     )
     .bind(user.id)
@@ -141,7 +155,9 @@ pub async fn start(
         .fetch_optional(&mut *tx)
         .await?;
         if running != Some(issue_id) {
-            return Err(AppError::Conflict("Another ticket has a running timer. Stop it before starting a new one.".into()));
+            return Err(AppError::Conflict(
+                "Another ticket has a running timer. Stop it before starting a new one.".into(),
+            ));
         }
     }
     tx.commit().await?;

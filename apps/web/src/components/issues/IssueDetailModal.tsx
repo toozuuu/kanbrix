@@ -2,12 +2,13 @@ import { ProjectLabelPicker } from "./ProjectLabelPicker";
 import { CommentComposer } from "./CommentComposer";
 import { IssueTypeIcon } from "./IssueTypeIcon";
 import { IssueRelationsPanel } from "./IssueRelationsPanel";
-import { IssueAutomation, IssueDevelopment, IssueToolPanel } from "./IssueTools";
+import { IssueAutomation, IssueDevelopment } from "./IssueTools";
+import { IssueTimeTools } from "./IssueTimeTools";
 import { ConfirmAction } from "../ui/ActionDialogs";
 import { SelectBox } from "../ui/SelectBox";
 import { DateField } from "../ui/DateField";
 import { Input } from "../ui/Input";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../../context/AuthContext";
 import { Attachments } from "./Attachments";
 import { CompactRichEditor, Markdown } from "../MarkdownEditor";
@@ -91,6 +92,7 @@ interface IssueDetailModalProps {
   onClose: () => void;
   issue: Issue | null;
   linkedCommentId?: string;
+  onConnectCodingTool?: () => void;
   statuses: IssueStatus[];
   onIssueUpdated: (issue: Issue) => void;
   onIssueDeleted: () => void;
@@ -101,11 +103,13 @@ export function IssueDetailModal({
   onClose,
   issue,
   linkedCommentId,
+  onConnectCodingTool,
   statuses,
   onIssueUpdated,
   onIssueDeleted,
 }: IssueDetailModalProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const client = useQueryClient();
   const cfg = useIssueForm();
   const restrictions = useConfiguration().data?.configuration?.restrictions;
   const { currentWorkspace } = useWorkspace();
@@ -113,7 +117,8 @@ export function IssueDetailModal({
   const role = currentWorkspace?.role;
   const canComment = !!role && role !== "Viewer";
   const canEditIssues = canComment && (role === "Owner" || !restrictions?.[role]?.includes("edit_issues"));
-  const canManageIntegrations = role === "Owner" || (role === "Admin" && !restrictions?.[role]?.includes("manage_integrations"));
+  const canManageIntegrations = role === "Owner" || (role === "Admin" &&
+    !restrictions?.[role]?.some(permission => permission === "manage_integrations" || permission === "manage_settings"));
   const projectId = issue?.project_id;
   const workspaceId = currentWorkspace?.id;
   const sprints = useQuery({
@@ -234,6 +239,7 @@ export function IssueDetailModal({
     try {
       const updated = await api.issues.update(issue.id, fields);
       onIssueUpdated(updated);
+      if (fields.status_id) void client.invalidateQueries({ queryKey: ["issue-automation", issue.id] });
       if (activityView === "history") void history.refetch();
       cancelEditing();
       toast("Issue updated", "success");
@@ -825,17 +831,19 @@ export function IssueDetailModal({
               <p className="px-0.5 pt-2 text-xs text-muted-foreground">
                 Created {formatRelativeTime(issue.created_at)}
               </p>
-              <IssueDevelopment issue={issue} canManageIntegrations={canManageIntegrations} />
-              <IssueToolPanel title="More fields" summary="Estimates">
-                {draft ? (
-                  <Input label="Story points" type="number" min={0} max={2147483647} step={1}
-                    value={draft.story_points ?? ""}
-                    onChange={event => changeDraft({ story_points: event.target.value === "" ? null : event.target.valueAsNumber })} />
-                ) : (
-                  <dl><PropertyRow label="Story points">{issue.story_points ?? "—"}</PropertyRow></dl>
-                )}
-              </IssueToolPanel>
-              <IssueAutomation issueId={issue.id} />
+              <div className="space-y-2 pt-2">
+                <IssueDevelopment issue={issue} canManageIntegrations={canManageIntegrations} onConnectCodingTool={onConnectCodingTool} />
+                <IssueTimeTools issueId={issue.id} canEdit={canEditIssues}>
+                  {draft ? (
+                    <Input label="Story points" type="number" min={0} max={2147483647} step={1}
+                      value={draft.story_points ?? ""}
+                      onChange={event => changeDraft({ story_points: event.target.value === "" ? null : event.target.valueAsNumber })} />
+                  ) : (
+                    <dl><PropertyRow label="Story points">{issue.story_points ?? "—"}</PropertyRow></dl>
+                  )}
+                </IssueTimeTools>
+                <IssueAutomation issueId={issue.id} />
+              </div>
             </aside>
           </div>
         </fieldset>

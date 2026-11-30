@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, Copy, GitBranch, GitCommit, Settings2, Terminal, Zap, type LucideIcon } from "lucide-react";
+import { ChevronRight, Copy, GitBranch, GitCommit, Plug, Settings2, Terminal, Zap, type LucideIcon } from "lucide-react";
 import { api } from "../../lib/api";
 import { issuePath } from "../../lib/issueLinks";
 import { formatRelativeTime } from "../../lib/utils";
@@ -29,16 +29,17 @@ export function IssueToolPanel({ title, icon: Icon, children, onToggle, summary 
   );
 }
 
-export function IssueDevelopment({ issue, canManageIntegrations }: {
+export function IssueDevelopment({ issue, canManageIntegrations, onConnectCodingTool }: {
   issue: Issue;
   canManageIntegrations: boolean;
+  onConnectCodingTool?: () => void;
 }) {
   const { toast } = useToast();
   const [command, setCommand] = useState<"branch" | "commit" | null>(null);
   const key = issue.identifier.replace(/[^A-Za-z0-9-]/g, "-");
   const slug = issue.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/g, "");
-  const subject = issue.title.replace(/[^\p{L}\p{M}\p{N} .,!?_:/()-]/gu, " ").replace(/\s+/gu, " ").trim().slice(0, 100);
-  const branch = `git switch -c ${key}${slug ? `-${slug}` : ""}`;
+  const subject = issue.title.replace(/[^\p{L}\p{M}\p{N} .,?_:/()-]/gu, " ").replace(/\s+/gu, " ").trim().slice(0, 100);
+  const branch = `git switch -c feature/${key}${slug ? `-${slug}` : ""}`;
   const commit = `git commit -m "${key}${subject ? `: ${subject}` : ""}"`;
 
   async function copy(value: string) {
@@ -59,6 +60,9 @@ export function IssueDevelopment({ issue, canManageIntegrations }: {
         </a>
       )}
       <div className="space-y-1">
+        {onConnectCodingTool && <Button type="button" size="sm" variant="ghost" className="gap-2 text-primary" onClick={onConnectCodingTool}>
+          <Plug className="size-4" aria-hidden="true" /> Connect a coding tool
+        </Button>}
         <Button type="button" size="sm" variant="ghost" className="gap-2 text-primary"
           onClick={() => void copy(`${issue.identifier} ${issue.title}\n${new URL(issuePath(issue.id), window.location.origin).href}`)}>
           <Terminal className="size-4" aria-hidden="true" /> Copy ticket for a coding tool
