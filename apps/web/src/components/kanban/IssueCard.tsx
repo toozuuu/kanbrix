@@ -128,7 +128,7 @@ export function IssueCard({ issue, onClick, statuses, onMove, moving, isOverlay 
           )}
           <span className={cn("rounded border px-1.5 font-medium", priorityStyle)}>{issue.priority}</span>
           {issue.assignee_name ? (
-            <Avatar name={issue.assignee_name} size="sm" className="h-5 w-5 text-xs" />
+            <Avatar name={issue.assignee_name} src={issue.assignee_avatar_url} size="sm" className="h-5 w-5 text-xs" />
           ) : (
             <span className="grid h-5 w-5 place-items-center rounded-full bg-secondary text-muted-foreground" title="Unassigned">
               <UserRound size={12} aria-label="Unassigned" />

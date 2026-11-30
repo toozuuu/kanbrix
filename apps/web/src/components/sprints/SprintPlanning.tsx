@@ -142,7 +142,7 @@ export function SprintPlanning({
                     <span className="px-1.5 py-0.5 rounded text-xs font-semibold bg-muted text-muted-foreground">
                       {issue.status_name}
                     </span>
-                    {issue.assignee_name && <Avatar name={issue.assignee_name} size="sm" />}
+                    {issue.assignee_name && <Avatar name={issue.assignee_name} src={issue.assignee_avatar_url} size="sm" />}
                   </div>
                 </div>
               ))}
@@ -215,7 +215,7 @@ export function SprintPlanning({
                     >
                       Move to Backlog
                     </button>
-                    {issue.assignee_name && <Avatar name={issue.assignee_name} size="sm" />}
+                    {issue.assignee_name && <Avatar name={issue.assignee_name} src={issue.assignee_avatar_url} size="sm" />}
                   </div>
                 </div>
               ))}
@@ -295,7 +295,7 @@ export function SprintPlanning({
                     </SelectBox>
                   )}
 
-                  {issue.assignee_name && <Avatar name={issue.assignee_name} size="sm" />}
+                  {issue.assignee_name && <Avatar name={issue.assignee_name} src={issue.assignee_avatar_url} size="sm" />}
                 </div>
               </div>
             );

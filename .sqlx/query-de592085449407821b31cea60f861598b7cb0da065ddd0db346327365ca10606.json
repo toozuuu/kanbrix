@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT i.id, i.project_id, p.project_key, i.issue_number, i.title, i.description,\n               i.type, i.priority, i.status_id, s.name as status_name, s.category as status_category,\n               i.assignee_id, u_assignee.name as \"assignee_name?\",\n               i.reporter_id, u_reporter.name as reporter_name,\n               i.custom_values, i.parent_issue_id, i.sprint_id, i.story_points, i.position, i.due_date,\n               i.created_at, i.updated_at\n        FROM issues i\n        JOIN projects p ON i.project_id = p.id\n        JOIN workspace_members wm ON p.workspace_id = wm.workspace_id\n        JOIN issue_statuses s ON i.status_id = s.id\n        LEFT JOIN users u_assignee ON i.assignee_id = u_assignee.id\n        JOIN users u_reporter ON i.reporter_id = u_reporter.id\n        WHERE i.id = $1 AND wm.user_id = $2 AND i.archived_at IS NULL\n        ",
+  "query": "\n        SELECT i.id, i.project_id, p.project_key, i.issue_number, i.title, i.description,\n               i.type, i.priority, i.status_id, s.name as status_name, s.category as status_category,\n               i.assignee_id, u_assignee.name as \"assignee_name?\",\n               u_assignee.avatar_url as \"assignee_avatar_url?\",\n               i.reporter_id, u_reporter.name as reporter_name,\n               u_reporter.avatar_url as \"reporter_avatar_url?\",\n               i.custom_values, i.parent_issue_id, i.sprint_id, i.story_points, i.position, i.due_date,\n               i.created_at, i.updated_at\n        FROM issues i\n        JOIN projects p ON i.project_id = p.id\n        JOIN workspace_members wm ON p.workspace_id = wm.workspace_id\n        JOIN issue_statuses s ON i.status_id = s.id\n        LEFT JOIN users u_assignee ON i.assignee_id = u_assignee.id\n        JOIN users u_reporter ON i.reporter_id = u_reporter.id\n        WHERE i.id = $1 AND wm.user_id = $2 AND i.archived_at IS NULL\n        ",
   "describe": {
     "columns": [
       {
@@ -148,6 +148,17 @@
       },
       {
         "ordinal": 13,
+        "name": "assignee_avatar_url?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "avatar_url"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
         "name": "reporter_id",
         "type_info": "Uuid",
         "origin": {
@@ -158,7 +169,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "reporter_name",
         "type_info": "Varchar",
         "origin": {
@@ -169,7 +180,18 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
+        "name": "reporter_avatar_url?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "avatar_url"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
         "name": "custom_values",
         "type_info": "Jsonb",
         "origin": {
@@ -180,7 +202,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 18,
         "name": "parent_issue_id",
         "type_info": "Uuid",
         "origin": {
@@ -191,7 +213,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 19,
         "name": "sprint_id",
         "type_info": "Uuid",
         "origin": {
@@ -202,7 +224,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 20,
         "name": "story_points",
         "type_info": "Int4",
         "origin": {
@@ -213,7 +235,7 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 21,
         "name": "position",
         "type_info": "Float8",
         "origin": {
@@ -224,7 +246,7 @@
         }
       },
       {
-        "ordinal": 20,
+        "ordinal": 22,
         "name": "due_date",
         "type_info": "Timestamptz",
         "origin": {
@@ -235,7 +257,7 @@
         }
       },
       {
-        "ordinal": 21,
+        "ordinal": 23,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -246,7 +268,7 @@
         }
       },
       {
-        "ordinal": 22,
+        "ordinal": 24,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -277,8 +299,10 @@
       false,
       true,
       false,
+      true,
       false,
       false,
+      true,
       false,
       true,
       true,
@@ -289,5 +313,5 @@
       false
     ]
   },
-  "hash": "bc72dc408890012cecc9d4586b483c94ca5ce30d2897c6057f79e4271577c909"
+  "hash": "de592085449407821b31cea60f861598b7cb0da065ddd0db346327365ca10606"
 }

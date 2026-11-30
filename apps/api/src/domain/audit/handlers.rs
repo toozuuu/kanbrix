@@ -31,6 +31,7 @@ pub async fn list_workspace_activity(
     let rows = sqlx::query!(
         r#"
         SELECT a.id, a.workspace_id, a.actor_id, u.name as "actor_name?",
+               u.avatar_url as "actor_avatar_url?",
                a.entity_type, a.entity_id, a.action, a.metadata, a.created_at
         FROM activity_logs a
         LEFT JOIN users u ON a.actor_id = u.id
@@ -53,6 +54,7 @@ pub async fn list_workspace_activity(
             workspace_id: r.workspace_id,
             actor_id: r.actor_id,
             actor_name: r.actor_name,
+            actor_avatar_url: r.actor_avatar_url,
             entity_type: r.entity_type,
             entity_id: r.entity_id,
             action: r.action,

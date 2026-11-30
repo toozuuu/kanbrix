@@ -69,7 +69,9 @@ pub async fn list_project_issues(
         SELECT i.id, i.project_id, p.project_key, i.issue_number, i.title, i.description,
                i.type, i.priority, i.status_id, s.name as status_name, s.category as status_category,
                i.assignee_id, u_assignee.name as "assignee_name?",
+               u_assignee.avatar_url as "assignee_avatar_url?",
                i.reporter_id, u_reporter.name as reporter_name,
+               u_reporter.avatar_url as "reporter_avatar_url?",
                i.custom_values, i.parent_issue_id, i.sprint_id, i.story_points, i.position, i.due_date,
                i.created_at, i.updated_at
         FROM issues i
@@ -171,8 +173,10 @@ pub async fn list_project_issues(
                 status_category: r.status_category,
                 assignee_id: r.assignee_id,
                 assignee_name: r.assignee_name,
+                assignee_avatar_url: r.assignee_avatar_url,
                 reporter_id: r.reporter_id,
                 reporter_name: r.reporter_name,
+                reporter_avatar_url: r.reporter_avatar_url,
                 parent_issue_id: r.parent_issue_id,
                 sprint_id: r.sprint_id,
                 story_points: r.story_points,
@@ -354,14 +358,17 @@ pub async fn create_issue(
     .await
     .map_err(AppError::DatabaseError)?;
 
-    let assignee_name = if let Some(aid) = issue.assignee_id {
-        sqlx::query!("SELECT name FROM users WHERE id = $1", aid)
+    let (assignee_name, assignee_avatar_url) = if let Some(aid) = issue.assignee_id {
+        match sqlx::query!("SELECT name, avatar_url FROM users WHERE id = $1", aid)
             .fetch_optional(&state.pool)
             .await
             .map_err(AppError::DatabaseError)?
-            .map(|u| u.name)
+        {
+            Some(u) => (Some(u.name), u.avatar_url),
+            None => (None, None),
+        }
     } else {
-        None
+        (None, None)
     };
 
     // Fetch labels for the issue
@@ -384,8 +391,10 @@ pub async fn create_issue(
             status_category: status_info.category,
             assignee_id: issue.assignee_id,
             assignee_name,
+            assignee_avatar_url,
             reporter_id: issue.reporter_id,
             reporter_name: auth_user.name,
+            reporter_avatar_url: auth_user.avatar_url,
             parent_issue_id: issue.parent_issue_id,
             sprint_id: issue.sprint_id,
             story_points: issue.story_points,
@@ -410,7 +419,9 @@ pub async fn get_issue(
         SELECT i.id, i.project_id, p.project_key, i.issue_number, i.title, i.description,
                i.type, i.priority, i.status_id, s.name as status_name, s.category as status_category,
                i.assignee_id, u_assignee.name as "assignee_name?",
+               u_assignee.avatar_url as "assignee_avatar_url?",
                i.reporter_id, u_reporter.name as reporter_name,
+               u_reporter.avatar_url as "reporter_avatar_url?",
                i.custom_values, i.parent_issue_id, i.sprint_id, i.story_points, i.position, i.due_date,
                i.created_at, i.updated_at
         FROM issues i
@@ -446,8 +457,10 @@ pub async fn get_issue(
         status_category: r.status_category,
         assignee_id: r.assignee_id,
         assignee_name: r.assignee_name,
+        assignee_avatar_url: r.assignee_avatar_url,
         reporter_id: r.reporter_id,
         reporter_name: r.reporter_name,
+        reporter_avatar_url: r.reporter_avatar_url,
         parent_issue_id: r.parent_issue_id,
         sprint_id: r.sprint_id,
         story_points: r.story_points,

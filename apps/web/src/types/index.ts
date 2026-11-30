@@ -74,8 +74,10 @@ export type Issue = {
   status_category: string;
   assignee_id?: string | null;
   assignee_name?: string | null;
+  assignee_avatar_url?: string | null;
   reporter_id: string;
   reporter_name: string;
+  reporter_avatar_url?: string | null;
   parent_issue_id?: string | null;
   sprint_id?: string | null;
   story_points?: number | null;
@@ -153,6 +155,7 @@ export type ActivityLog = {
   workspace_id: string;
   actor_id?: string | null;
   actor_name?: string | null;
+  actor_avatar_url?: string | null;
   entity_type: string;
   entity_id: string;
   action: string;

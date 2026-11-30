@@ -56,12 +56,12 @@ if (Test-Path $sqlxDir) {
     Write-Host "   (mirrored to apps/api/.sqlx for sqlx macros)" -ForegroundColor Gray
     Write-Host ""
     Write-Host "Next steps:" -ForegroundColor Cyan
-    Write-Host "   git add .sqlx/"
-    Write-Host "   git commit -m 'chore: update sqlx offline query cache'"
-    Write-Host "   docker compose up --build"
+    Write-Host '   git add .sqlx/'
+    Write-Host "   git commit -m `"chore: update sqlx offline query cache`""
+    Write-Host '   docker compose up --build'
 } else {
     Write-Host ""
     Write-Host "Warning: .sqlx/ directory not found after prepare." -ForegroundColor Red
-    Write-Host "   Check Docker volume mounts in docker-compose.prepare.yml" -ForegroundColor Red
+    Write-Host '   Check Docker volume mounts in docker-compose.prepare.yml' -ForegroundColor Red
     exit 1
 }
