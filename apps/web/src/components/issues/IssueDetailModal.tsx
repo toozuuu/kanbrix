@@ -599,7 +599,7 @@ export function IssueDetailModal({
                     </div>
                   ) : (
                     <span className="inline-flex items-center gap-2">
-                      {issue.assignee_name ? <Avatar name={issue.assignee_name} size="sm" /> : null}
+                      {issue.assignee_name ? <Avatar name={issue.assignee_name} src={issue.assignee_avatar_url} size="sm" /> : null}
                       {issue.assignee_name ?? "Unassigned"}
                     </span>
                   )}
@@ -702,7 +702,7 @@ export function IssueDetailModal({
 
                 <PropertyRow label="Reporter">
                   <span className="inline-flex items-center gap-2">
-                    <Avatar name={issue.reporter_name} size="sm" />
+                    <Avatar name={issue.reporter_name} src={issue.reporter_avatar_url} size="sm" />
                     {issue.reporter_name}
                   </span>
                 </PropertyRow>

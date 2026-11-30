@@ -9,7 +9,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-pub const MAX_BYTES: usize = 10 * 1024 * 1024;
+pub const MAX_BYTES: usize = 100 * 1024 * 1024;
 #[derive(Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct Attachment {
     pub id: Uuid,
@@ -56,6 +56,12 @@ fn guess_content_type(filename: &str, declared: Option<&str>) -> String {
         "webp" => "image/webp",
         "svg" => "image/svg+xml",
         "bmp" => "image/bmp",
+        "mp4" | "m4v" => "video/mp4",
+        "webm" => "video/webm",
+        "mov" => "video/quicktime",
+        "ogv" | "ogg" => "video/ogg",
+        "avi" => "video/x-msvideo",
+        "mkv" => "video/x-matroska",
         "pdf" => "application/pdf",
         "txt" | "log" => "text/plain",
         "md" | "markdown" => "text/markdown",
@@ -119,10 +125,10 @@ pub async fn upload(
     let data = field
         .bytes()
         .await
-        .map_err(|_| AppError::BadRequest("Upload exceeds 10 MiB or is incomplete".into()))?;
+        .map_err(|_| AppError::BadRequest("Upload exceeds 100 MiB or is incomplete".into()))?;
     if data.len() > MAX_BYTES || data.is_empty() {
         return Err(AppError::BadRequest(
-            "Select a nonempty file up to 10 MiB".into(),
+            "Select a nonempty file up to 100 MiB".into(),
         ));
     }
     if form

@@ -1,4 +1,4 @@
-import { Download, Eye, FileText, Paperclip, Trash2, Upload } from "lucide-react";
+import { Download, Eye, FileText, Film, Paperclip, Trash2, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiHooks } from "../../lib/generated-api";
 import { request } from "../../lib/api";
@@ -10,7 +10,9 @@ import type { components } from "../../lib/api-schema";
 
 type Attachment = components["schemas"]["Attachment"] & { content_type?: string | null };
 
-type PreviewKind = "image" | "pdf" | "text" | "unsupported";
+type PreviewKind = "image" | "video" | "pdf" | "text" | "unsupported";
+
+const MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024;
 
 function extensionOf(filename: string) {
   const parts = filename.toLowerCase().split(".");
@@ -28,6 +30,14 @@ function resolveContentType(file: Attachment) {
     case "webp": return "image/webp";
     case "svg": return "image/svg+xml";
     case "bmp": return "image/bmp";
+    case "mp4":
+    case "m4v": return "video/mp4";
+    case "webm": return "video/webm";
+    case "mov": return "video/quicktime";
+    case "ogv":
+    case "ogg": return "video/ogg";
+    case "avi": return "video/x-msvideo";
+    case "mkv": return "video/x-matroska";
     case "pdf": return "application/pdf";
     case "txt":
     case "log": return "text/plain";
@@ -43,6 +53,7 @@ function resolveContentType(file: Attachment) {
 function previewKind(file: Attachment): PreviewKind {
   const type = resolveContentType(file);
   if (type.startsWith("image/")) return "image";
+  if (type.startsWith("video/")) return "video";
   if (type === "application/pdf") return "pdf";
   if (
     type.startsWith("text/")
@@ -63,6 +74,81 @@ function formatSize(size: number) {
   return `${size} B`;
 }
 
+function useAuthenticatedObjectUrl(url: string | null) {
+  const [objectUrl, setObjectUrl] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(Boolean(url));
+
+  useEffect(() => {
+    if (!url) {
+      setObjectUrl(null);
+      setError("");
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    let created: string | null = null;
+    setLoading(true);
+    setError("");
+    setObjectUrl(null);
+
+    fetch(url, { credentials: "include" })
+      .then(async response => {
+        if (!response.ok) throw new Error("Could not load preview");
+        const blob = await response.blob();
+        created = URL.createObjectURL(blob);
+        if (!cancelled) setObjectUrl(created);
+      })
+      .catch(err => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Could not load preview");
+          setObjectUrl(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+      if (created) URL.revokeObjectURL(created);
+    };
+  }, [url]);
+
+  return { objectUrl, error, loading };
+}
+
+function AttachmentThumbnail({
+  issue,
+  file,
+  onOpen,
+}: {
+  issue: string;
+  file: Attachment;
+  onOpen: () => void;
+}) {
+  const url = useMemo(() => attachmentUrl(issue, file.id, true), [issue, file.id]);
+  const { objectUrl, loading, error } = useAuthenticatedObjectUrl(url);
+
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-md border border-border/70 bg-secondary/40"
+      aria-label={`Open thumbnail for ${file.filename}`}
+    >
+      {objectUrl ? (
+        <img src={objectUrl} alt="" className="h-full w-full object-cover" />
+      ) : (
+        <span className="text-[10px] text-muted-foreground">
+          {loading ? "…" : error ? "!" : ""}
+        </span>
+      )}
+    </button>
+  );
+}
+
 export function Attachments({ issue, readOnly = false }: { issue: string; readOnly?: boolean }) {
   const base = `/issues/${issue}/attachments`;
   const query = apiHooks.useQuery("get", "/api/v1/issues/{issue}/attachments", {
@@ -81,7 +167,9 @@ export function Attachments({ issue, readOnly = false }: { issue: string; readOn
     setBusy(true);
     try {
       for (const file of files) {
-        if (!file.size || file.size > 10 * 1024 * 1024) throw Error("Select nonempty files up to 10 MiB each");
+        if (!file.size || file.size > MAX_ATTACHMENT_BYTES) {
+          throw Error("Select nonempty files up to 100 MiB each");
+        }
         const body = new FormData();
         body.append("file", file);
         await request(base, { method: "POST", body });
@@ -131,11 +219,12 @@ export function Attachments({ issue, readOnly = false }: { issue: string; readOn
           <span className="font-medium text-foreground">
             {busy ? "Uploading…" : "Drop files here or click to browse"}
           </span>
-          <span className="text-xs text-muted-foreground">10 MiB each</span>
+          <span className="text-xs text-muted-foreground">Images, videos, and files up to 100 MiB each</span>
           <input
             disabled={busy}
             type="file"
             multiple
+            accept="image/*,video/*,.pdf,.txt,.md,.csv,.json,.xml,.log,.mp4,.webm,.mov,.m4v,.ogv,.avi,.mkv"
             className="sr-only"
             onChange={e => {
               void upload(Array.from(e.target.files ?? []));
@@ -166,23 +255,18 @@ export function Attachments({ issue, readOnly = false }: { issue: string; readOn
                 className="flex items-center gap-2 rounded-xl border border-border/70 bg-card px-3 py-2 text-sm shadow-sm transition-colors hover:border-primary/40 hover:bg-accent/30"
               >
                 {kind === "image" ? (
-                  <button
-                    type="button"
-                    onClick={() => setPreview(file)}
-                    className="h-10 w-10 shrink-0 overflow-hidden rounded-md border border-border/70 bg-secondary/40"
-                    aria-label={`Open thumbnail for ${file.filename}`}
-                  >
-                    <img
-                      src={attachmentUrl(issue, file.id, true)}
-                      alt=""
-                      className="h-full w-full object-cover"
-                    />
-                  </button>
+                  <AttachmentThumbnail
+                    issue={issue}
+                    file={file}
+                    onOpen={() => setPreview(file)}
+                  />
                 ) : (
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md border border-border/70 bg-secondary/40 text-muted-foreground">
-                    {kind === "pdf" || kind === "text"
-                      ? <FileText className="h-4 w-4" aria-hidden="true" />
-                      : <Paperclip className="h-4 w-4" aria-hidden="true" />}
+                    {kind === "video"
+                      ? <Film className="h-4 w-4" aria-hidden="true" />
+                      : kind === "pdf" || kind === "text"
+                        ? <FileText className="h-4 w-4" aria-hidden="true" />
+                        : <Paperclip className="h-4 w-4" aria-hidden="true" />}
                   </span>
                 )}
 
@@ -274,6 +358,8 @@ function AttachmentPreview({
 }) {
   const kind = previewKind(file);
   const url = useMemo(() => attachmentUrl(issue, file.id, true), [issue, file.id]);
+  const needsObjectUrl = kind === "image" || kind === "video" || kind === "pdf";
+  const media = useAuthenticatedObjectUrl(needsObjectUrl ? url : null);
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [loadingText, setLoadingText] = useState(kind === "text");
@@ -300,6 +386,9 @@ function AttachmentPreview({
     };
   }, [kind, url]);
 
+  const mediaError = needsObjectUrl ? media.error : "";
+  const mediaLoading = needsObjectUrl ? media.loading : false;
+
   return (
     <Modal
       isOpen
@@ -311,18 +400,46 @@ function AttachmentPreview({
       <div className="space-y-4">
         <div className="overflow-hidden rounded-xl border border-border/70 bg-secondary/20">
           {kind === "image" && (
-            <img
-              src={url}
-              alt={file.filename}
-              className="mx-auto max-h-[min(70dvh,40rem)] w-full object-contain"
-            />
+            media.objectUrl ? (
+              <img
+                src={media.objectUrl}
+                alt={file.filename}
+                className="mx-auto max-h-[min(70dvh,40rem)] w-full object-contain"
+              />
+            ) : (
+              <p className="p-6 text-center text-sm text-muted-foreground">
+                {mediaLoading ? "Loading preview…" : mediaError || "Could not load preview"}
+              </p>
+            )
+          )}
+          {kind === "video" && (
+            media.objectUrl ? (
+              <video
+                src={media.objectUrl}
+                controls
+                playsInline
+                className="mx-auto max-h-[min(70dvh,40rem)] w-full bg-black"
+              >
+                {file.filename}
+              </video>
+            ) : (
+              <p className="p-6 text-center text-sm text-muted-foreground">
+                {mediaLoading ? "Loading preview…" : mediaError || "Could not load preview"}
+              </p>
+            )
           )}
           {kind === "pdf" && (
-            <iframe
-              title={file.filename}
-              src={url}
-              className="h-[min(70dvh,40rem)] w-full bg-background"
-            />
+            media.objectUrl ? (
+              <iframe
+                title={file.filename}
+                src={media.objectUrl}
+                className="h-[min(70dvh,40rem)] w-full bg-background"
+              />
+            ) : (
+              <p className="p-6 text-center text-sm text-muted-foreground">
+                {mediaLoading ? "Loading preview…" : mediaError || "Could not load preview"}
+              </p>
+            )
           )}
           {kind === "text" && (
             <div className="max-h-[min(70dvh,40rem)] overflow-auto p-4">

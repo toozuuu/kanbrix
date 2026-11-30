@@ -269,7 +269,7 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
           <ul className="max-h-72 divide-y divide-border/75 overflow-y-auto">
             {activityQuery.data?.map(entry => (
               <li key={entry.id} className="flex items-center gap-3 px-4 py-3 text-sm sm:px-5">
-                <Avatar name={entry.actor_name || "System"} size="sm" className="shrink-0" />
+                <Avatar name={entry.actor_name || "System"} src={entry.actor_avatar_url} size="sm" className="shrink-0" />
                 <p className="min-w-0 flex-1 break-words">
                   <span className="font-medium">{entry.actor_name || "User"}</span>{" "}
                   <span className="text-muted-foreground">{entry.action}</span>{" "}

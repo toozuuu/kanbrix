@@ -1,6 +1,7 @@
 import { Issue, IssueStatus } from "../../types";
 import { cn, formatDate, getPriorityColor } from "../../lib/utils";
 import { IssueStatusSelect } from "./IssueCard";
+import { Avatar } from "../ui/Avatar";
 
 interface IssueListProps {
   issues: Issue[];
@@ -39,7 +40,12 @@ export function IssueList({ issues, statuses, movingIssueIds, onIssueClick, onMo
                   </button>
                   <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs sm:justify-end">
                     <span className={cn("rounded border px-1.5 py-0.5 font-medium", getPriorityColor(issue.priority))}>{issue.priority}</span>
-                    <span className="max-w-full truncate text-muted-foreground">{issue.assignee_name ?? "Unassigned"}</span>
+                    <span className="inline-flex max-w-full items-center gap-1.5 truncate text-muted-foreground">
+                      {issue.assignee_name ? (
+                        <Avatar name={issue.assignee_name} src={issue.assignee_avatar_url} size="xs" className="h-4 w-4 text-[10px]" />
+                      ) : null}
+                      {issue.assignee_name ?? "Unassigned"}
+                    </span>
                     {issue.due_date && <time dateTime={issue.due_date} className="text-muted-foreground">{formatDate(issue.due_date)}</time>}
                     {onMoveIssue && (
                       <div className="ml-auto max-w-full sm:ml-0">

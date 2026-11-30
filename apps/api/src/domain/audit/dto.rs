@@ -9,6 +9,7 @@ pub struct ActivityLogResponse {
     pub workspace_id: Uuid,
     pub actor_id: Option<Uuid>,
     pub actor_name: Option<String>,
+    pub actor_avatar_url: Option<String>,
     pub entity_type: String,
     pub entity_id: Uuid,
     pub action: String,

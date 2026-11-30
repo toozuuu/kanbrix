@@ -40,7 +40,7 @@ describe("Attachments component", () => {
     render(<Attachments issue="test-issue-id" />, { wrapper });
 
     expect(screen.getByText(/drop files here or click to browse/i)).toBeTruthy();
-    expect(screen.getByText(/10 MiB each/i)).toBeTruthy();
+    expect(screen.getByText(/100 MiB each/i)).toBeTruthy();
   });
 
   it("shows no attachments message when empty", () => {
@@ -147,9 +147,9 @@ describe("Attachments component", () => {
     expect(screen.getByRole("button", { name: /preview document\.pdf/i })).toBeTruthy();
   });
 
-  it("opens an image preview from the attachment list", async () => {
+  it("offers preview for uploaded videos", () => {
     vi.spyOn(apiHooks, "useQuery").mockReturnValue({
-      data: [{ id: "img-1", filename: "shot.png", size: 2048, content_type: "image/png" }],
+      data: [{ id: "vid-1", filename: "demo.mp4", size: 8 * 1024 * 1024, content_type: "video/mp4" }],
       isError: false,
       isPending: false,
       isFetching: false,
@@ -158,11 +158,47 @@ describe("Attachments component", () => {
 
     render(<Attachments issue="test-issue-id" readOnly />, { wrapper });
 
+    expect(screen.getByText("demo.mp4")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /preview demo\.mp4/i })).toBeTruthy();
+  });
+
+  it("opens an image preview from the attachment list", async () => {
+    vi.spyOn(apiHooks, "useQuery").mockReturnValue({
+      data: [{ id: "img-1", filename: "shot.png", size: 2048, content_type: "image/png" }],
+      isError: false,
+      isPending: false,
+      isFetching: false,
+      refetch: vi.fn(),
+    } as any);
+    const blobUrl = "blob:http://localhost/preview-shot";
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      writable: true,
+      value: vi.fn(() => blobUrl),
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      writable: true,
+      value: vi.fn(),
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        blob: async () => new Blob(["png"], { type: "image/png" }),
+      }),
+    );
+
+    render(<Attachments issue="test-issue-id" readOnly />, { wrapper });
+
     fireEvent.click(screen.getByRole("button", { name: "Preview shot.png" }));
     expect(screen.getByRole("heading", { name: "shot.png" })).toBeTruthy();
-    expect(screen.getByRole("img", { name: "shot.png" })).toHaveAttribute(
-      "src",
+    await waitFor(() => {
+      expect(screen.getByRole("img", { name: "shot.png" })).toHaveAttribute("src", blobUrl);
+    });
+    expect(fetch).toHaveBeenCalledWith(
       "/api/v1/issues/test-issue-id/attachments/img-1?inline=1",
+      { credentials: "include" },
     );
   });
 
