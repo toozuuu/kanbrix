@@ -20,7 +20,7 @@ export function useProjectLabels(enabled = true) {
 interface PickerProps {
   selected: string[];
   toggle: (id: string) => void;
-  add: (id: string) => void;
+  add?: (id: string) => void;
 }
 
 export function ProjectLabelPicker(props: PickerProps) {
@@ -41,7 +41,7 @@ function Picker({ selected, toggle, add, workspace, project, canCreate }: Picker
   const mounted = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   async function create() {
-    if (!name.trim() || busy) return;
+    if (!add || !name.trim() || busy) return;
     setBusy(true);
     setError("");
     try {
@@ -67,7 +67,7 @@ function Picker({ selected, toggle, add, workspace, project, canCreate }: Picker
           <LabelBadge label={label}/>
         </label>)}
       </div> : <p className="text-sm text-muted-foreground">No labels in this project yet.</p>}
-    {canCreate && <div className="flex flex-wrap gap-2">
+    {canCreate && add && <div className="flex flex-wrap gap-2">
       <input aria-label="New project label" placeholder="New label name" maxLength={64} value={name} disabled={busy}
         className="min-w-0 flex-1 rounded-md border border-input bg-card px-3 text-sm"
         onChange={event => setName(event.target.value)}

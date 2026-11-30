@@ -136,10 +136,11 @@ jobs:
             web.tags=kanbrix-web:latest
             web.cache-from=type=gha,scope=kanbrix-ci-web
             web.cache-to=type=gha,scope=kanbrix-ci-web,mode=max,ignore-error=true
-      - run: docker compose up -d --no-build
+      - run: docker compose up --wait --no-build
       - name: Verify public page and API readiness
         run: |
           curl --fail --retry 30 --retry-all-errors --retry-delay 2 http://localhost:8080/ready
+          curl --fail http://localhost:8080/api/v1/openapi.json | jq -e '.info.title == "Kanbrix API"'
           curl --fail http://localhost:5173/ | grep -q 'Release board'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5173/api/v1/auth/me)" = 401
       - name: Regenerate client from the running API and typecheck consumers
@@ -153,7 +154,7 @@ jobs:
         run: RECOVERY_FIXTURE="$RUNNER_TEMP/recovery.json" node scripts/test-collaboration.mjs
       - name: Verify metadata cache is populated
         run: test "$(docker compose exec -T redis redis-cli DBSIZE)" -gt 0
-      - name: Verify signed-in dashboard and responsive settings
+      - name: Verify dashboard, settings and shareable issue links
         run: |
           python3 -m venv "$RUNNER_TEMP/browser-tests"
           "$RUNNER_TEMP/browser-tests/bin/pip" install playwright
@@ -192,6 +193,22 @@ jobs:
         run: docker compose logs --tail=100
       - if: always()
         run: docker compose down
+
+  mcp:
+    name: MCP ticket connector
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mcp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/mcp/package-lock.json
+      - run: npm ci
+      - run: npm test
 
   dependencies:
     name: Dependency advisories

@@ -1,6 +1,6 @@
-# RustTrack API Reference
+# Kanbrix API Reference
 
-All RustTrack API endpoints are versioned under `/api/v1`.
+All Kanbrix API endpoints are versioned under `/api/v1`.
 The API accepts and returns JSON with standard HTTP status codes.
 
 ## Authentication & Sessions

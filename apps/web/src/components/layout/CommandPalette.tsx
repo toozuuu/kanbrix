@@ -4,17 +4,17 @@ import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Search, Kanban, ListTodo, FolderKanban, Users, Settings, ArrowRight } from "lucide-react";
 import { useWorkspace } from "../../context/WorkspaceContext";
-import {api,request} from "../../lib/api";
+import {request} from "../../lib/api";
+import { issuePath } from "../../lib/issueLinks";
 import { Issue } from "../../types";
 
 interface CommandPaletteProps {
   onToggle: () => void;
   isOpen: boolean;
   onClose: () => void;
-  onSelectIssue?: (issue: Issue) => void;
 }
 
-export function CommandPalette({ isOpen, onClose, onToggle, onSelectIssue }: CommandPaletteProps) {
+export function CommandPalette({ isOpen, onClose, onToggle }: CommandPaletteProps) {
   const {t}=useTranslation();
   const [query, setQuery] = useState("");
   const [issues, setIssues] = useState<Pick<Issue,"id"|"project_id"|"identifier"|"title">[]>([]);
@@ -23,8 +23,6 @@ export function CommandPalette({ isOpen, onClose, onToggle, onSelectIssue }: Com
   const { currentWorkspace,projects,setCurrentProject } = useWorkspace();
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
-  const issueKeyRef = useRef<string | null>(null);
-  const navigatingRef = useRef<boolean>(false);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -51,54 +49,32 @@ export function CommandPalette({ isOpen, onClose, onToggle, onSelectIssue }: Com
     if (term.length === 0) {
       setIsLoading(false);
       setIssues([]);
-      issueKeyRef.current = null;
-      navigatingRef.current = false;
       return;
     }
 
-    // Check if query is an issue key format (e.g., "PROJ-123" or "ABC-123")
     const keyMatch = term.match(/^([A-Za-z]+[-\s]?)(\d+)$/);
-    if (keyMatch && !navigatingRef.current) {
-      const projectKey = keyMatch[1].replace(/[-\s]/g, "").toUpperCase();
-      const issueNumber = keyMatch[2];
-
-      // Find project by key
-      const project = projects.find(p => p.project_key?.toUpperCase() === projectKey);
-      if (project) {
-        issueKeyRef.current = `${projectKey}-${issueNumber}`;
-        navigatingRef.current = true;
-
-        // Try to find the issue in current search results first
-        setIssues([]);
-
-        // Navigate directly to the issue
-        setCurrentProject(project);
-        void api.issues.list(project.id, { status_id: undefined, limit: 100 }).then(allIssues => {
-          const targetIssue = allIssues.find(i => i.identifier === `${projectKey}-${issueNumber}`);
-          if (targetIssue) {
-            navigate(`/kanban?project=${project.id}&issue=${targetIssue.id}`);
-            onSelectIssue?.(targetIssue);
-            onClose();
-          } else {
-            // Issue not found, clear loading state
-            setIsLoading(false);
-          }
-        }).catch(() => {
-          setIsLoading(false);
-        });
-        return;
-      }
-    }
+    const exactKey = keyMatch
+      ? keyMatch[1].replace(/[-\s]/g, "").toUpperCase() + "-" + keyMatch[2]
+      : term.toUpperCase();
 
     setIssues([]);
-    issueKeyRef.current = null;
 
     let current = true;
     const timer = setTimeout(async () => {
       try {
         setIsLoading(true);
-        const results = await request<typeof issues>(`/workspaces/${currentWorkspace.id}/search?q=${encodeURIComponent(term)}`);
-        if (current) setIssues(results.slice(0, 8));
+        const searchTerm = keyMatch ? exactKey : term;
+        const results = await request<typeof issues>(`/workspaces/${currentWorkspace.id}/search?q=${encodeURIComponent(searchTerm)}`);
+        if (!current) return;
+        const exactIssue = results.find(issue => issue.identifier.toUpperCase() === exactKey);
+        const project = exactIssue && projects.find(project => project.id === exactIssue.project_id);
+        if (exactIssue && project) {
+          setCurrentProject(project);
+          navigate(issuePath(exactIssue.id));
+          onClose();
+        } else {
+          setIssues(results.slice(0, 8));
+        }
       } catch (e) {
         console.error(e);
       } finally {
@@ -107,7 +83,7 @@ export function CommandPalette({ isOpen, onClose, onToggle, onSelectIssue }: Com
     }, 200);
 
     return () => { current = false; clearTimeout(timer); };
-  }, [query, isOpen, currentWorkspace?.id, projects, setCurrentProject]);
+  }, [query, isOpen, currentWorkspace?.id, projects, setCurrentProject, navigate, onClose]);
 
   // Focus input when opened
   useEffect(() => {
@@ -175,16 +151,10 @@ export function CommandPalette({ isOpen, onClose, onToggle, onSelectIssue }: Com
                 return (
                   <button
                     key={issue.id}
-                    onClick={async () => {
-                      try {
-                        const detail = await api.issues.get(issue.id);
-                        setCurrentProject(project);
-                        navigate(`/kanban?project=${project.id}&issue=${issue.id}`);
-                        onSelectIssue?.(detail);
-                        onClose();
-                      } catch {
-                        setIssues(prev => prev.filter(i => i.id !== issue.id));
-                      }
+                    onClick={() => {
+                      setCurrentProject(project);
+                      navigate(issuePath(issue.id));
+                      onClose();
                     }}
                     className="group flex min-h-10 w-full items-center justify-between rounded-lg px-3 text-left hover:bg-accent focus-visible:bg-accent"
                   >

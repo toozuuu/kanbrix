@@ -5,6 +5,7 @@ import { Button } from "../components/ui/Button";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../components/ui/Toast";
 import { useDocumentMeta } from "../lib/useDocumentMeta";
+import { issueReturnPath } from "../lib/issueLinks";
 
 export function RegisterPage() {
   useDocumentMeta({
@@ -17,7 +18,7 @@ export function RegisterPage() {
   const [isLoading, setIsLoading] = useState(false);
   const { register } = useAuth();
   const navigate = useNavigate();
-  const { hash } = useLocation();
+  const { hash, state } = useLocation();
   const invitationToken = new URLSearchParams(hash.slice(1)).get("invite") ?? undefined;
   const { toast } = useToast();
 
@@ -33,7 +34,7 @@ export function RegisterPage() {
       setIsLoading(true);
       await register(name, email, password, invitationToken);
       toast(invitationToken ? "Account created and workspace joined." : "Account created successfully!", "success");
-      navigate("/dashboard", { replace: true });
+      navigate(issueReturnPath(state), { replace: true });
     } catch (err: any) {
       toast(err.message || "Registration failed", "error");
     } finally {
@@ -94,7 +95,7 @@ export function RegisterPage() {
 
           <div className="pt-2 text-center text-xs text-muted-foreground">
             Already have an account?{" "}
-            <Link to={{ pathname: "/login", hash }} className="font-semibold text-primary hover:underline">
+            <Link to={{ pathname: "/login", hash }} state={state} className="font-semibold text-primary hover:underline">
               Sign In
             </Link>
           </div>

@@ -26,7 +26,7 @@ Run subsequent commands from this directory. The local commands also work in Pow
 ## 2A. Run locally
 
 ```sh
-docker compose up -d --build
+docker compose up --build --wait
 docker compose ps
 docker compose logs --tail=100 api
 ```
