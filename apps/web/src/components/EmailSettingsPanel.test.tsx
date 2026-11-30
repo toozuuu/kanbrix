@@ -76,6 +76,7 @@ it("loads, saves, and sends a test email for the organization email provider", a
       }),
     ),
   );
+  await screen.findByPlaceholderText("Saved (leave blank to keep current key)");
 
   fireEvent.click(screen.getByRole("button", { name: "Send test email" }));
   await waitFor(() =>

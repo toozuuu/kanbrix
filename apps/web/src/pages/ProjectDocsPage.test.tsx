@@ -191,9 +191,15 @@ describe("ProjectDocsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     expect(screen.getByRole("menuitem", { name: "Export to Word" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Export to PDF" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Export to Markdown" }));
-    expect(createObjectURL).toHaveBeenCalledOnce();
-    expect(revokeObjectURL).toHaveBeenCalledWith("blob:mock");
+    const download = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    try {
+      fireEvent.click(screen.getByRole("menuitem", { name: "Export to Markdown" }));
+      expect(download).toHaveBeenCalledOnce();
+      expect(createObjectURL).toHaveBeenCalledOnce();
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:mock");
+    } finally {
+      download.mockRestore();
+    }
   });
 
   it("loads version history and restores a previous version", async () => {

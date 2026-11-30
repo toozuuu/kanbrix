@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
 import { MembersPage } from "./MembersPage";
@@ -7,6 +7,9 @@ import { api } from "../lib/api";
 let workspace = "A";
 vi.mock("../context/WorkspaceContext", () => ({
   useWorkspace: () => ({ currentWorkspace: { id: workspace, name: workspace } }),
+}));
+vi.mock("../context/AuthContext", () => ({
+  useAuth: () => ({ user: { id: "member-viewer" } }),
 }));
 vi.mock("../components/ui/Toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 
@@ -24,7 +27,7 @@ it("keeps the selected workspace's members when an older request finishes last",
   const page = () => <QueryClientProvider client={client}><MembersPage/></QueryClientProvider>;
   try {
     const view = render(page());
-    expect(request).toHaveBeenCalledWith("A");
+    await waitFor(() => expect(request).toHaveBeenCalledWith("A"));
     workspace = "B";
     view.rerender(page());
     await screen.findByText("Bea");

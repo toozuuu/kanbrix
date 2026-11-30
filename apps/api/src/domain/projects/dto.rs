@@ -58,9 +58,7 @@ pub struct ProjectResponse {
     pub statuses: Option<Vec<StatusSummary>>,
 }
 
-fn deserialize_optional_color<'de, D>(
-    deserializer: D,
-) -> Result<Option<Option<String>>, D::Error>
+fn deserialize_optional_color<'de, D>(deserializer: D) -> Result<Option<Option<String>>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {

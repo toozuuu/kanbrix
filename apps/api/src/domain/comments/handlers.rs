@@ -90,7 +90,7 @@ fn authorize_comment_creation(role: &WorkspaceRole) -> Result<(), AppError> {
 #[cfg(test)]
 mod permission_tests {
     use super::authorize_comment_creation;
-    use crate::common::{auth::WorkspaceRole, error::AppError};
+    use crate::common::auth::WorkspaceRole;
     use axum::{http::StatusCode, response::IntoResponse};
 
     #[test]

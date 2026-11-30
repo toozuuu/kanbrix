@@ -95,9 +95,7 @@ pub async fn publish(
             .len()
             != ids.len()
         || d.columns.iter().any(|c| {
-            c.name.trim().is_empty()
-                || c.name.len() > 64
-                || !cfg.has_category(c.category.as_str())
+            c.name.trim().is_empty() || c.name.len() > 64 || !cfg.has_category(c.category.as_str())
         })
         || d.transitions.iter().flatten().any(|i| !ids.contains(i))
     {

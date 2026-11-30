@@ -196,7 +196,13 @@ pub async fn update_workspace(
         .as_deref()
         .map(normalize_slug)
         .filter(|value| !value.is_empty())
-        .or_else(|| payload.name.as_deref().map(normalize_slug).filter(|value| !value.is_empty()));
+        .or_else(|| {
+            payload
+                .name
+                .as_deref()
+                .map(normalize_slug)
+                .filter(|value| !value.is_empty())
+        });
     if let Some(ref slug) = slug {
         if slug.len() < 2 || slug.len() > 50 {
             return Err(AppError::ValidationError(
@@ -356,7 +362,9 @@ pub async fn remove_member(
     .await
     .map_err(AppError::DatabaseError)?;
     let Some(target_role) = target_role else {
-        return Err(AppError::NotFound("Member not found in this workspace".into()));
+        return Err(AppError::NotFound(
+            "Member not found in this workspace".into(),
+        ));
     };
     if target_role == "Owner" {
         return Err(AppError::Forbidden(
@@ -373,7 +381,9 @@ pub async fn remove_member(
     .await
     .map_err(AppError::DatabaseError)?;
     if deleted.rows_affected() == 0 {
-        return Err(AppError::NotFound("Member not found in this workspace".into()));
+        return Err(AppError::NotFound(
+            "Member not found in this workspace".into(),
+        ));
     }
 
     Ok(StatusCode::NO_CONTENT)

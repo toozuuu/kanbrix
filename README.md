@@ -23,6 +23,27 @@ Kanbrix is an independent Jira alternative. The [roadmap](docs/ROADMAP.md) track
 
 ![Customer Portal dashboard showing issue counts, assignments, deadlines, and workload reports](docs/screenshots/project-dashboard.png)
 
+### Ticket details
+
+![Ticket details with a formatted description, member mentions, development commands, estimates, and time tracking](docs/screenshots/ticket-details.png)
+
+<details>
+<summary>My Work, project docs, and settings</summary>
+
+### My Work
+
+![My Work with open assignments organized by issue, project, status, and due date](docs/screenshots/my-work.png)
+
+### Project docs
+
+![Customer Portal docs with a page tree and the portal release checklist](docs/screenshots/project-docs.png)
+
+### Settings
+
+![Settings with section navigation, the workspace profile, and project management](docs/screenshots/settings.png)
+
+</details>
+
 ### Landing page
 
 ![Kanbrix landing page with an interactive release workflow and sample board](docs/screenshots/landing.png)
