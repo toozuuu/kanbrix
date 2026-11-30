@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useCallback } from "react";
+import React, { createContext, useContext, useState, useCallback, useLayoutEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "../../lib/utils";
 import { CheckCircle2, AlertCircle, Info, X } from "lucide-react";
 
@@ -15,6 +16,39 @@ interface ToastContextType {
 }
 
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
+
+function ToastViewport({ children }: { children: React.ReactNode }) {
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  const viewport = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    function updateHost() {
+      const dialogs = document.querySelectorAll<HTMLDialogElement>("dialog[open]");
+      setHost(dialogs[dialogs.length - 1] ?? document.body);
+    }
+
+    updateHost();
+    const observer = new MutationObserver(updateHost);
+    observer.observe(document.body, { childList: true, subtree: true, attributeFilter: ["open"] });
+    return () => observer.disconnect();
+  }, []);
+
+  useLayoutEffect(() => {
+    const element = viewport.current;
+    if (!element?.showPopover) return;
+    // The top layer keeps the toast above a native dialog and outside its scrollable bounds.
+    // Its host stays inside the active dialog so the dismiss button remains interactive.
+    element.setAttribute("popover", "manual");
+    element.showPopover();
+  }, [host]);
+
+  return host && createPortal(
+    <div ref={viewport} className="pointer-events-none fixed inset-auto bottom-4 right-4 z-[100] m-0 flex max-h-none w-[calc(100%-2rem)] max-w-sm flex-col gap-2 overflow-visible border-0 bg-transparent p-0">
+      {children}
+    </div>,
+    host,
+  );
+}
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -35,7 +69,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={{ toast }}>
       {children}
-      <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none">
+      {toasts.length > 0 && <ToastViewport>
         {toasts.map((t) => (
           <div
             key={t.id}
@@ -54,6 +88,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               <span className="text-sm font-medium">{t.message}</span>
             </div>
             <button
+              type="button"
               aria-label="Dismiss notification"
               onClick={() => removeToast(t.id)}
               className="p-1 rounded text-muted-foreground hover:text-foreground"
@@ -62,7 +97,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             </button>
           </div>
         ))}
-      </div>
+      </ToastViewport>}
     </ToastContext.Provider>
   );
 }

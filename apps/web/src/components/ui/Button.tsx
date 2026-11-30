@@ -22,11 +22,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 
     const sizes = {
       xs: "h-7 px-2.5 text-xs font-medium",
-      sm: "h-9 px-3 text-sm font-medium",
-      md: "h-10 px-4 text-sm font-semibold",
+      sm: "h-[var(--control-height)] px-3 text-sm font-medium",
+      md: "h-[var(--control-height)] px-4 text-sm font-semibold",
       lg: "h-11 px-6 text-sm font-semibold",
       xl: "h-12 px-8 text-base font-semibold",
-      icon: "h-9 w-9 p-0 flex items-center justify-center rounded-md",
+      icon: "h-[var(--control-height)] w-[var(--control-height)] p-0 flex items-center justify-center rounded-md",
     };
 
     return (

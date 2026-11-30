@@ -187,7 +187,7 @@ export function Header({
           type="button"
           aria-label="Search issues"
           onClick={onOpenCommandPalette}
-          className="flex h-11 min-w-11 items-center justify-center gap-4 rounded-md text-sm text-muted-foreground hover:bg-accent sm:h-9 sm:justify-between sm:border sm:border-border sm:bg-background sm:px-3 lg:w-52"
+          className="flex h-11 min-w-11 items-center justify-center gap-4 rounded-md text-sm text-muted-foreground hover:bg-accent sm:h-[var(--control-height)] sm:justify-between sm:border sm:border-border sm:bg-background sm:px-3 lg:w-52"
         >
           <div className="flex items-center gap-2">
             <Search className="h-3.5 w-3.5" aria-hidden="true" />
@@ -203,7 +203,7 @@ export function Header({
             type="button"
             {...disclosure.trigger}
             onClick={handleToggleNotifications}
-            className="relative grid size-11 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-9"
+            className="relative grid size-11 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-[var(--control-height)]"
             aria-label="Notifications"
             title="Notifications"
           >
@@ -329,7 +329,7 @@ export function Header({
             size="sm"
             aria-label="New Issue"
             onClick={onOpenCreateIssue}
-            className="size-11 gap-1.5 p-0 sm:h-9 sm:w-auto sm:px-3"
+            className="size-11 gap-1.5 p-0 sm:h-[var(--control-height)] sm:w-auto sm:px-3"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="hidden sm:inline">New Issue</span>
@@ -343,7 +343,7 @@ export function Header({
             variant="ghost"
             {...helpDisclosure.trigger}
             onClick={() => setShowHelp(open => !open)}
-            className="size-11 p-0 sm:size-9"
+            className="size-11 p-0 sm:size-[var(--control-height)]"
             aria-label="Help"
             title="Help"
           >
