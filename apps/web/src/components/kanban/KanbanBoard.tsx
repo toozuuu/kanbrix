@@ -16,7 +16,6 @@ import { KanbanColumn } from "./KanbanColumn";
 import { IssueCard } from "./IssueCard";
 import { api } from "../../lib/api";
 import { useToast } from "../ui/Toast";
-
 interface KanbanBoardProps {
   statuses: IssueStatus[];
   issues: Issue[];
@@ -28,6 +27,9 @@ interface KanbanBoardProps {
   onIssueClick: (issue: Issue) => void;
   onAddIssueToStatus?: (statusId: string) => void;
   onRefresh: () => void;
+  canManageWorkflow?: boolean;
+  onEditColumn?: (statusId: string, patch: { name: string; category: string }) => Promise<void>;
+  columnBusy?: boolean;
 }
 
 export function KanbanBoard({
@@ -37,6 +39,9 @@ export function KanbanBoard({
   onIssueClick,
   onAddIssueToStatus,
   onRefresh,
+  canManageWorkflow,
+  onEditColumn,
+  columnBusy,
 }: KanbanBoardProps) {
   const [issues, setIssues] = useState<Issue[]>(initialIssues);
   const [activeIssue, setActiveIssue] = useState<Issue | null>(null);
@@ -138,6 +143,8 @@ export function KanbanBoard({
               onMoveIssue={onMoveIssue}
               onIssueClick={onIssueClick}
               onAddIssueToStatus={onAddIssueToStatus}
+              onEditColumn={canManageWorkflow ? onEditColumn : undefined}
+              columnBusy={columnBusy}
             />
           );
         })}

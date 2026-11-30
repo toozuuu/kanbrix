@@ -208,6 +208,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["remove_member"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/invitations": {
         parameters: {
             query?: never;
@@ -524,10 +540,12 @@ export interface components {
             name: string;
             project_key: string;
             description?: string | null;
+            theme_color?: string | null;
         };
         UpdateProjectRequest: {
             name?: string | null;
             description?: string | null;
+            theme_color?: string | null;
         };
         StatusSummary: {
             id: string;
@@ -541,6 +559,7 @@ export interface components {
             name: string;
             project_key: string;
             description?: string | null;
+            theme_color?: string | null;
             issue_counter: number;
             archived_at?: string | null;
             created_at: string;
@@ -569,12 +588,14 @@ export interface components {
         };
         UpdateWorkspaceRequest: {
             name?: string | null;
+            slug?: string | null;
         };
         WorkspaceResponse: {
             id: string;
             name: string;
             slug: string;
             owner_id: string;
+            avatar_url?: string | null;
             role: string;
             created_at: string;
             updated_at: string;
@@ -1107,6 +1128,27 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["WorkspaceMemberResponse"][];
                 };
+            };
+        };
+    };
+    remove_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

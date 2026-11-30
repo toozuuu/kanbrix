@@ -28,6 +28,12 @@ pub struct UpdateWorkspaceRequest {
         message = "Name must be between 2 and 100 characters"
     ))]
     pub name: Option<String>,
+    #[validate(length(
+        min = 2,
+        max = 50,
+        message = "Slug must be between 2 and 50 characters"
+    ))]
+    pub slug: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -36,6 +42,7 @@ pub struct WorkspaceResponse {
     pub name: String,
     pub slug: String,
     pub owner_id: Uuid,
+    pub avatar_url: Option<String>,
     pub role: String,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -62,4 +69,5 @@ pub struct InviteMemberRequest {
 pub struct InviteMemberResponse {
     pub invitation_link: String,
     pub email_sent: bool,
+    pub notified_existing_user: bool,
 }

@@ -48,6 +48,13 @@ vi.mock("../context/useConfiguration", () => ({
         types: ["Task"],
         priorities: ["Medium"],
         fields: [],
+        categories: [
+          { name: "Backlog", bucket: "Backlog" },
+          { name: "Todo", bucket: "Todo" },
+          { name: "InProgress", bucket: "InProgress" },
+          { name: "InReview", bucket: "InReview" },
+          { name: "Done", bucket: "Done" },
+        ],
         templates: [
           {
             name: "Kanban",

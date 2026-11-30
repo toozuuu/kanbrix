@@ -126,7 +126,7 @@ function Editor({ userId, initial }: { userId: string; initial: Preferences }) {
 
   return (
     <form
-      className="space-y-3 rounded-2xl border border-border/75 bg-card p-5 shadow-[var(--shadow-sm)] sm:p-6"
+      className="rounded-xl border border-border/70 bg-card shadow-[var(--shadow-sm)]"
       onSubmit={async (e) => {
         e.preventDefault();
         pending(true);
@@ -145,53 +145,64 @@ function Editor({ userId, initial }: { userId: string; initial: Preferences }) {
         }
       }}
     >
-      <h2 className="font-semibold">Personal preferences</h2>
-      <label className="block space-y-1.5 text-sm">
-        <span>Time zone</span>
-        <SelectBox
-          fullWidth
-          aria-label="Time zone"
-          value={draft.timezone}
-          onChange={e => set({ ...draft, timezone: e.target.value })}
-        >
-          <option value="">
-            Use organization time zone{orgZone ? ` (${prettyZone(orgZone)})` : ""}
-          </option>
-          {timeZones.map(zone => (
-            <option key={zone} value={zone}>
-              {zone === browserZone ? `Detected · ${zoneLabel(zone)}` : zoneLabel(zone)}
-            </option>
-          ))}
-        </SelectBox>
-        <span className="block text-xs text-muted-foreground">
-          Dates and “today” filters use {prettyZone(effectiveZone)}.
-        </span>
-      </label>
-      <label className="block space-y-1.5 text-sm">
-        <span>Font size</span>
-        <SelectBox
-          fullWidth
-          aria-label="Font size"
-          value={fontScale}
-          onChange={e => setFontScale(e.target.value as FontScale)}
-        >
-          <option value="compact">Compact (14px)</option>
-          <option value="default">Default (16px)</option>
-          <option value="comfortable">Comfortable (17px)</option>
-          <option value="large">Large (18px)</option>
-        </SelectBox>
-      </label>
-      <label className="flex gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={draft.notify}
-          onChange={e => set({ ...draft, notify: e.target.checked })}
-        />
-        Receive organization automation notifications
-      </label>
-      <Button size="sm" isLoading={busy}>
-        Save preferences
-      </Button>
+      <div className="border-b border-border/60 px-4 py-3">
+        <h2 className="text-sm font-semibold">Personal preferences</h2>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          Calendar, display size, and notification defaults for your account.
+        </p>
+      </div>
+      <div className="space-y-3 p-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block space-y-1 text-sm">
+            <span>Time zone</span>
+            <SelectBox
+              fullWidth
+              aria-label="Time zone"
+              value={draft.timezone}
+              onChange={e => set({ ...draft, timezone: e.target.value })}
+            >
+              <option value="">
+                Use organization time zone{orgZone ? ` (${prettyZone(orgZone)})` : ""}
+              </option>
+              {timeZones.map(zone => (
+                <option key={zone} value={zone}>
+                  {zone === browserZone ? `Detected · ${zoneLabel(zone)}` : zoneLabel(zone)}
+                </option>
+              ))}
+            </SelectBox>
+            <span className="block text-xs text-muted-foreground">
+              Dates and “today” filters use {prettyZone(effectiveZone)}.
+            </span>
+          </label>
+          <label className="block space-y-1 text-sm">
+            <span>Font size</span>
+            <SelectBox
+              fullWidth
+              aria-label="Font size"
+              value={fontScale}
+              onChange={e => setFontScale(e.target.value as FontScale)}
+            >
+              <option value="compact">Compact (14px)</option>
+              <option value="default">Default (16px)</option>
+              <option value="comfortable">Comfortable (17px)</option>
+              <option value="large">Large (18px)</option>
+            </SelectBox>
+          </label>
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={draft.notify}
+            onChange={e => set({ ...draft, notify: e.target.checked })}
+          />
+          Receive organization automation notifications
+        </label>
+        <div className="flex justify-end border-t border-border/60 pt-3">
+          <Button size="sm" isLoading={busy}>
+            Save preferences
+          </Button>
+        </div>
+      </div>
     </form>
   );
 }

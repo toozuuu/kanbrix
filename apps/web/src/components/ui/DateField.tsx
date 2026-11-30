@@ -68,13 +68,10 @@ export function DateField({
   const rootRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
-  const [host, setHost] = useState<HTMLElement | null>(null);
   const selected = parseValue(value);
   const minDate = parseValue(min ?? "");
   const maxDate = parseValue(max ?? "");
   const [visibleMonth, setVisibleMonth] = useState(() => startOfMonth(selected ?? new Date()));
-
-  const nestedInDialog = Boolean(host && host.tagName === "DIALOG");
 
   useEffect(() => {
     if (!open) return;
@@ -82,27 +79,14 @@ export function DateField({
   }, [open, value]);
 
   useEffect(() => {
-    if (!open || nestedInDialog) return;
+    if (!open) return;
     const dialog = dialogRef.current;
     if (!dialog) return;
     dialog.showModal();
     return () => {
       if (dialog.open) dialog.close();
     };
-  }, [open, nestedInDialog]);
-
-  useEffect(() => {
-    if (!open || !nestedInDialog) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        setOpen(false);
-      }
-    }
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [open, nestedInDialog]);
+  }, [open]);
 
   const days = useMemo(() => buildMonthDays(visibleMonth, weekStart), [visibleMonth, weekStart]);
   const weekdays = useMemo(
@@ -125,13 +109,11 @@ export function DateField({
   }
 
   function openPicker() {
-    const parentDialog = rootRef.current?.closest("dialog");
-    setHost(parentDialog ?? document.body);
     setOpen(true);
   }
 
   const panel = (
-    <div className="flex w-[calc(100%-2rem)] max-w-sm flex-col overflow-hidden rounded-[var(--modal-radius)] border border-border/80 bg-card text-foreground shadow-[var(--shadow-2xl)]">
+    <div className="flex w-[22rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-[var(--modal-radius)] border border-border/80 bg-card text-foreground shadow-[var(--shadow-2xl)]">
       <div className="flex items-start justify-between gap-3 border-b border-border/70 px-5 py-4">
         <div className="min-w-0">
           <h2 id={titleId} className="text-lg font-semibold tracking-tight">
@@ -172,10 +154,10 @@ export function DateField({
           </button>
         </div>
 
-        <div className="grid grid-cols-7 gap-1">
+        <div className="grid grid-cols-7 gap-1.5">
           {weekdays.map(day => (
-            <div key={day} className="py-1 text-center text-xs font-semibold text-muted-foreground">
-              {day}
+            <div key={day} className="py-1 text-center text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              {day.slice(0, 3)}
             </div>
           ))}
           {days.map(day => {
@@ -192,7 +174,7 @@ export function DateField({
                 aria-pressed={selectedDay}
                 onClick={() => choose(day)}
                 className={cn(
-                  "grid h-9 place-items-center rounded-lg text-sm transition-colors",
+                  "grid h-10 w-full place-items-center rounded-lg text-sm transition-colors",
                   !inMonth && "text-muted-foreground/45",
                   inMonth && !selectedDay && "text-foreground hover:bg-secondary",
                   today && !selectedDay && "border border-primary/50 font-semibold",
@@ -226,41 +208,28 @@ export function DateField({
     </div>
   );
 
-  const picker = open && host
+  const picker = open
     ? createPortal(
-      nestedInDialog ? (
-        <div
-          data-datefield-picker=""
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={titleId}
-          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
-          onClick={event => {
-            if (event.target === event.currentTarget) setOpen(false);
-          }}
-        >
-          {panel}
-        </div>
-      ) : (
-        <dialog
-          ref={dialogRef}
-          data-datefield-picker=""
-          aria-labelledby={titleId}
-          className="motion-dialog fixed inset-0 z-[100] m-auto h-fit w-fit max-w-[calc(100%-2rem)] overflow-visible border-0 bg-transparent p-0 text-foreground shadow-none open:flex open:items-center open:justify-center backdrop:bg-black/55 backdrop:backdrop-blur-sm"
-          onCancel={event => {
-            event.preventDefault();
-            event.stopPropagation();
-            setOpen(false);
-          }}
-          onClick={event => {
-            if (event.target === event.currentTarget) setOpen(false);
-          }}
-          onClose={() => setOpen(false)}
-        >
-          {panel}
-        </dialog>
-      ),
-      host,
+      <dialog
+        ref={dialogRef}
+        data-datefield-picker=""
+        aria-labelledby={titleId}
+        className="motion-dialog fixed inset-0 z-[100] m-auto h-fit w-fit max-w-[calc(100%-2rem)] overflow-visible border-0 bg-transparent p-0 text-foreground shadow-none open:flex open:items-center open:justify-center backdrop:bg-black/55 backdrop:backdrop-blur-sm"
+        onCancel={event => {
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen(false);
+        }}
+        onClick={event => {
+          if (event.target === event.currentTarget) setOpen(false);
+        }}
+        onClose={() => setOpen(false)}
+      >
+        {panel}
+      </dialog>,
+      // Mount on document.body so the picker centers in the viewport and stacks
+      // above parent modals in the top layer via showModal().
+      document.body,
     )
     : null;
 

@@ -1,12 +1,14 @@
 import { useDropdownDisclosure } from "../ui/useDropdownDisclosure";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { ChevronDown, Plus, Check, Briefcase } from "lucide-react";
 import { Modal } from "../ui/Modal";
 import { Input } from "../ui/Input";
 import { Button } from "../ui/Button";
+import { Avatar } from "../ui/Avatar";
 import { api } from "../../lib/api";
 import { useToast } from "../ui/Toast";
+import { workspaceSlugCode, workspaceSlugFromName } from "../../lib/utils";
 
 export function WorkspaceSwitcher() {
   const { workspaces, currentWorkspace, setCurrentWorkspace, refreshWorkspaces } =
@@ -15,24 +17,26 @@ export function WorkspaceSwitcher() {
   const disclosure = useDropdownDisclosure(isOpen, setIsOpen);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [name, setName] = useState("");
-  const [slugEdited, setSlugEdited] = useState(false);
-  const [slug, setSlug] = useState("");
+  const [slugCode, setSlugCode] = useState(() => workspaceSlugCode());
+  const slug = workspaceSlugFromName(name, slugCode, 50);
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
 
+  useEffect(() => {
+    if (isModalOpen) setSlugCode(workspaceSlugCode());
+  }, [isModalOpen]);
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !slug) return;
+    if (!name.trim() || slug.length < 2) return;
 
     try {
       setIsLoading(true);
-      const ws = await api.workspaces.create({ name, slug });
+      const ws = await api.workspaces.create({ name: name.trim(), slug });
       await refreshWorkspaces();
       setCurrentWorkspace(ws);
       setIsModalOpen(false);
       setName("");
-      setSlug("");
-      setSlugEdited(false);
       toast("Workspace created successfully!", "success");
     } catch (err: any) {
       toast(err.message || "Failed to create workspace", "error");
@@ -50,9 +54,18 @@ export function WorkspaceSwitcher() {
           aria-label={currentWorkspace ? `Switch workspace, ${currentWorkspace.name}` : "Select workspace"}
           className="flex min-h-14 w-full items-center gap-2 rounded-md px-1 text-left transition-colors hover:bg-accent"
         >
-          <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-md bg-foreground font-serif text-xl text-background">
-            {currentWorkspace?.name.trim().charAt(0).toLocaleUpperCase() || <Briefcase size={16}/>}
-          </span>
+          {currentWorkspace?.avatar_url ? (
+            <Avatar
+              name={currentWorkspace.name}
+              src={currentWorkspace.avatar_url}
+              size="md"
+              className="size-9 rounded-md"
+            />
+          ) : (
+            <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-md bg-foreground font-serif text-xl text-background">
+              {currentWorkspace?.name.trim().charAt(0).toLocaleUpperCase() || <Briefcase size={16}/>}
+            </span>
+          )}
           <span className="min-w-0 flex-1">
             <span className="block text-xs text-muted-foreground">Workspace</span>
             <span className="block truncate text-sm font-semibold">{currentWorkspace?.name || "Select workspace"}</span>
@@ -81,9 +94,18 @@ export function WorkspaceSwitcher() {
                   }}
                   className="flex items-center justify-between w-full min-h-11 px-2 py-1.5 text-sm rounded-md aria-[current=true]:bg-primary/10 hover:bg-accent transition-colors text-left"
                 >
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">{ws.name}</span>
-                    {ws.role && <span className="block text-xs capitalize text-muted-foreground">{ws.role}</span>}
+                  <span className="flex min-w-0 items-center gap-2">
+                    {ws.avatar_url ? (
+                      <Avatar name={ws.name} src={ws.avatar_url} size="xs" className="rounded-md" />
+                    ) : (
+                      <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-md bg-muted font-serif text-xs text-foreground">
+                        {ws.name.trim().charAt(0).toLocaleUpperCase() || "W"}
+                      </span>
+                    )}
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{ws.name}</span>
+                      {ws.role && <span className="block text-xs capitalize text-muted-foreground">{ws.role}</span>}
+                    </span>
                   </span>
                   {currentWorkspace?.id === ws.id && (
                     <Check className="h-3.5 w-3.5 text-primary ml-2 shrink-0" />
@@ -118,27 +140,15 @@ export function WorkspaceSwitcher() {
             label="Workspace Name"
             placeholder="e.g. Acme Engineering"
             value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              if (!slugEdited) {
-                setSlug(
-                  e.target.value
-                    .toLowerCase()
-                    .replace(/[^a-z0-9]/g, "-")
-                    .replace(/-+/g, "-")
-                    .slice(0, 20)
-                );
-              }
-            }}
+            onChange={(e) => setName(e.target.value)}
             required
           />
           <Input
             label="Workspace URL Slug"
-            placeholder="e.g. acme"
+            placeholder="e.g. acme-engineering-a3f9k2"
             value={slug}
-            onChange={(e) => { setSlugEdited(true); setSlug(e.target.value.toLowerCase()); }}
-            helperText="Used for identifiers and workspace routing"
-            required
+            disabled
+            helperText="Generated from the workspace name plus a unique code"
           />
           <div className="flex justify-end gap-2 pt-2">
             <Button
@@ -148,7 +158,7 @@ export function WorkspaceSwitcher() {
             >
               Cancel
             </Button>
-            <Button type="submit" isLoading={isLoading}>
+            <Button type="submit" isLoading={isLoading} disabled={!name.trim() || slug.length < 2}>
               Create
             </Button>
           </div>

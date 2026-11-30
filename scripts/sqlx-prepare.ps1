@@ -1,6 +1,5 @@
 #!/usr/bin/env pwsh
 # scripts/sqlx-prepare.ps1
-# ─────────────────────────────────────────────────────────────────────────────
 # Generates the SQLx offline query cache (.sqlx/ directory) needed to build
 # the API Docker image without a live database connection.
 #
@@ -9,7 +8,6 @@
 #   git commit -m "chore: update sqlx offline query cache"
 #
 # Re-run whenever you change a sqlx::query!() or sqlx::query_as!() macro.
-# ─────────────────────────────────────────────────────────────────────────────
 
 param(
     [switch]$Clean
@@ -18,11 +16,11 @@ param(
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path $PSScriptRoot -Parent
 
-Write-Host "🦀 RustTrack — SQLx Offline Cache Generator" -ForegroundColor Cyan
+Write-Host "Kanbrix - SQLx Offline Cache Generator" -ForegroundColor Cyan
 Write-Host "============================================" -ForegroundColor Cyan
 
 if ($Clean) {
-    Write-Host "🧹 Cleaning previous .sqlx/ cache..." -ForegroundColor Yellow
+    Write-Host "Cleaning previous .sqlx/ cache..." -ForegroundColor Yellow
     $sqlxDir = Join-Path $ProjectRoot ".sqlx"
     if (Test-Path $sqlxDir) {
         Remove-Item $sqlxDir -Recurse -Force
@@ -31,17 +29,17 @@ if ($Clean) {
 }
 
 Write-Host ""
-Write-Host "1️⃣  Building sqlx-prepare Docker image..." -ForegroundColor Yellow
+Write-Host "1. Building sqlx-prepare Docker image..." -ForegroundColor Yellow
 docker compose -f "$ProjectRoot\docker-compose.prepare.yml" build sqlx-prepare
 if ($LASTEXITCODE -ne 0) { throw "Docker build failed" }
 
 Write-Host ""
-Write-Host "2️⃣  Starting postgres and running sqlx prepare..." -ForegroundColor Yellow
+Write-Host "2. Starting postgres and running sqlx prepare..." -ForegroundColor Yellow
 docker compose -f "$ProjectRoot\docker-compose.prepare.yml" run --rm sqlx-prepare
 if ($LASTEXITCODE -ne 0) { throw "sqlx prepare failed" }
 
 Write-Host ""
-Write-Host "3️⃣  Stopping prepare services..." -ForegroundColor Yellow
+Write-Host "3. Stopping prepare services..." -ForegroundColor Yellow
 docker compose -f "$ProjectRoot\docker-compose.prepare.yml" down -v
 
 $sqlxDir = Join-Path $ProjectRoot ".sqlx"
@@ -56,12 +54,12 @@ if (Test-Path $sqlxDir) {
     Write-Host "   (mirrored to apps/api/.sqlx for sqlx macros)" -ForegroundColor Gray
     Write-Host ""
     Write-Host "Next steps:" -ForegroundColor Cyan
-    Write-Host '   git add .sqlx/'
-    Write-Host "   git commit -m `"chore: update sqlx offline query cache`""
-    Write-Host '   docker compose up --build'
+    Write-Host "   git add .sqlx/"
+    Write-Host "   git commit -m 'chore: update sqlx offline query cache'"
+    Write-Host "   docker compose up --build"
 } else {
     Write-Host ""
     Write-Host "Warning: .sqlx/ directory not found after prepare." -ForegroundColor Red
-    Write-Host '   Check Docker volume mounts in docker-compose.prepare.yml' -ForegroundColor Red
+    Write-Host "   Check Docker volume mounts in docker-compose.prepare.yml" -ForegroundColor Red
     exit 1
 }

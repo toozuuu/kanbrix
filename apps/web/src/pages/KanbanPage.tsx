@@ -3,6 +3,7 @@ import { SelectBox } from "../components/ui/SelectBox";
 import {useLiveBoard} from "../context/useLiveBoard";
 import { useIssueForm } from "../context/useIssueForm";
 import { useConfiguration } from "../context/useConfiguration";
+import { useWorkflow } from "../context/useWorkflow";
 import { useState, useSyncExternalStore } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,6 +19,7 @@ import { Button } from "../components/ui/Button";
 import { ProjectSpinner } from "../components/ui/ProjectSpinner";
 import { useToast } from "../components/ui/Toast";
 import { Plus, Kanban as KanbanIcon, List, ListTree, LayoutDashboard, Bookmark, X } from "lucide-react";
+import { editBoardColumn } from "../lib/publishProjectWorkflow";
 
 interface KanbanPageProps {
   onIssueClick: (issue: Issue) => void;
@@ -55,6 +57,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
   const [filterName, setFilterName] = useState("");
   const [savingFilter, setSavingFilter] = useState(false);
   const [movingIssueIds, setMovingIssueIds] = useState<Set<string>>(new Set());
+  const [columnBusy, setColumnBusy] = useState(false);
   const client = useQueryClient();
   const { toast } = useToast();
   const savedFilters = useQuery({
@@ -73,14 +76,40 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
     queryFn: () => api.projects.get(projectId!),
     enabled: !!projectId,
   });
+  const workflowSettings = useWorkflow();
   const today = useCalendar().day();
   const cfg=useIssueForm();
-  const permissions = useConfiguration().data?.configuration.restrictions;
+  const orgConfiguration = useConfiguration().data?.configuration;
+  const permissions = orgConfiguration?.restrictions;
   const fieldId = params.get("field") ?? "";
   const fieldValue = params.get("value") ?? "";
   const hasFilters = filterKeys.some(key => Boolean(params.get(key)));
   const role = currentWorkspace?.role;
   const canEdit = !!role && role !== "Viewer" && (role === "Owner" || !permissions?.[role]?.includes("edit_issues"));
+  const canManageWorkflow = Boolean(workflowSettings.data?.editable);
+
+  async function refreshWorkflowQueries() {
+    await Promise.all([
+      client.invalidateQueries({ queryKey: ["project-workflow", projectId] }),
+      client.invalidateQueries({ queryKey: ["board-issues", user?.id, projectId] }),
+      client.invalidateQueries({ queryKey: ["workflow-settings"] }),
+    ]);
+  }
+
+  async function handleEditColumn(statusId: string, patch: { name: string; category: string }) {
+    if (!projectId) return;
+    setColumnBusy(true);
+    try {
+      await editBoardColumn(projectId, statusId, patch);
+      await refreshWorkflowQueries();
+      toast("Column updated", "success");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not update column", "error");
+      throw error;
+    } finally {
+      setColumnBusy(false);
+    }
+  }
 
   // Parse label_ids from URL parameter (comma-separated)
   const urlLabelIds = labelIdsParam ? labelIdsParam.split(',').filter(id => id.trim()) : [];
@@ -375,6 +404,9 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
           onIssueClick={onIssueClick}
           onAddIssueToStatus={canEdit ? onAddIssueToStatus : undefined}
           onRefresh={refresh}
+          canManageWorkflow={canManageWorkflow}
+          onEditColumn={canManageWorkflow ? handleEditColumn : undefined}
+          columnBusy={columnBusy}
         /> : (
           <div className="space-y-6 pr-1">
             {Array.from(
@@ -405,6 +437,9 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
                   onIssueClick={onIssueClick}
                   onAddIssueToStatus={canEdit ? onAddIssueToStatus : undefined}
                   onRefresh={refresh}
+                  canManageWorkflow={canManageWorkflow}
+                  onEditColumn={canManageWorkflow ? handleEditColumn : undefined}
+                  columnBusy={columnBusy}
                 />
               </div>
             ))}

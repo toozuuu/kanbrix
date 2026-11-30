@@ -645,7 +645,7 @@ hr {
     .launch-actions a svg { transition: translate var(--motion-fast); }
   }
 
-  @keyframes content-arrive { from { opacity: .65; translate: 0 3px; } }
+  @keyframes content-arrive { from { opacity: .88; } }
   @keyframes surface-open { from { opacity: .5; scale: .985; } }
   @keyframes backdrop-appear { from { opacity: 0; } }
   @keyframes notification-arrive { from { opacity: 0; translate: 0 8px; } }
