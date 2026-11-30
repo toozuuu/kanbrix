@@ -1,7 +1,7 @@
 use crate::common::{auth::AuthenticatedUser, error::AppError, state::AppState};
 use axum::{
     body::Body,
-    extract::{Multipart, Path, State},
+    extract::{Multipart, Path, Query, State},
     http::{header, StatusCode},
     response::{IntoResponse, Response},
     Json,
@@ -11,7 +11,6 @@ use uuid::Uuid;
 
 pub const MAX_BYTES: usize = 10 * 1024 * 1024;
 #[derive(Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
-
 pub struct Attachment {
     pub id: Uuid,
     pub filename: String,
@@ -19,6 +18,12 @@ pub struct Attachment {
     #[serde(default)]
     pub content_type: Option<String>,
 }
+
+#[derive(Deserialize)]
+pub struct DownloadQuery {
+    inline: Option<bool>,
+}
+
 async fn access(s: &AppState, issue: Uuid, user: Uuid) -> Result<(Uuid, String), AppError> {
     sqlx::query_as("SELECT p.workspace_id,m.role FROM issues i JOIN projects p ON p.id=i.project_id JOIN workspace_members m ON m.workspace_id=p.workspace_id AND m.user_id=$2 WHERE i.id=$1 AND i.archived_at IS NULL")
         .bind(issue).bind(user).fetch_optional(&s.pool).await?.ok_or_else(||AppError::NotFound("Issue unavailable".into()))
@@ -31,6 +36,36 @@ fn directory() -> std::path::PathBuf {
 fn storage_error(e: std::io::Error) -> AppError {
     tracing::error!("Attachment storage: {e}");
     AppError::Internal("Attachment storage unavailable".into())
+}
+
+fn guess_content_type(filename: &str, declared: Option<&str>) -> String {
+    let declared = declared.unwrap_or("").trim();
+    if !declared.is_empty() && !declared.eq_ignore_ascii_case("application/octet-stream") {
+        return declared.to_ascii_lowercase();
+    }
+    match filename
+        .rsplit('.')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "bmp" => "image/bmp",
+        "pdf" => "application/pdf",
+        "txt" | "log" => "text/plain",
+        "md" | "markdown" => "text/markdown",
+        "csv" => "text/csv",
+        "json" => "application/json",
+        "xml" => "application/xml",
+        "html" | "htm" => "text/html",
+        _ => "application/octet-stream",
+    }
+    .into()
 }
 
 #[utoipa::path(get,path="/api/v1/issues/{issue}/attachments",params(("issue"=Uuid,Path,description="Issue ID")),responses((status=200,body=[Attachment])))]
@@ -80,6 +115,7 @@ pub async fn upload(
     {
         return Err(AppError::BadRequest("Invalid filename".into()));
     }
+    let content_type = guess_content_type(&name, field.content_type());
     let data = field
         .bytes()
         .await
@@ -108,8 +144,18 @@ pub async fn upload(
         let _ = tokio::fs::remove_file(&path).await;
         return Err(storage_error(e));
     }
-    let result=sqlx::query_as("INSERT INTO attachments(id,issue_id,uploader_id,storage_key,filename,content_type,size) VALUES($1,$2,$3,$4,$5,'application/octet-stream',$6) RETURNING id,filename,size,content_type")
-        .bind(id).bind(issue).bind(u.id).bind(key).bind(name).bind(data.len() as i64).fetch_one(&s.pool).await;
+    let result = sqlx::query_as(
+        "INSERT INTO attachments(id,issue_id,uploader_id,storage_key,filename,content_type,size) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,filename,size,content_type",
+    )
+    .bind(id)
+    .bind(issue)
+    .bind(u.id)
+    .bind(&key)
+    .bind(&name)
+    .bind(&content_type)
+    .bind(data.len() as i64)
+    .fetch_one(&s.pool)
+    .await;
     match result {
         Ok(row) => Ok((StatusCode::CREATED, Json(row))),
         Err(e) => {
@@ -118,31 +164,74 @@ pub async fn upload(
         }
     }
 }
-#[utoipa::path(get,path="/api/v1/issues/{issue}/attachments/{id}",params(("issue"=Uuid,Path,description="Issue ID"),("id"=Uuid,Path,description="Attachment ID")),responses((status=200,content_type="application/octet-stream")))]
+#[utoipa::path(delete,path="/api/v1/issues/{issue}/attachments/{id}",params(("issue"=Uuid,Path,description="Issue ID"),("id"=Uuid,Path,description="Attachment ID")),responses((status=204,description="Attachment removed")))]
+pub async fn remove(
+    u: AuthenticatedUser,
+    State(s): State<AppState>,
+    Path((issue, id)): Path<(Uuid, Uuid)>,
+) -> Result<StatusCode, AppError> {
+    let (ws, role) = access(&s, issue, u.id).await?;
+    if role == "Viewer" {
+        return Err(AppError::Forbidden("Edit access required".into()));
+    }
+    crate::domain::workspaces::configuration::permit(&s.pool, ws, &role, "edit_issues").await?;
+    let key: String = sqlx::query_scalar(
+        "DELETE FROM attachments WHERE id=$1 AND issue_id=$2 RETURNING storage_key",
+    )
+    .bind(id)
+    .bind(issue)
+    .fetch_optional(&s.pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound("Attachment unavailable".into()))?;
+    match tokio::fs::remove_file(directory().join(key)).await {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(storage_error(e)),
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/issues/{issue}/attachments/{id}",
+    params(
+        ("issue" = Uuid, Path, description = "Issue ID"),
+        ("id" = Uuid, Path, description = "Attachment ID"),
+        ("inline" = Option<bool>, Query, description = "Serve for in-browser preview when true")
+    ),
+    responses((status = 200, content_type = "application/octet-stream"))
+)]
 pub async fn download(
     u: AuthenticatedUser,
     State(s): State<AppState>,
     Path((issue, id)): Path<(Uuid, Uuid)>,
+    Query(query): Query<DownloadQuery>,
 ) -> Result<Response, AppError> {
     access(&s, issue, u.id).await?;
-    let name: String =
-        sqlx::query_scalar("SELECT filename FROM attachments WHERE id=$1 AND issue_id=$2")
-            .bind(id)
-            .bind(issue)
-            .fetch_optional(&s.pool)
-            .await?
-            .ok_or_else(|| AppError::NotFound("Attachment unavailable".into()))?;
+    let row: (String, Option<String>) = sqlx::query_as(
+        "SELECT filename, content_type FROM attachments WHERE id=$1 AND issue_id=$2",
+    )
+    .bind(id)
+    .bind(issue)
+    .fetch_optional(&s.pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound("Attachment unavailable".into()))?;
+    let (name, stored_type) = row;
+    let content_type = guess_content_type(&name, stored_type.as_deref());
     let data = tokio::fs::read(directory().join(id.to_string()))
         .await
         .map_err(storage_error)?;
     let encoded: String = name.bytes().map(|b| format!("%{b:02X}")).collect();
+    let inline = query.inline.unwrap_or(false);
+    let disposition = if inline {
+        format!("inline; filename*=UTF-8''{encoded}")
+    } else {
+        format!("attachment; filename*=UTF-8''{encoded}")
+    };
     Ok((
         [
-            (header::CONTENT_TYPE, "application/octet-stream".to_owned()),
-            (
-                header::CONTENT_DISPOSITION,
-                format!("attachment; filename*=UTF-8''{encoded}"),
-            ),
+            (header::CONTENT_TYPE, content_type),
+            (header::CONTENT_DISPOSITION, disposition),
             (header::CACHE_CONTROL, "private, no-store".into()),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff".into()),
         ],

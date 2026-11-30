@@ -3,10 +3,28 @@ import { z } from "zod";
 const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const issueKeyPattern = /^.{1,16}-\d+$/u;
 const uuid = z.string().regex(uuidPattern);
+const writeRoles = new Set(["Owner", "Admin", "Member"]);
 
 const workspaceList = z.array(z.object({ id: uuid, slug: z.string(), role: z.string() }));
 const searchHits = z.array(z.object({ id: uuid, identifier: z.string() }));
-const projectDetails = z.object({ workspace_id: uuid });
+const statusSummary = z.object({
+  id: uuid,
+  name: z.string(),
+  category: z.string(),
+  position: z.number(),
+  wip_limit: z.number().nullable().optional(),
+});
+const projectSummary = z.object({
+  id: uuid,
+  workspace_id: uuid,
+  name: z.string(),
+  project_key: z.string(),
+  description: z.string().nullish(),
+});
+const projectDetails = projectSummary.extend({
+  statuses: z.array(statusSummary).nullish(),
+});
+const projectList = z.array(projectSummary);
 const issueDetails = z.object({
   id: uuid,
   project_id: uuid,
@@ -15,9 +33,11 @@ const issueDetails = z.object({
   description: z.string().nullish(),
   type: z.string(),
   priority: z.string(),
+  status_id: uuid.optional(),
   status_name: z.string(),
   assignee_name: z.string().nullish(),
   reporter_name: z.string(),
+  parent_issue_id: uuid.nullish().optional(),
   due_date: z.string().nullish(),
   created_at: z.string(),
   updated_at: z.string(),
@@ -29,12 +49,68 @@ const commentList = z.array(z.object({
   body: z.string(),
   created_at: z.string(),
 }));
+const commentCreated = z.object({
+  id: uuid,
+  issue_id: uuid,
+  author_name: z.string(),
+  body: z.string(),
+  created_at: z.string(),
+});
 
 export const ticketOutput = {
   url: z.url(),
-  issue: issueDetails.omit({ id: true, project_id: true }),
+  issue: issueDetails.omit({ id: true, project_id: true, status_id: true, parent_issue_id: true }),
   comments: commentList,
   total_comments: z.number().int().nonnegative().optional(),
+};
+
+export const projectListOutput = {
+  projects: z.array(z.object({
+    id: uuid,
+    name: z.string(),
+    project_key: z.string(),
+    description: z.string().nullish(),
+  })),
+};
+
+export const projectOutput = {
+  id: uuid,
+  name: z.string(),
+  project_key: z.string(),
+  description: z.string().nullish(),
+  statuses: z.array(z.object({
+    id: uuid,
+    name: z.string(),
+    category: z.string(),
+    position: z.number(),
+  })),
+};
+
+export const issueMutationOutput = {
+  url: z.url(),
+  id: uuid,
+  identifier: z.string(),
+  title: z.string(),
+  type: z.string(),
+  priority: z.string(),
+  status_id: uuid,
+  status_name: z.string(),
+  parent_issue_id: uuid.nullish(),
+};
+
+export const commentOutput = {
+  id: uuid,
+  issue_url: z.url(),
+  author_name: z.string(),
+  body: z.string(),
+  created_at: z.string(),
+};
+
+export const linkOutput = {
+  source_url: z.url(),
+  source_identifier: z.string(),
+  target_identifier: z.string(),
+  link_type: z.string(),
 };
 
 class TicketError extends Error {}
@@ -69,7 +145,20 @@ function parseReference(reference: string, origin: string) {
   return { id: id.toLowerCase() };
 }
 
-export function createTicketReader(settings: { url: string; workspace: string; email: string; password: string }) {
+function publicIssue(issue: z.infer<typeof issueDetails>) {
+  const {
+    id: _id,
+    project_id: _projectId,
+    status_id: _statusId,
+    parent_issue_id: _parent,
+    ...rest
+  } = issue;
+  return rest;
+}
+
+export type KanbrixSettings = { url: string; workspace: string; email: string; password: string };
+
+export function createKanbrixClient(settings: KanbrixSettings) {
   const { origin } = instanceUrl(settings.url);
   let session: Promise<string> | undefined;
 
@@ -90,7 +179,7 @@ export function createTicketReader(settings: { url: string; workspace: string; e
       body: JSON.stringify({ email: settings.email, password: settings.password }),
     });
     await response.body?.cancel();
-    if (!response.ok) throw new TicketError(`Kanbrix sign-in failed (HTTP ${response.status}). Check the Viewer credentials.`);
+    if (!response.ok) throw new TicketError(`Kanbrix sign-in failed (HTTP ${response.status}). Check the account credentials.`);
     const cookie = response.headers.getSetCookie().find(value => value.startsWith("rusttrack_session="));
     const token = cookie?.split(";", 1)[0]?.slice("rusttrack_session=".length);
     if (!token) throw new TicketError("Kanbrix sign-in did not return a session.");
@@ -105,10 +194,23 @@ export function createTicketReader(settings: { url: string; workspace: string; e
     return session;
   }
 
-  async function read<T>(path: string, schema: z.ZodType<T>): Promise<T> {
+  async function request<T>(
+    method: string,
+    path: string,
+    schema: z.ZodType<T> | null,
+    body?: unknown,
+    emptyOk = false,
+  ): Promise<T | undefined> {
     const pendingSession = getSession();
     const sendWithSession = async (token: Promise<string>) =>
-      send(path, { headers: { Authorization: "Bearer " + await token } });
+      send(path, {
+        method,
+        headers: {
+          Authorization: "Bearer " + await token,
+          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
 
     let response = await sendWithSession(pendingSession);
     if (response.status === 401) {
@@ -117,45 +219,246 @@ export function createTicketReader(settings: { url: string; workspace: string; e
       response = await sendWithSession(getSession());
     }
     if (!response.ok) {
-      await response.body?.cancel();
-      if (response.status === 403 || response.status === 404) {
-        throw new TicketError("Ticket not found or access denied in the configured workspace.");
+      let detail = "";
+      try {
+        const text = await response.text();
+        if (text) detail = ` ${text.slice(0, 200)}`;
+      } catch {
+        await response.body?.cancel();
       }
-      throw new TicketError(`Kanbrix could not read the ticket (HTTP ${response.status}).`);
+      if (response.status === 403 || response.status === 404) {
+        throw new TicketError(`Ticket or project not found, or access denied in the configured workspace.${detail}`);
+      }
+      throw new TicketError(`Kanbrix request failed (HTTP ${response.status}).${detail}`);
+    }
+    if (emptyOk || response.status === 204 || schema === null) {
+      await response.body?.cancel();
+      return undefined;
     }
     return schema.parse(await response.json());
   }
 
-  return async (reference: string, commentLimit: number) => {
-    const parsed = parseReference(reference, origin);
-    const workspaces = await read("/workspaces", workspaceList);
-    const workspace = workspaces.find(item => item.slug === settings.workspace || item.id === settings.workspace.toLowerCase());
-    if (!workspace || workspace.role !== "Viewer") {
-      throw new TicketError("Use an account with the Viewer role in the configured Kanbrix workspace.");
+  async function resolveWorkspace(requireWrite: boolean) {
+    const workspaces = await request("GET", "/workspaces", workspaceList);
+    const workspace = workspaces!.find(
+      item => item.slug === settings.workspace || item.id === settings.workspace.toLowerCase(),
+    );
+    if (!workspace) {
+      throw new TicketError("Configured Kanbrix workspace was not found for this account.");
     }
+    if (requireWrite && !writeRoles.has(workspace.role)) {
+      throw new TicketError("Use a Member, Admin, or Owner account for write operations in the configured workspace.");
+    }
+    return workspace;
+  }
 
+  async function resolveIssueId(workspaceId: string, reference: string) {
+    const parsed = parseReference(reference, origin);
     let id = parsed.id;
     if (parsed.key) {
       const search = new URLSearchParams({ q: parsed.key });
-      const hits = await read(`/workspaces/${workspace.id}/search?${search}`, searchHits);
-      id = hits.find(hit => hit.identifier.toUpperCase() === parsed.key)?.id;
+      const hits = await request("GET", `/workspaces/${workspaceId}/search?${search}`, searchHits);
+      id = hits!.find(hit => hit.identifier.toUpperCase() === parsed.key)?.id;
     }
     if (!id) throw new TicketError("Ticket not found in the configured workspace.");
+    return id;
+  }
 
-    const { id: issueId, project_id: projectId, ...issue } = await read(`/issues/${id}`, issueDetails);
-    const project = await read(`/projects/${projectId}`, projectDetails);
-    if (project.workspace_id !== workspace.id) {
+  async function loadIssueInWorkspace(workspaceId: string, issueId: string) {
+    const issue = await request("GET", `/issues/${issueId}`, issueDetails);
+    const project = await request("GET", `/projects/${issue!.project_id}`, projectDetails);
+    if (project!.workspace_id !== workspaceId) {
       throw new TicketError("Ticket not found in the configured workspace.");
     }
+    return { issue: issue!, project: project! };
+  }
 
-    const comments = commentLimit === 0 ? [] : await read(`/issues/${issueId}/comments`, commentList);
+  async function resolveProject(workspaceId: string, project: string) {
+    if (uuidPattern.test(project)) {
+      const details = await request("GET", `/projects/${project.toLowerCase()}`, projectDetails);
+      if (details!.workspace_id !== workspaceId) {
+        throw new TicketError("Project not found in the configured workspace.");
+      }
+      return details!;
+    }
+    const projects = await request("GET", `/workspaces/${workspaceId}/projects`, projectList);
+    const match = projects!.find(item => item.project_key.toUpperCase() === project.toUpperCase());
+    if (!match) throw new TicketError("Project not found in the configured workspace.");
+    return (await request("GET", `/projects/${match.id}`, projectDetails))!;
+  }
+
+  function resolveStatusId(project: z.infer<typeof projectDetails>, status: string) {
+    const statuses = project.statuses ?? [];
+    if (uuidPattern.test(status)) {
+      const byId = statuses.find(item => item.id === status.toLowerCase());
+      if (!byId) throw new TicketError("Status not found on this project. Call kanbrix_get_project first.");
+      return byId.id;
+    }
+    const byName = statuses.find(item => item.name.toLowerCase() === status.toLowerCase());
+    if (!byName) throw new TicketError(`Status "${status}" not found on this project. Call kanbrix_get_project first.`);
+    return byName.id;
+  }
+
+  function issueUrl(issueId: string) {
+    return origin + "/issues/" + issueId;
+  }
+
+  function mutationResult(issue: z.infer<typeof issueDetails>) {
     return {
-      url: origin + "/issues/" + issueId,
-      issue,
-      comments: comments.slice(Math.max(0, comments.length - commentLimit)),
-      ...(commentLimit === 0 ? {} : { total_comments: comments.length }),
+      url: issueUrl(issue.id),
+      id: issue.id,
+      identifier: issue.identifier,
+      title: issue.title,
+      type: issue.type,
+      priority: issue.priority,
+      status_id: issue.status_id ?? "",
+      status_name: issue.status_name,
+      parent_issue_id: issue.parent_issue_id ?? null,
     };
+  }
+
+  return {
+    async getTicket(reference: string, commentLimit: number) {
+      parseReference(reference, origin);
+      const workspace = await resolveWorkspace(false);
+      const issueId = await resolveIssueId(workspace.id, reference);
+      const { issue } = await loadIssueInWorkspace(workspace.id, issueId);
+      const comments = commentLimit === 0
+        ? []
+        : (await request("GET", `/issues/${issue.id}/comments`, commentList))!;
+      return {
+        url: issueUrl(issue.id),
+        issue: publicIssue(issue),
+        comments: comments.slice(Math.max(0, comments.length - commentLimit)),
+        ...(commentLimit === 0 ? {} : { total_comments: comments.length }),
+      };
+    },
+
+    async listProjects() {
+      const workspace = await resolveWorkspace(false);
+      const projects = await request("GET", `/workspaces/${workspace.id}/projects`, projectList);
+      return {
+        projects: projects!.map(item => ({
+          id: item.id,
+          name: item.name,
+          project_key: item.project_key,
+          description: item.description ?? null,
+        })),
+      };
+    },
+
+    async getProject(project: string) {
+      const workspace = await resolveWorkspace(false);
+      const details = await resolveProject(workspace.id, project);
+      return {
+        id: details.id,
+        name: details.name,
+        project_key: details.project_key,
+        description: details.description ?? null,
+        statuses: (details.statuses ?? []).map(status => ({
+          id: status.id,
+          name: status.name,
+          category: status.category,
+          position: status.position,
+        })),
+      };
+    },
+
+    async createIssue(input: {
+      project: string;
+      title: string;
+      status: string;
+      description?: string;
+      type?: string;
+      priority?: string;
+      parentIssue?: string;
+      dueDate?: string;
+    }) {
+      const workspace = await resolveWorkspace(true);
+      const project = await resolveProject(workspace.id, input.project);
+      const statusId = resolveStatusId(project, input.status);
+      let parentIssueId: string | undefined;
+      if (input.parentIssue) {
+        parentIssueId = await resolveIssueId(workspace.id, input.parentIssue);
+        await loadIssueInWorkspace(workspace.id, parentIssueId);
+      }
+      const payload: Record<string, unknown> = {
+        title: input.title,
+        status_id: statusId,
+      };
+      if (input.description !== undefined) payload.description = input.description;
+      if (input.type !== undefined) payload.type = input.type;
+      if (input.priority !== undefined) payload.priority = input.priority;
+      if (parentIssueId) payload.parent_issue_id = parentIssueId;
+      if (input.dueDate !== undefined) payload.due_date = input.dueDate;
+      const created = await request("POST", `/projects/${project.id}/issues`, issueDetails, payload);
+      return mutationResult(created!);
+    },
+
+    async updateIssue(input: {
+      reference: string;
+      title?: string;
+      description?: string;
+      type?: string;
+      priority?: string;
+      status?: string;
+    }) {
+      const workspace = await resolveWorkspace(true);
+      const issueId = await resolveIssueId(workspace.id, input.reference);
+      const { issue, project } = await loadIssueInWorkspace(workspace.id, issueId);
+      const body: Record<string, unknown> = {};
+      if (input.title !== undefined) body.title = input.title;
+      if (input.description !== undefined) body.description = input.description;
+      if (input.type !== undefined) body.type = input.type;
+      if (input.priority !== undefined) body.priority = input.priority;
+      if (input.status !== undefined) body.status_id = resolveStatusId(project, input.status);
+      if (!Object.keys(body).length) {
+        throw new TicketError("Provide at least one field to update (title, description, type, priority, or status).");
+      }
+      const updated = await request("PATCH", `/issues/${issue.id}`, issueDetails, body);
+      return mutationResult(updated!);
+    },
+
+    async addComment(reference: string, body: string) {
+      const workspace = await resolveWorkspace(true);
+      const issueId = await resolveIssueId(workspace.id, reference);
+      await loadIssueInWorkspace(workspace.id, issueId);
+      const comment = await request("POST", `/issues/${issueId}/comments`, commentCreated, { body });
+      return {
+        id: comment!.id,
+        issue_url: issueUrl(issueId),
+        author_name: comment!.author_name,
+        body: comment!.body,
+        created_at: comment!.created_at,
+      };
+    },
+
+    async linkIssue(reference: string, targetIdentifier: string, linkType: string) {
+      const allowed = new Set(["blocks", "is_blocked_by", "relates_to", "duplicates"]);
+      if (!allowed.has(linkType)) {
+        throw new TicketError('linkType must be one of: blocks, is_blocked_by, relates_to, duplicates.');
+      }
+      const workspace = await resolveWorkspace(true);
+      const issueId = await resolveIssueId(workspace.id, reference);
+      const { issue } = await loadIssueInWorkspace(workspace.id, issueId);
+      await request("POST", `/issues/${issueId}/links`, null, {
+        target_identifier: targetIdentifier.toUpperCase(),
+        link_type: linkType,
+      }, true);
+      return {
+        source_url: issueUrl(issue.id),
+        source_identifier: issue.identifier,
+        target_identifier: targetIdentifier.toUpperCase(),
+        link_type: linkType,
+      };
+    },
   };
+}
+
+/** @deprecated Prefer createKanbrixClient().getTicket */
+export function createTicketReader(settings: KanbrixSettings) {
+  const client = createKanbrixClient(settings);
+  return (reference: string, commentLimit: number) => client.getTicket(reference, commentLimit);
 }
 
 export function ticketError(err: unknown) {

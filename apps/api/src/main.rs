@@ -49,6 +49,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing::info!("Database migrations applied successfully.");
 
     tokio::spawn(domain::workspaces::integrations::run(pool.clone()));
+    tokio::spawn(domain::system::backup::run(
+        pool.clone(),
+        config.database_url.clone(),
+    ));
     let state = AppState::new(pool, config.clone());
     tokio::spawn(domain::issues::live::listen(
         state.pool.clone(),

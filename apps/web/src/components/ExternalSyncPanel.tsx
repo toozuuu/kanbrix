@@ -1,7 +1,9 @@
-import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { RefreshCw, Upload, Download, ArrowRight, CheckCircle2 } from "lucide-react";
-import { api, request } from "../lib/api";
+import { api, ApiError, request } from "../lib/api";
+import type { Workflow } from "../context/useWorkflow";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { useToast } from "./ui/Toast";
 import { Button } from "./ui/Button";
@@ -14,8 +16,13 @@ import {
 } from "../lib/syncParsers";
 
 type Provider = "jira" | "github" | "linear" | "file";
+type DestinationWorkflow = Pick<Workflow, "revision" | "columns">;
 
 const DEFAULT_STATUS_TARGETS = ["Todo", "In Progress", "In Review", "Done"];
+
+function sourceStatusName(status: string) {
+  return status.trim() || "No Jira status";
+}
 
 function guessTargetStatus(ext: string): string {
   const v = ext.toLowerCase();
@@ -25,10 +32,12 @@ function guessTargetStatus(ext: string): string {
   return "Todo";
 }
 
-export function ExternalSyncPanel({ workspaceId }: { workspaceId: string }) {
-  const { projects, currentProject, refreshProjects } = useWorkspace();
+export function ExternalSyncPanel({ workspaceId, jiraOnly = false }: { workspaceId: string; jiraOnly?: boolean }) {
+  const { projects, projectStatus, currentProject, refreshProjects } = useWorkspace();
   const client = useQueryClient();
   const { toast } = useToast();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (jiraOnly) heading.current?.focus(); }, [jiraOnly]);
 
   const [provider, setProvider] = useState<Provider>("jira");
   const [baseUrl, setBaseUrl] = useState("");
@@ -40,6 +49,10 @@ export function ExternalSyncPanel({ workspaceId }: { workspaceId: string }) {
   const [projectName, setProjectName] = useState("");
   const [projectKey, setProjectKey] = useState("");
   const [statusMap, setStatusMap] = useState<Record<string, string>>({});
+  const [jiraMapping, setJiraMapping] = useState<{
+    revision: number;
+    statuses: Map<string, string>;
+  } | null>(null);
   const [importError, setImportError] = useState("");
   const [busy, setBusy] = useState(false);
   const [lastResult, setLastResult] = useState<{
@@ -50,20 +63,45 @@ export function ExternalSyncPanel({ workspaceId }: { workspaceId: string }) {
     skipped: number;
   } | null>(null);
 
+  const isJira = preview?.provider === "jira";
+  const destination = projects.find(project => project.id === targetProjectId);
+  const workflow = useQuery({
+    queryKey: ["import-destination-workflow", workspaceId, destination?.id],
+    queryFn: ({ signal }) => request<DestinationWorkflow>(`/projects/${destination!.id}/workflow`, { signal }),
+    enabled: isJira && !!destination,
+    retry: false,
+    staleTime: 0,
+  });
+  const columns = workflow.data?.columns ?? [];
+  const sourceStatuses = isJira
+    ? Array.from(new Set(preview.issues.filter(issue => issue.title.trim()).map(issue => issue.status))).sort()
+    : preview?.statuses ?? [];
+  const jiraStatusMap = Object.fromEntries(sourceStatuses.map(status => {
+    const mapped = jiraMapping && jiraMapping.revision === workflow.data?.revision
+      ? jiraMapping.statuses.get(status) : undefined;
+    if (mapped !== undefined) return [status, columns.some(column => column.id === mapped) ? mapped : ""];
+    const matching = columns.filter(column => column.name.trim().toLowerCase() === status.trim().toLowerCase());
+    return [status, matching.length === 1 ? matching[0].id : ""];
+  }));
+  const unresolved = isJira ? sourceStatuses.filter(status => !jiraStatusMap[status]) : [];
+  const cannotSyncJira = isJira && (!destination || !workflow.isSuccess || !columns.length || !!unresolved.length);
+
   function applyPreview(data: SyncPreviewData) {
     setImportError("");
     setPreview(data);
     setProjectName(data.project_name);
     setProjectKey(data.project_key);
-    setStatusMap(
-      Object.fromEntries(data.statuses.map((s) => [s, guessTargetStatus(s)])),
-    );
+    setStatusMap(data.provider === "jira" ? {} :
+      Object.fromEntries(data.statuses.map((s) => [s, guessTargetStatus(s)])));
+    setJiraMapping(null);
     setLastResult(null);
   }
 
   async function handleFetchPreview(e: React.FormEvent) {
     e.preventDefault();
-    if (provider === "file") return;
+    if (provider === "file" || busy) return;
+    setImportError("");
+    setPreview(null);
     setBusy(true);
     try {
       const data = await request<SyncPreviewData>(
@@ -80,10 +118,13 @@ export function ExternalSyncPanel({ workspaceId }: { workspaceId: string }) {
         },
       );
       applyPreview(data);
+      if (provider === "jira") setToken("");
       toast(`Fetched ${data.issues.length} tickets from ${provider}`, "success");
     } catch (err) {
+      const message = err instanceof Error ? err.message : "Could not fetch external project";
+      setImportError(message);
       toast(
-        err instanceof Error ? err.message : "Could not fetch external project",
+        message,
         "error",
       );
     } finally {
@@ -93,7 +134,8 @@ export function ExternalSyncPanel({ workspaceId }: { workspaceId: string }) {
 
   async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || busy) return;
+    setBusy(true);
     try {
       const text = await file.text();
       const data = parseImportFile(file.name, text);
@@ -102,12 +144,13 @@ export function ExternalSyncPanel({ workspaceId }: { workspaceId: string }) {
     } catch (err) {
       toast(err instanceof Error ? err.message : "Invalid import file", "error");
     } finally {
+      setBusy(false);
       e.target.value = "";
     }
   }
 
   async function handleImport() {
-    if (!preview) return;
+    if (!preview || busy || !preview.issues.length || cannotSyncJira) return;
     setImportError("");
     setLastResult(null);
     setBusy(true);
@@ -126,7 +169,11 @@ export function ExternalSyncPanel({ workspaceId }: { workspaceId: string }) {
           project_name: projectName.trim() || preview.project_name,
           project_key: projectKey.trim() || preview.project_key,
           description: preview.description,
-          status_map: statusMap,
+          status_map: isJira ? undefined : statusMap,
+          status_mapping: isJira ? {
+            workflow_revision: workflow.data!.revision,
+            status_ids: jiraStatusMap,
+          } : undefined,
           issues: preview.issues,
         }),
       });
@@ -149,6 +196,14 @@ export function ExternalSyncPanel({ workspaceId }: { workspaceId: string }) {
       const reason = err instanceof Error ? err.message : "Import failed";
       setImportError(`Could not confirm the import of ${preview.issues.length} tickets. ${reason}`);
       toast(reason, "error");
+      if (isJira && err instanceof ApiError) {
+        if (err.status === 409) {
+          setJiraMapping(null);
+          await workflow.refetch();
+        } else if (err.status === 404) {
+          await refreshProjects();
+        }
+      }
     } finally {
       setBusy(false);
     }
@@ -192,15 +247,20 @@ export function ExternalSyncPanel({ workspaceId }: { workspaceId: string }) {
     <section className="rounded-2xl border border-border/75 bg-card p-5 sm:p-6 space-y-5 shadow-[var(--shadow-sm)]">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-base font-semibold tracking-tight text-foreground">
-            Sync &amp; Import Projects (Jira, GitHub, Linear, CSV/JSON)
+          <h3 ref={heading} tabIndex={jiraOnly ? -1 : undefined} className="text-base font-semibold tracking-tight text-foreground">
+            {jiraOnly ? "Import from Jira" : "Sync & Import Projects (Jira, GitHub, Linear, CSV/JSON)"}
           </h3>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Pull projects and tickets on demand, map workflow statuses, or export Kanbrix issues. API tokens are used only for the sync request and never stored.
+          <p className="mt-1 text-sm text-muted-foreground">
+            {jiraOnly
+              ? "Preview your Jira tickets, choose a destination project, and review how their statuses map to your workflow."
+              : "Preview external tickets, map workflow statuses, or export Kanbrix issues."}
           </p>
+          {jiraOnly && <Link to="/settings?view=integrations" className="mt-2 inline-block text-sm font-medium text-primary underline underline-offset-2">
+            Back to integrations
+          </Link>}
         </div>
 
-        {currentProject && (
+        {currentProject && !jiraOnly && (
           <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
@@ -229,7 +289,7 @@ export function ExternalSyncPanel({ workspaceId }: { workspaceId: string }) {
       </div>
 
       {/* Provider Tabs */}
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Sync source">
+      {!jiraOnly && <div className="flex flex-wrap gap-2" role="group" aria-label="Sync source">
         {(
           [
             ["jira", "Jira"],
@@ -242,17 +302,24 @@ export function ExternalSyncPanel({ workspaceId }: { workspaceId: string }) {
             key={id}
             type="button"
             size="sm"
+            disabled={busy}
+            aria-pressed={provider === id}
             variant={provider === id ? "default" : "secondary"}
             onClick={() => {
+              if (provider === id) return;
               setProvider(id);
               setPreview(null);
               setLastResult(null);
+              setImportError("");
+              setTargetProjectId("");
+              setToken("");
+              setTarget("");
             }}
           >
             {label}
           </Button>
         ))}
-      </div>
+      </div>}
 
       {provider === "file" ? (
         <div className="rounded-xl border border-dashed border-border bg-secondary/20 p-5 text-center space-y-2">
@@ -269,6 +336,7 @@ export function ExternalSyncPanel({ workspaceId }: { workspaceId: string }) {
               type="file"
               accept=".csv,.json,text/csv,application/json"
               className="sr-only"
+              disabled={busy}
               onChange={(e) => void handleFileSelect(e)}
             />
           </label>
@@ -279,6 +347,9 @@ export function ExternalSyncPanel({ workspaceId }: { workspaceId: string }) {
             <>
               <Input
                 label="Jira Base URL"
+                name="jira-url"
+                type="url"
+                disabled={busy}
                 placeholder="https://your-domain.atlassian.net"
                 value={baseUrl}
                 onChange={(e) => setBaseUrl(e.target.value)}
@@ -286,7 +357,10 @@ export function ExternalSyncPanel({ workspaceId }: { workspaceId: string }) {
               />
               <Input
                 label="Atlassian Email (optional for Server PAT)"
+                name="jira-email"
                 type="email"
+                autoComplete="email"
+                disabled={busy}
                 placeholder="you@company.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -303,6 +377,9 @@ export function ExternalSyncPanel({ workspaceId }: { workspaceId: string }) {
                   : "Linear API Key"
             }
             type="password"
+            name="import-token"
+            autoComplete="off"
+            disabled={busy}
             placeholder="Paste token…"
             value={token}
             onChange={(e) => setToken(e.target.value)}
@@ -323,11 +400,20 @@ export function ExternalSyncPanel({ workspaceId }: { workspaceId: string }) {
                   ? "octocat/hello-world"
                   : "ENG"
             }
+            name="source-project"
+            disabled={busy}
             value={target}
             onChange={(e) => setTarget(e.target.value)}
             required
           />
           <div className="sm:col-span-2">
+            {provider === "jira" && <p className="mb-3 max-w-prose text-sm text-muted-foreground">
+              The Jira site must be approved for this workspace.{" "}
+              <Link to="/settings?view=integrations#jira-import-origins" target="_blank" rel="noopener"
+                className="font-medium text-primary underline underline-offset-2">
+                Manage approved Jira origins (opens in a new tab)
+              </Link>
+            </p>}
             <Button type="submit" size="sm" isLoading={busy} className="gap-1.5">
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Fetch &amp; Preview Tickets</span>
@@ -336,12 +422,15 @@ export function ExternalSyncPanel({ workspaceId }: { workspaceId: string }) {
         </form>
       )}
 
+      {!preview && importError && <p role="alert" className="text-sm text-destructive">{importError}</p>}
       {preview && (
         <div className="rounded-xl border border-border bg-secondary/20 p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 className="text-sm font-semibold text-foreground">
-                Preview: {preview.issues.length} tickets ready to sync
+                {isJira
+                  ? `${preview.issues.length} Jira ${preview.issues.length === 1 ? "ticket" : "tickets"} in preview`
+                  : `Preview: ${preview.issues.length} tickets ready to sync`}
               </h4>
               <p className="text-xs text-muted-foreground">
                 Choose a destination project and map external statuses to Kanbrix workflow columns.
@@ -349,16 +438,22 @@ export function ExternalSyncPanel({ workspaceId }: { workspaceId: string }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className={isJira ? "max-w-xl space-y-2" : "grid grid-cols-1 gap-3 sm:grid-cols-3"}>
             <label className="block text-xs font-semibold text-foreground space-y-1">
               <span>Destination</span>
               <SelectBox
                 fullWidth
                 aria-label="Destination project"
                 value={targetProjectId}
-                onChange={(e) => setTargetProjectId(e.target.value)}
+                disabled={busy}
+                onChange={(e) => {
+                  setTargetProjectId(e.target.value);
+                  setJiraMapping(null);
+                  setImportError("");
+                  setLastResult(null);
+                }}
               >
-                <option value="">Create new project</option>
+                <option value="">{isJira ? "Choose a Kanbrix project" : "Create new project"}</option>
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name} ({p.project_key})
@@ -367,7 +462,19 @@ export function ExternalSyncPanel({ workspaceId }: { workspaceId: string }) {
               </SelectBox>
             </label>
 
-            {!targetProjectId && (
+            {isJira && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              <Link to="/projects" target="_blank" rel="noopener" className="font-medium text-primary underline underline-offset-2">
+                Create a destination project (opens in a new tab)
+              </Link>
+              <button type="button" onClick={() => void refreshProjects()} disabled={busy || projectStatus === "loading"}
+                className="font-medium text-primary underline underline-offset-2 disabled:opacity-50">
+                {projectStatus === "loading" ? "Refreshing projects…" : "Refresh projects"}
+              </button>
+            </div>}
+            {isJira && projectStatus === "error" && <p role="alert" className="text-sm text-destructive">
+              Could not load destination projects. Refresh projects to try again.
+            </p>}
+            {!targetProjectId && !isJira && (
               <>
                 <Input
                   label="New Project Name"
@@ -383,40 +490,62 @@ export function ExternalSyncPanel({ workspaceId }: { workspaceId: string }) {
             )}
           </div>
 
-          <p>Imports title, description, type, priority, status, labels and source ID. Attachments, comments and assignees are excluded.</p>
-          {preview.statuses.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-xs font-semibold text-foreground">Status Mapping</p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {preview.statuses.map((extStatus) => (
-                  <div
-                    key={extStatus}
-                    className="flex items-center gap-2 rounded-lg border border-border/60 bg-card px-3 py-2 text-xs"
-                  >
-                    <span className="min-w-0 flex-1 truncate font-medium">
-                      {extStatus}
-                    </span>
-                    <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <p className="max-w-prose text-sm text-muted-foreground">Imports title, description, type, priority, status, labels and source ID. Attachments, comments and assignees are excluded.</p>
+          {isJira && !destination && <p className="text-sm text-muted-foreground">
+            {targetProjectId ? "This destination is no longer available. Choose another project." : "Choose a destination project to load its workflow columns."}
+          </p>}
+          {isJira && destination && (workflow.isPending
+            ? <p role="status" className="text-sm text-muted-foreground">Loading destination workflow…</p>
+            : workflow.isError
+              ? <p role="alert" className="text-sm text-destructive">Could not load the destination workflow.{" "}
+                <button type="button" className="underline" onClick={() => void workflow.refetch()}>Retry</button>
+              </p>
+              : !columns.length && <p role="alert" className="text-sm text-destructive">
+                The destination project has no workflow columns. Add a column or choose another project.
+              </p>)}
+          {sourceStatuses.length > 0 && (!isJira || !!columns.length) && (
+            <fieldset disabled={busy || (isJira && workflow.isError)} className="min-w-0 space-y-2">
+              <legend className="mb-1 text-sm font-semibold text-foreground">Status mapping</legend>
+              {isJira && unresolved.length > 0 && (
+                <p role="status" className="text-sm font-medium text-foreground">
+                  {unresolved.length === 1 ? "1 Jira status needs a destination column." :
+                    `${unresolved.length} Jira statuses need destination columns.`}
+                </p>
+              )}
+              <div className="divide-y divide-border/60 rounded-lg border border-border/60 bg-card">
+                {sourceStatuses.map((extStatus) => (
+                  <label key={extStatus} className="grid min-w-0 gap-1 px-3 py-2 text-sm sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center sm:gap-3">
+                    <span className="min-w-0 break-words font-medium">{isJira ? sourceStatusName(extStatus) : extStatus}</span>
+                    <ArrowRight className="hidden h-4 w-4 text-muted-foreground sm:block" aria-hidden="true" />
                     <SelectBox
-                      aria-label={`Map status ${extStatus}`}
-                      value={statusMap[extStatus] ?? "Todo"}
-                      onChange={(e) =>
-                        setStatusMap((prev) => ({
-                          ...prev,
-                          [extStatus]: e.target.value,
-                        }))
-                      }
+                      fullWidth
+                      aria-label={`Map status ${isJira ? sourceStatusName(extStatus) : extStatus}`}
+                      value={isJira ? jiraStatusMap[extStatus] : statusMap[extStatus] ?? "Todo"}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        if (isJira && workflow.data) {
+                          const revision = workflow.data.revision;
+                          setJiraMapping(current => ({
+                            revision,
+                            statuses: new Map(current?.revision === revision ? current.statuses : []).set(extStatus, value),
+                          }));
+                        } else {
+                          setStatusMap(prev => ({ ...prev, [extStatus]: value }));
+                        }
+                        setImportError("");
+                      }}
                     >
-                      {DEFAULT_STATUS_TARGETS.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
+                      {isJira
+                        ? <>
+                          <option value="">Choose a column</option>
+                          {columns.map(column => <option key={column.id} value={column.id}>{column.name}</option>)}
+                        </>
+                        : DEFAULT_STATUS_TARGETS.map(status => <option key={status} value={status}>{status}</option>)}
                     </SelectBox>
-                  </div>
+                  </label>
                 ))}
               </div>
-            </div>
+            </fieldset>
           )}
 
           <div className="max-h-48 overflow-y-auto rounded-lg border border-border/60 bg-card divide-y divide-border/50 text-xs">
@@ -428,7 +557,7 @@ export function ExternalSyncPanel({ workspaceId }: { workspaceId: string }) {
                   {issue.issue_type}
                 </span>
                 <span className="rounded bg-secondary px-1.5 py-0.5 text-muted-foreground shrink-0">
-                  {issue.status}
+                  {isJira ? sourceStatusName(issue.status) : issue.status}
                 </span>
               </div>
             ))}
@@ -444,11 +573,12 @@ export function ExternalSyncPanel({ workspaceId }: { workspaceId: string }) {
               type="button"
               size="sm"
               isLoading={busy}
+              disabled={cannotSyncJira || !preview.issues.length}
               onClick={() => void handleImport()}
               className="gap-1.5"
             >
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Sync {preview.issues.length} Tickets to Kanbrix</span>
+              <span>Sync {preview.issues.length} {preview.issues.length === 1 ? "Ticket" : "Tickets"} to Kanbrix</span>
             </Button>
             {importError && <p role="alert">{importError}</p>}
             {lastResult && <Button size="sm" variant="outline" onClick={() => {

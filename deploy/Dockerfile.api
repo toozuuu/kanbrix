@@ -1,50 +1,57 @@
+# syntax=docker/dockerfile:1.7
+# Requires apps/api/.sqlx (SQLX_OFFLINE). Refresh with:
+#   docker compose -f docker-compose.prepare.yml run --rm sqlx-prepare
+# or: .\scripts\sqlx-prepare.ps1
+
 FROM rust:1.94.0-alpine AS builder
 
-RUN apk add --no-cache curl musl-dev pkgconfig openssl-dev openssl-libs-static postgresql postgresql-contrib postgresql-client
+RUN apk add --no-cache musl-dev pkgconfig openssl-dev openssl-libs-static
 
 WORKDIR /app
+ENV CARGO_TERM_COLOR=never \
+    CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse \
+    SQLX_OFFLINE=true
+
 COPY Cargo.toml Cargo.lock ./
 COPY apps/api/Cargo.toml ./apps/api/Cargo.toml
 
-# Cache dependency compilation independently of application source.
-RUN mkdir -p apps/api/src && echo 'fn main() {}' > apps/api/src/main.rs && \
+# Warm dependency artifacts without application sources.
+RUN --mount=type=cache,id=kanbrix-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,id=kanbrix-cargo-git,target=/usr/local/cargo/git,sharing=locked \
+    --mount=type=cache,id=kanbrix-api-target,target=/app/target,sharing=locked \
+    mkdir -p apps/api/src && \
+    echo 'fn main() {}' > apps/api/src/main.rs && \
     cargo build --locked --release -p rusttrack-api && \
-    cargo clean --release -p rusttrack-api
+    rm -rf apps/api/src
 
 COPY apps/api/src ./apps/api/src
 COPY apps/api/migrations ./apps/api/migrations
+COPY apps/api/.sqlx ./apps/api/.sqlx
 
-# Check SQLx queries against the actual schema inside the isolated build stage.
-RUN set -eu; \
-    mkdir /tmp/build-db && chown postgres:postgres /tmp/build-db; \
-    su -s /bin/sh postgres -c 'initdb -D /tmp/build-db -A trust' >/dev/null; \
-    su -s /bin/sh postgres -c 'pg_ctl -D /tmp/build-db -l /tmp/build-db/server.log -o "-k /tmp -h 127.0.0.1" -w start'; \
-    export DATABASE_URL=postgres://postgres@127.0.0.1/postgres; \
-    for migration in apps/api/migrations/*.sql; do \
-        case "$migration" in *.down.sql) continue ;; esac; \
-        psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$migration"; \
-    done; \
-    cargo build --locked --release -p rusttrack-api; \
-    su -s /bin/sh postgres -c 'pg_ctl -D /tmp/build-db -w stop'; \
-    rm -rf /tmp/build-db
+# Build the real binary and copy it out of the cache mount into the image layer.
+RUN --mount=type=cache,id=kanbrix-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,id=kanbrix-cargo-git,target=/usr/local/cargo/git,sharing=locked \
+    --mount=type=cache,id=kanbrix-api-target,target=/app/target,sharing=locked \
+    touch apps/api/src/main.rs && \
+    cargo build --locked --release -p rusttrack-api && \
+    cp /app/target/release/rusttrack-api /app/rusttrack-api
 
 FROM alpine:3.20
 
-RUN apk add --no-cache ca-certificates tzdata
+RUN apk add --no-cache ca-certificates tzdata postgresql16-client tar
 
 WORKDIR /app
 
-COPY --from=builder /app/target/release/rusttrack-api /app/rusttrack-api
+COPY --from=builder /app/rusttrack-api /app/rusttrack-api
 COPY --from=builder /app/apps/api/migrations /app/migrations
 
-# Non-root user for security
 RUN addgroup -S rusttrack && adduser -S rusttrack -G rusttrack && \
-    mkdir -p /app/uploads && chown -R rusttrack:rusttrack /app
+    mkdir -p /app/uploads /app/backups && chown -R rusttrack:rusttrack /app
 USER rusttrack
 
-ENV APP_ENV=production
-ENV SERVER_HOST=0.0.0.0
-ENV SERVER_PORT=8080
+ENV APP_ENV=production \
+    SERVER_HOST=0.0.0.0 \
+    SERVER_PORT=8080
 
 EXPOSE 8080
 

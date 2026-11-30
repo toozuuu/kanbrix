@@ -3,7 +3,8 @@ import { ExternalSyncPanel } from "../components/ExternalSyncPanel";
 import { ProjectSpinner } from "../components/ui/ProjectSpinner";
 import { ConfirmAction } from "../components/ui/ActionDialogs";
 import { SelectBox } from "../components/ui/SelectBox";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useWorkflow } from "../context/useWorkflow";
 import { useWorkspace } from "../context/WorkspaceContext";
@@ -31,27 +32,34 @@ interface Integration {
     created_at: string;
   }[];
 }
-export function IntegrationSettings() {
+export function IntegrationSettings({ focusJiraImport = false }: { focusJiraImport?: boolean }) {
   const { currentWorkspace, currentProject } = useWorkspace();
   const workflow = useWorkflow();
   const { user } = useAuth();
   const ws = currentWorkspace?.id;
+  const { hash } = useLocation();
   const admin =
     !!currentWorkspace && ["Owner", "Admin"].includes(currentWorkspace.role);
   const q = useQuery({
     queryKey: ["integrations", user?.id, ws],
     queryFn: () => request<Integration>(`/workspaces/${ws}/integrations`),
-    enabled: admin,
+    enabled: admin && !focusJiraImport,
     refetchInterval: 30000,
   });
+  useEffect(() => {
+    if (q.isSuccess && !focusJiraImport && hash === "#jira-import-origins") {
+      document.getElementById("jira-import-origins")?.focus();
+    }
+  }, [q.isSuccess, focusJiraImport, hash]);
   if (!admin) return null;
+  if (focusJiraImport) return <ExternalSyncPanel key={`${ws}-jira`} workspaceId={ws!} jiraOnly />;
   if (q.isError && !q.data) return <p role="alert">Could not load integrations. <button className="underline" onClick={() => void q.refetch()}>Retry</button></p>;
   if (!q.data) return <ProjectSpinner size="sm" message="Loading integrations."/>;
   return (
     <div className="space-y-6">
       <EmailSettingsPanel workspaceId={ws!} />
       {currentProject && <GitTransitions key={currentProject.id} base={`/workspaces/${ws}/projects/${currentProject.id}/git-transitions`} statuses={workflow.data?.columns ?? currentProject.statuses ?? []} />}
-      <ExternalSyncPanel workspaceId={ws!} />
+      <ExternalSyncPanel key={ws} workspaceId={ws!} />
       <Editor
         key={ws}
         integration={q.data}
@@ -154,6 +162,7 @@ function Editor({
                   .filter(Boolean),
               })
             }
+            id="jira-import-origins"
             placeholder="https://jira.company.example"
             aria-describedby="jira-origin-help"
           />

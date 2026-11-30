@@ -1,13 +1,17 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Project, Workspace } from "../types";
 import { api } from "../lib/api";
+import { activeProjectKey, activeWorkspaceKey, projectSelectionKey, workspaceSelectionKey } from "../lib/workspaceSelection";
 import { useAuth } from "./AuthContext";
+
+type LoadStatus = "loading" | "ready" | "error";
 
 type WorkspaceContextType = {
   workspaces: Workspace[];
   currentWorkspace: Workspace | null;
   projects: Project[];
-  projectStatus: "loading" | "ready" | "error";
+  projectStatus: LoadStatus;
+  workspaceStatus: LoadStatus;
   currentProject: Project | null;
   isLoading: boolean;
   setCurrentWorkspace: (workspace: Workspace) => void;
@@ -20,98 +24,99 @@ const WorkspaceContext = createContext<WorkspaceContextType | undefined>(undefin
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
+  const userId = user?.id;
+  const currentUser = useRef(userId);
+  currentUser.current = userId;
+  const loadedUser = useRef(userId);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [currentWorkspace, setCurrentWorkspaceState] = useState<Workspace | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
-  const [currentProject, setCurrentProject] = useState<Project | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [currentProject, setCurrentProjectState] = useState<Project | null>(null);
+  const [workspaceStatus, setWorkspaceStatus] = useState<LoadStatus>("loading");
+  const [projectStatus, setProjectStatus] = useState<LoadStatus>("loading");
 
-  const [projectStatus, setProjectStatus] = useState<WorkspaceContextType["projectStatus"]>("loading");
   const projectRequest = useRef(0);
   const workspaceRequest = useRef(0);
-  const activeWs=useRef(currentWorkspace?.id);
-  activeWs.current=currentWorkspace?.id;
-  const refreshWorkspaces = async () => {
-    const request = ++workspaceRequest.current;
-    if (!user) {
-      setWorkspaces([]);
-      setCurrentWorkspaceState(null);
+  const activeWorkspaceId = useRef<string>();
+
+  const selectWorkspace = useCallback((workspace: Workspace | null) => {
+    if (currentUser.current !== userId) return;
+    if (activeWorkspaceId.current !== workspace?.id) {
+      activeWorkspaceId.current = workspace?.id;
+      ++projectRequest.current;
+      setProjectStatus(workspace ? "loading" : "ready");
       setProjects([]);
-      setCurrentProject(null);
-      setIsLoading(false);
+      setCurrentProjectState(null);
+    }
+    setCurrentWorkspaceState(workspace);
+    if (userId && workspace) {
+      localStorage.setItem(workspaceSelectionKey(userId), workspace.id);
+    }
+  }, [userId]);
+
+  const setCurrentProject = useCallback((project: Project | null) => {
+    if (currentUser.current !== userId || (project && project.workspace_id !== activeWorkspaceId.current)) return;
+    setCurrentProjectState(project);
+    if (userId && project) {
+      localStorage.setItem(projectSelectionKey(userId, project.workspace_id), project.id);
+    }
+  }, [userId]);
+
+  const refreshWorkspaces = useCallback(async () => {
+    if (currentUser.current !== userId) return;
+    const request = ++workspaceRequest.current;
+    if (!userId) {
+      setWorkspaceStatus("ready");
       return;
     }
 
+    setWorkspaceStatus("loading");
     try {
       const list = await api.workspaces.list();
-      if (request !== workspaceRequest.current) return;
+      if (request !== workspaceRequest.current || currentUser.current !== userId) return;
       setWorkspaces(list);
-
-      // Auto-select first workspace or restore saved
-      if (list.length > 0) {
-        const savedId = localStorage.getItem("rusttrack-active-workspace");
-        const active = list.find((w) => w.id === savedId) || list[0];
-        setCurrentWorkspace(active);
-      } else {
-        ++projectRequest.current;
-        setProjects([]);
-        setCurrentProject(null);
-        setCurrentWorkspaceState(null);
+      const savedId = localStorage.getItem(workspaceSelectionKey(userId)) ?? localStorage.getItem(activeWorkspaceKey);
+      selectWorkspace(list.find(workspace => workspace.id === savedId) ?? list[0] ?? null);
+      setWorkspaceStatus("ready");
+    } catch {
+      if (request === workspaceRequest.current && currentUser.current === userId) {
+        setWorkspaceStatus("error");
       }
-    } catch (e) {
-      console.error("Failed to load workspaces", e);
-    } finally {
-      if (request === workspaceRequest.current) setIsLoading(false);
     }
-  };
+  }, [selectWorkspace, userId]);
 
-  const refreshProjects = async () => {
-    if (!currentWorkspace) {
-      setProjects([]);
-      setCurrentProject(null);
-      return;
-    }
-
+  const refreshProjects = useCallback(async () => {
+    const workspaceId = activeWorkspaceId.current;
+    if (!workspaceId || !userId || currentUser.current !== userId) return;
     const request = ++projectRequest.current;
+    const isCurrent = () => currentUser.current === userId &&
+      activeWorkspaceId.current === workspaceId &&
+      request === projectRequest.current;
     setProjectStatus("loading");
     try {
-      const list = await api.projects.list(currentWorkspace.id);
-      if(activeWs.current !== currentWorkspace.id || request !== projectRequest.current) return;
-      setProjectStatus("ready");
+      const list = await api.projects.list(workspaceId);
+      if (!isCurrent()) return;
       setProjects(list);
-      if (list.length > 0) {
-        const savedProjectId = localStorage.getItem("rusttrack-active-project");
-        const active = list.find((p) => p.id === savedProjectId) || list[0];
-        setCurrentProject(active);
-      } else {
-        setCurrentProject(null);
-      }
-    } catch (e) {
-      if (activeWs.current === currentWorkspace.id && request === projectRequest.current) setProjectStatus("error");
+      const savedId = localStorage.getItem(projectSelectionKey(userId, workspaceId)) ?? localStorage.getItem(activeProjectKey);
+      setCurrentProject(list.find(project => project.id === savedId) ?? list[0] ?? null);
+      setProjectStatus("ready");
+    } catch {
+      if (isCurrent()) setProjectStatus("error");
     }
-  };
+  }, [setCurrentProject, userId]);
 
   useEffect(() => {
-    refreshWorkspaces();
-  }, [user]);
+    if (loadedUser.current !== userId) {
+      loadedUser.current = userId;
+      setWorkspaces([]);
+      selectWorkspace(null);
+    }
+    void refreshWorkspaces();
+  }, [refreshWorkspaces, selectWorkspace, user, userId]);
 
   useEffect(() => {
-    if (currentWorkspace) {
-      localStorage.setItem("rusttrack-active-workspace", currentWorkspace.id);
-      refreshProjects();
-    }
-  }, [currentWorkspace?.id]);
-
-  useEffect(() => {
-    if (currentProject) {
-      localStorage.setItem("rusttrack-active-project", currentProject.id);
-    }
-  }, [currentProject?.id]);
-
-  const setCurrentWorkspace = (ws: Workspace) => {
-    if(ws.id!==activeWs.current){activeWs.current=ws.id;setProjectStatus("loading");setProjects([]);setCurrentProject(null);}
-    setCurrentWorkspaceState(ws);
-  };
+    if (currentWorkspace) void refreshProjects();
+  }, [currentWorkspace?.id, refreshProjects]);
 
   return (
     <WorkspaceContext.Provider
@@ -120,9 +125,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         currentWorkspace,
         projects,
         projectStatus,
+        workspaceStatus,
         currentProject,
-        isLoading,
-        setCurrentWorkspace,
+        isLoading: workspaceStatus === "loading",
+        setCurrentWorkspace: selectWorkspace,
         setCurrentProject,
         refreshWorkspaces,
         refreshProjects,

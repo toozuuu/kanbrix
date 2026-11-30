@@ -39,7 +39,6 @@ src/
 ## Setup File
 
 `src/setupTests.ts` is automatically loaded before tests and includes:
-- i18n initialization
 - jest-dom extensions for better DOM assertions
 
 ## Writing Tests

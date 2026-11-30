@@ -5,9 +5,6 @@ import { expect, it, vi } from "vitest";
 import { DashboardPage } from "./DashboardPage";
 import { api } from "../lib/api";
 
-vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (k: string) => k }),
-}));
 vi.mock("./PersonalSettings", () => ({
   useCalendar: () => ({ day: () => "2026-11-25" }),
 }));

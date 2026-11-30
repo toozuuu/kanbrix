@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { User } from "../types";
 import { api } from "../lib/api";
+import { workspaceSelectionKey } from "../lib/workspaceSelection";
 
 type AuthContextType = {
   user: User | null;
@@ -34,13 +35,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = async (email: string, password: string, invitationToken?: string) => {
     const res = await api.auth.login({ email, password, invitation_token: invitationToken });
-    if (res.joined_workspace_id) localStorage.setItem("rusttrack-active-workspace", res.joined_workspace_id);
+    if (res.joined_workspace_id) localStorage.setItem(workspaceSelectionKey(res.user.id), res.joined_workspace_id);
     setUser(res.user);
   };
 
   const register = async (name: string, email: string, password: string, invitationToken?: string) => {
     const res = await api.auth.register({ name, email, password, invitation_token: invitationToken });
-    if (res.joined_workspace_id) localStorage.setItem("rusttrack-active-workspace", res.joined_workspace_id);
+    if (res.joined_workspace_id) localStorage.setItem(workspaceSelectionKey(res.user.id), res.joined_workspace_id);
     setUser(res.user);
   };
 

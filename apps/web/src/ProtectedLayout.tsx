@@ -1,5 +1,4 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {LanguageSync} from "./context/LanguageSync";
 import {api, ApiError} from "./lib/api";
 import { issueIdFromLink, issuePath } from "./lib/issueLinks";
 import { useWorkflow } from "./context/useWorkflow";
@@ -8,8 +7,11 @@ import { useState, useEffect, useMemo, useCallback, lazy, Suspense } from "react
 import { Routes, Route, Navigate, Link, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
 import { IssueProjectScope, useWorkspace } from "./context/WorkspaceContext";
+import { Sidebar } from "./components/layout/Sidebar";
+import { Header } from "./components/layout/Header";
+import { ProjectSpinner } from "./components/ui/ProjectSpinner";
+import type { Issue, Project } from "./types";
 
-// Pages (code-split per route)
 const DashboardPage = lazy(() => import("./pages/DashboardPage").then(m => ({ default: m.DashboardPage })));
 const MyWorkPage = lazy(() => import("./pages/MyWorkPage").then(m => ({ default: m.MyWorkPage })));
 const KanbanPage = lazy(() => import("./pages/KanbanPage").then(m => ({ default: m.KanbanPage })));
@@ -17,13 +19,6 @@ const BacklogPage = lazy(() => import("./pages/BacklogPage").then(m => ({ defaul
 const ProjectsPage = lazy(() => import("./pages/ProjectsPage").then(m => ({ default: m.ProjectsPage })));
 const MembersPage = lazy(() => import("./pages/MembersPage").then(m => ({ default: m.MembersPage })));
 const SettingsPage = lazy(() => import("./pages/SettingsPage").then(m => ({ default: m.SettingsPage })));
-
-// Layout & Global Modals
-import { Sidebar } from "./components/layout/Sidebar";
-import { Header } from "./components/layout/Header";
-import { ProjectSpinner } from "./components/ui/ProjectSpinner";
-import type { Issue, Project } from "./types";
-
 const CommandPalette = lazy(() => import("./components/layout/CommandPalette").then(m => ({ default: m.CommandPalette })));
 const KeyboardShortcuts = lazy(() => import("./components/layout/KeyboardShortcuts").then(m => ({ default: m.KeyboardShortcuts })));
 const NewIssueModal = lazy(() => import("./components/kanban/NewIssueModal").then(m => ({ default: m.NewIssueModal })));
@@ -134,7 +129,6 @@ export default function ProtectedLayout() {
     if (isLinkedIssuePage) navigate("/kanban", { replace: true });
   }
 
-  // Keyboard shortcuts handler (Jira-like hotkeys)
   useEffect(()=>{
     let chordDeadline = 0;
 
@@ -144,14 +138,12 @@ export default function ProtectedLayout() {
       const pendingGKey = now < chordDeadline;
       chordDeadline = 0;
 
-      // `.` - Open Command Palette (same as pressing ⌘K / Ctrl+K)
       if(e.key==="." && !isCommandPaletteOpen && !isCreateIssueOpen && !selectedIssue && !document.querySelector("dialog[open],[role=dialog]")){
         e.preventDefault();
         setIsCommandPaletteOpen(true);
         return;
       }
 
-      // `c` - Create new issue
       if(e.key==="c" && currentProject && !isCommandPaletteOpen && !isCreateIssueOpen && !selectedIssue && !document.querySelector("dialog[open],[role=dialog]")){
         e.preventDefault();
         setInitialStatusId(undefined);
@@ -159,14 +151,12 @@ export default function ProtectedLayout() {
         return;
       }
 
-      // `g` - Start a chord (wait for next key)
       if(e.key==="g" && !isCommandPaletteOpen && !isCreateIssueOpen && !selectedIssue && !document.querySelector("dialog[open],[role=dialog]")){
         e.preventDefault();
         chordDeadline = now + 500;
         return;
       }
 
-      // Handle `g` prefix chords (g k, g b, g p, g d, g m)
       if(pendingGKey){
         switch(e.key){
           case "k": e.preventDefault(); navigate("/kanban"); return;
@@ -178,7 +168,6 @@ export default function ProtectedLayout() {
         return;
       }
 
-      // `/` - Open Command Palette with focus on search
       if(e.key==="/" && !isCommandPaletteOpen && !isCreateIssueOpen && !selectedIssue && !document.querySelector("dialog[open],[role=dialog]")){
         e.preventDefault();
         setIsCommandPaletteOpen(true);
@@ -224,7 +213,6 @@ export default function ProtectedLayout() {
   return (
     <div style={cfg?.accent ? accentStyle(cfg.accent) : undefined}
       className={`flex h-dvh w-full flex-col overflow-hidden bg-background text-foreground [--sidebar-width:theme(spacing.14)] ${sidebarCollapsed ? "" : "md:[--sidebar-width:theme(spacing.56)] lg:[--sidebar-width:theme(spacing.64)]"} ${cfg?.accent ? "workspace-brand" : ""}`}>
-        <LanguageSync/>
         <a href="#workspace-content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-card focus:p-3">Skip to workspace content</a>
         <Header
           sidebarCollapsed={sidebarCollapsed}
@@ -286,7 +274,6 @@ export default function ProtectedLayout() {
         </main>
       </div>
 
-      {/* Global New Issue Modal */}
       {isCreateIssueOpen && (
         <Suspense fallback={null}>
           <NewIssueModal key={currentProject?.id}
@@ -299,7 +286,6 @@ export default function ProtectedLayout() {
         </Suspense>
       )}
 
-      {/* Global Issue Detail Modal */}
       {selectedIssue && detailProject && (
         <Suspense fallback={null}>
           <IssueProjectScope project={detailProject} workspace={isLinkedIssuePage ? linkedIssueData?.workspace : undefined}>
@@ -323,7 +309,6 @@ export default function ProtectedLayout() {
         </Suspense>
       )}
 
-      {/* Global Command Palette */}
       <Suspense fallback={null}>
         <CommandPalette
           onToggle={() => setIsCommandPaletteOpen(open => !open)}
@@ -332,7 +317,6 @@ export default function ProtectedLayout() {
         />
       </Suspense>
 
-      {/* Global Keyboard Shortcuts Help */}
       {isKeyboardShortcutsOpen && (
         <Suspense fallback={null}>
           <KeyboardShortcuts

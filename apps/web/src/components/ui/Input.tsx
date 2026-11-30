@@ -1,6 +1,5 @@
 import { InputHTMLAttributes, forwardRef, useId, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
-import { useTranslation } from "react-i18next";
 import { cn } from "../../lib/utils";
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -11,8 +10,7 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(
   ({ className, label, error, helperText, id, type, ...props }, ref) => {
-    const { t } = useTranslation();
-    const generatedId = useId();
+        const generatedId = useId();
     const inputId = id || generatedId;
     const isPassword = type === "password";
     const [passwordVisible, setPasswordVisible] = useState(false);
@@ -49,7 +47,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             {field}
             <button
               type="button"
-              aria-label={t(passwordVisible ? "Hide password" : "Show password")}
+              aria-label={passwordVisible ? "Hide password" : "Show password"}
               aria-controls={inputId}
               disabled={props.disabled}
               onClick={() => setPasswordVisible(visible => !visible)}

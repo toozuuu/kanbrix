@@ -1,6 +1,5 @@
 import { ProjectLabelPicker } from "../issues/ProjectLabelPicker";
 import { SelectBox } from "../ui/SelectBox";
-import {useTranslation} from "react-i18next";
 import { useIssueForm } from "../../context/useIssueForm";
 import { useConfiguration } from "../../context/useConfiguration";
 import { CustomFields } from "../CustomFields";
@@ -34,8 +33,7 @@ export function NewIssueModal({
   initialStatusId,
   onSuccess,
 }: NewIssueModalProps) {
-  const {t}=useTranslation();
-  const cfg=useIssueForm();
+    const cfg=useIssueForm();
   const configuration = useConfiguration();
   const [values,setValues]=useState<Values>({});
   const { currentProject } = useWorkspace();
@@ -114,7 +112,7 @@ export function NewIssueModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={t("Create issue")}
+      title={"Create issue"}
       maxWidth="2xl"
     >
       {!currentProject ? (
@@ -127,10 +125,10 @@ export function NewIssueModal({
       <form onSubmit={handleSubmit} className="space-y-5">
         <div className="flex items-center gap-3">
           <span className="grid h-9 w-9 place-items-center rounded-lg bg-primary/10 text-primary"><FolderKanban size={18} /></span>
-          <div><p className="text-xs text-muted-foreground">{t("Project")}</p><p className="text-sm font-semibold">{currentProject.name} <span className="ml-1 font-mono text-xs text-muted-foreground">{currentProject.project_key}</span></p></div>
+          <div><p className="text-xs text-muted-foreground">{"Project"}</p><p className="text-sm font-semibold">{currentProject.name} <span className="ml-1 font-mono text-xs text-muted-foreground">{currentProject.project_key}</span></p></div>
         </div>
         <Input
-          label={t("Summary")}
+          label={"Summary"}
           minLength={2}
           maxLength={255}
           placeholder="What needs to be done?"
@@ -139,14 +137,14 @@ export function NewIssueModal({
           required
         />
 
-        <MarkdownEditor label={t("Description (optional)")} value={description} onChange={setDescription} defaultMode="rich"/>
+        <MarkdownEditor label={"Description (optional)"} value={description} onChange={setDescription} defaultMode="rich"/>
 
         <fieldset className="space-y-3 rounded-lg border border-border bg-secondary/40 px-4 pb-4">
-          <legend className="px-1 text-sm font-semibold"><SlidersHorizontal size={14} className="mr-2 inline text-primary" />{t("Issue details")}</legend>
+          <legend className="px-1 text-sm font-semibold"><SlidersHorizontal size={14} className="mr-2 inline text-primary" />{"Issue details"}</legend>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="space-y-1.5">
             <label htmlFor="new-issue-type" className="block text-xs font-semibold text-foreground/80 tracking-wide">
-              {t("Type")}
+              {"Type"}
             </label>
             <SelectBox fullWidth
               id="new-issue-type"
@@ -161,7 +159,7 @@ export function NewIssueModal({
 
           <div className="space-y-1.5">
             <label htmlFor="new-issue-priority" className="block text-xs font-semibold text-foreground/80 tracking-wide">
-              {t("Priority")}
+              {"Priority"}
             </label>
             <SelectBox fullWidth
               id="new-issue-priority"
@@ -178,7 +176,7 @@ export function NewIssueModal({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="space-y-1.5">
             <label htmlFor="new-issue-statusId" className="block text-xs font-semibold text-foreground/80 tracking-wide">
-              {t("Status")}
+              {"Status"}
             </label>
             <SelectBox fullWidth
               id="new-issue-statusId"
@@ -212,10 +210,9 @@ export function NewIssueModal({
           onChange={(e) => setStoryPoints(e.target.value)}
         />
 
-        {/* Labels selector */}
         <div className="space-y-2">
           <label className="text-xs font-semibold text-foreground tracking-wide block">
-            {t("Labels", "Labels")}
+            {"Labels\", \"Labels"}
           </label>
           <ProjectLabelPicker selected={selectedLabels} toggle={handleToggleLabel} add={id => setSelectedLabels(prev => prev.includes(id) ? prev : [...prev,id])}/>
         </div>
@@ -236,10 +233,10 @@ export function NewIssueModal({
         {workflow.isError && !statuses.length && <button type="button" onClick={() => workflow.refetch()} className="text-sm text-primary underline">Retry loading statuses</button>}
         <div className="flex justify-end gap-2 pt-2 border-t border-border">
           <Button type="button" variant="outline" onClick={onClose}>
-            {t("Cancel")}
+            {"Cancel"}
           </Button>
           <Button type="submit" disabled={!canSubmit} isLoading={isLoading}>
-            {t("Create Issue")}
+            {"Create Issue"}
           </Button>
         </div>
       </form>

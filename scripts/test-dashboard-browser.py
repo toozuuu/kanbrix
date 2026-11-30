@@ -1,6 +1,7 @@
-"""Exercise the signed-in workload chart and settings on a disposable Compose stack."""
+"""Exercise pilot onboarding, ticket work, import, and settings on a disposable stack."""
 import json
 import os
+import re
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
@@ -53,6 +54,142 @@ def check_settings_tabs(page):
     expect(calendar).to_have_attribute("aria-current", "page")
 
 
+def check_mobile_board(page, api, issue, stages):
+    page.set_viewport_size({"width": 390, "height": 800})
+    page.goto("/kanban")
+    expect(page.get_by_role("button", name="List view")).to_have_attribute("aria-pressed", "true")
+    expect(page.get_by_role("heading", name="Pilot")).to_be_visible()
+    expect(page.get_by_role("button", name="New Issue", exact=True)).to_have_count(1)
+    assert page.locator("main").evaluate("el => el.scrollWidth <= el.clientWidth")
+
+    page.get_by_role("button", name=re.compile(r"^Prepare updated notes\s+PILOT-2$")).press("Enter")
+    dialog = page.get_by_role("dialog", name="PILOT-2", exact=True)
+    expect(dialog.get_by_role("heading", name="Prepare updated notes")).to_be_visible()
+    dialog.get_by_role("button", name="Close dialog").click()
+    path = f"/api/v1/issues/{issue}"
+    with page.expect_response(lambda r: path in r.url and r.request.method in ("PATCH", "POST")) as saved:
+        page.get_by_role("combobox", name="Move PILOT-2 to status").select_option(stages["InProgress"])
+    assert saved.value.ok, saved.value.text()
+    assert api.get(path).json()["status_id"] == stages["InProgress"]
+
+    page.get_by_role("button", name="Board view").click()
+    expect(page.get_by_role("button", name="Board view")).to_have_attribute("aria-pressed", "true")
+    page.set_viewport_size({"width": 1280, "height": 800})
+
+
+def check_jira_mapping(page, api, base):
+    created = api.post(base + "/projects", data={"name": "Jira Pilot", "project_key": "JIRAP"})
+    assert created.ok, created.text()
+    destination = created.json()
+    workflow_path = f"/api/v1/projects/{destination['id']}/workflow"
+    workflow = api.get(workflow_path).json()
+    queue = next(column for column in workflow["columns"] if column["category"] == "Todo")
+    queue["name"] = "Needs triage"
+    qa = next(column for column in workflow["columns"] if column["category"] == "InReview")
+    qa["name"] = "QA handoff"
+    published = api.put(workflow_path, data=workflow)
+    assert published.ok, published.text()
+    updated_workflow = api.get(workflow_path).json()
+
+    tickets = [
+        {"external_id": "JIRA-991", "title": "Accessibility QA", "issue_type": "Task",
+         "priority": "Medium", "status": "Ready for QA", "labels": []},
+        {"external_id": "JIRA-992", "title": "Prioritize follow-up", "issue_type": "Task",
+         "priority": "Medium", "status": "Needs triage", "labels": []},
+    ]
+    preview_url = "**" + base + "/sync/preview"
+    page.route(preview_url, lambda route: route.fulfill(json={
+        "provider": "jira", "project_name": "Source project", "project_key": "JIRA",
+        "statuses": [ticket["status"] for ticket in tickets], "issues": tickets,
+    }))
+    try:
+        page.goto("/settings?view=integrations&panel=import&provider=jira")
+        expect(page.get_by_role("heading", name="Import from Jira", exact=True)).to_be_visible()
+        page.get_by_label("Jira Base URL").fill("https://example.atlassian.net")
+        page.get_by_label("Jira API Token").fill("preview-test-only")
+        page.get_by_label("Jira Project Key").fill("JIRA")
+        page.get_by_role("button", name="Fetch & Preview Tickets").click()
+        page.get_by_label("Destination project").select_option(destination["id"])
+
+        mapping = page.get_by_role("combobox", name="Map status Ready for QA")
+        expect(mapping.locator("option", has_text="QA handoff")).to_have_attribute("value", qa["id"])
+        run = page.get_by_role("button", name="Sync 2 Tickets to Kanbrix")
+        expect(run).to_be_disabled()
+        mapping.select_option(qa["id"])
+        expect(page.get_by_role("combobox", name="Map status Needs triage")).to_have_value(queue["id"])
+
+        path = base + "/sync/import"
+        import_payload = {
+            "target_project_id": destination["id"], "project_name": "Jira Pilot", "project_key": "JIRAP",
+            "status_mapping": {"workflow_revision": updated_workflow["revision"], "status_ids": {}},
+            "issues": tickets,
+        }
+        issues_path = f"/api/v1/projects/{destination['id']}/issues"
+        rejected = api.post(path, data=import_payload)
+        assert rejected.status == 400, rejected.text()
+        import_payload["status_mapping"]["status_ids"] = {
+            "Ready for QA": str(uuid4()), "Needs triage": queue["id"],
+        }
+        rejected = api.post(path, data=import_payload)
+        assert rejected.status == 409, rejected.text()
+        import_payload["status_mapping"] = {
+            "workflow_revision": workflow["revision"],
+            "status_ids": {"Ready for QA": qa["id"], "Needs triage": queue["id"]},
+        }
+        rejected = api.post(path, data=import_payload)
+        assert rejected.status == 409, rejected.text()
+        assert api.get(issues_path).json() == []
+
+        with page.expect_response(lambda r: r.url.endswith(path) and r.request.method == "POST") as result:
+            run.click()
+        assert result.value.ok, result.value.text()
+        issues = api.get(issues_path).json()
+        assert {issue["title"]: issue["status_id"] for issue in issues} == {
+            "Accessibility QA": qa["id"], "Prioritize follow-up": queue["id"],
+        }
+    finally:
+        page.unroute(preview_url)
+
+
+def check_grouped_board_pagination(page, api, base):
+    created = api.post(base + "/projects", data={"name": "Grouped board", "project_key": "PAGE"})
+    assert created.ok, created.text()
+    project = created.json()
+    status = next(column for column in project["statuses"] if column["category"] == "Todo")
+    for index in range(52):
+        response = api.post(f"/api/v1/projects/{project['id']}/issues", data={
+            "title": f"Grouped ticket {index + 1}", "status_id": status["id"],
+        })
+        assert response.ok, response.text()
+
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.goto("/kanban?view=board")
+    page.get_by_label("Active project").select_option(project["id"])
+    group = page.get_by_role("combobox", name="Group board by swimlane")
+    if not group.is_visible():
+        page.get_by_text(re.compile(r"^(Advanced|More) filters$", re.I)).click()
+    group.select_option("assignee")
+    more = page.get_by_role("button", name=f"Load more {status['name']} issues")
+    last = page.get_by_role("button", name=re.compile(r"^Grouped ticket 52\s+PAGE-52$"))
+    expect(more).to_be_visible()
+    expect(last).to_have_count(0)
+    more.click()
+    expect(last).to_be_visible()
+
+
+def check_sample_setup(browser):
+    sample = browser.new_context(base_url=ORIGIN)
+    try:
+        account(sample, "Sample project trial")
+        page = sample.new_page()
+        page.goto("/dashboard")
+        page.get_by_role("button", name="Load sample project").click()
+        expect(page).to_have_url(ORIGIN + "/kanban")
+        expect(page.get_by_role("button", name=re.compile(r"^Set up PostgreSQL connection pool and health checks\s+DM[0-9A-F]+-1$"))).to_be_visible()
+    finally:
+        sample.close()
+
+
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch()
     owner = browser.new_context(base_url=ORIGIN)
@@ -63,11 +200,21 @@ with sync_playwright() as playwright:
     ws = api.get("/api/v1/workspaces").json()[0]["id"]
     base = f"/api/v1/workspaces/{ws}"
     page = owner.new_page()
-    page.goto("/projects")
-    page.get_by_role("button", name="Create Project", exact=True).last.click()
+    page.goto("/dashboard")
+    expect(page.get_by_role("heading", name="Set up your first project")).to_be_visible()
+    expect(page.get_by_role("button", name="New Issue", exact=True)).to_have_count(0)
+    page.get_by_role("link", name="Import from Jira", exact=True).click()
+    expect(page.get_by_role("heading", name="Import from Jira", exact=True)).to_be_visible()
+    page.goto("/dashboard")
+    page.get_by_role("link", name="Create project", exact=True).click()
     modal = page.get_by_role("dialog")
+    modal.get_by_label("Project Name").press_sequentially("Pilot")
+    key_input = modal.get_by_label("Project Key", exact=False)
+    expect(key_input).to_have_value(re.compile(r"^[A-Z0-9]{2,10}$"))
+    key_input.fill("PILOT")
+    modal.get_by_label("Project Name").fill("Pilot board")
+    expect(key_input).to_have_value("PILOT")
     modal.get_by_label("Project Name").fill("Pilot")
-    modal.get_by_label("Project Key", exact=False).fill("PILOT")
     modal.get_by_role("button", name="Create Project", exact=True).click()
     expect(page.get_by_role("heading", name="Start working in Pilot")).to_be_visible()
     page.get_by_role("button", name="Invite a teammate").click()
@@ -89,7 +236,9 @@ with sync_playwright() as playwright:
     project = api.get("/api/v1/projects/" + project["id"]).json()
     stages = {s["category"]: s["id"] for s in project["statuses"]}
     page.goto("/settings?view=integrations")
-    page.get_by_role("button", name="CSV / JSON File").click()
+    providers = page.get_by_role("group", name="Sync source")
+    expect(providers).to_have_count(1)
+    providers.get_by_role("button", name="CSV / JSON File").click()
     page.get_by_label("Choose CSV or JSON file").set_input_files({
         "name": "jira-export.csv", "mimeType": "text/csv",
         "buffer": (b"Issue key,Summary,Status,Issue Type,Labels,Labels\n"
@@ -198,6 +347,8 @@ with sync_playwright() as playwright:
     expect(board_issue.get_by_role("button", name="Edit issue")).to_be_visible()
     expect(board_issue.get_by_role("combobox")).to_have_count(0)
     board_issue.get_by_role("button", name="Close dialog").click()
+
+    check_mobile_board(page, api, board_issue_id, stages)
     for width in (390, 1280):
         page.set_viewport_size({"width": width, "height": 800})
         check_settings_tabs(page)
@@ -292,4 +443,7 @@ with sync_playwright() as playwright:
     outsider_page.goto(issue_url)
     expect(outsider_page.get_by_role("alert")).to_contain_text("This issue is unavailable")
     expect(outsider_page.get_by_role("dialog")).to_have_count(0)
+    check_jira_mapping(page, api, base)
+    check_grouped_board_pagination(page, api, base)
+    check_sample_setup(browser)
     browser.close()

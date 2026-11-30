@@ -1,5 +1,8 @@
-# Node modules
+# Node modules / frontend caches
 apps/web/node_modules/
+apps/web/dist/
+apps/web/coverage/
+apps/web/.vite/
 
 # The MCP connector runs separately from the application images
 apps/mcp/
@@ -7,6 +10,12 @@ apps/mcp/
 # Rust build artifacts
 apps/api/target/
 target/
+
+# Local data
+uploads/
+backups/
+storage/
+data/
 
 # Git metadata
 .git/
@@ -22,10 +31,13 @@ Thumbs.db
 .env
 .env.local
 .env.*.local
+.env.production
 
-# Test artifacts
+# Test / tooling artifacts
 coverage/
 *.log
+**/agent-tools/
+**/agent-transcripts/
 
 # CI
 .github/
@@ -34,7 +46,12 @@ coverage/
 docs/
 *.md
 !README.md
+CODE_OF_CONDUCT.md
+LICENSE*
 
-# Local scripts
+# Local scripts (keep seed.sql for compose mounts outside image build)
 scripts/setup.ps1
 scripts/setup.sh
+scripts/sqlx-prepare.ps1
+scripts/test-dashboard-browser.py
+

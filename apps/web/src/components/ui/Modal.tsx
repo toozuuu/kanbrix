@@ -47,10 +47,17 @@ export function Modal({
       onCancel={(event) => {
         event.preventDefault();
         event.stopPropagation();
+        if (event.currentTarget.querySelector("[data-datefield-picker]")) return;
         onClose();
       }}
-      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
-      className={cn("m-auto max-h-[90dvh] overflow-y-auto w-[calc(100%-2rem)] rounded-[var(--modal-radius)] border border-border/80 bg-card text-foreground shadow-[var(--shadow-2xl)] focus:outline-none backdrop:bg-black/50 backdrop:backdrop-blur-sm motion-dialog", maxWidths[maxWidth])}>
+      onClick={(event) => {
+        if (event.currentTarget.querySelector("[data-datefield-picker]")) return;
+        if (event.target === event.currentTarget) onClose();
+      }}
+      className={cn(
+        "fixed inset-0 z-50 m-auto h-fit max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-[var(--modal-radius)] border border-border/80 bg-card text-foreground shadow-[var(--shadow-2xl)] focus:outline-none backdrop:bg-black/50 backdrop:backdrop-blur-sm motion-dialog",
+        maxWidths[maxWidth],
+      )}>
       <div className="p-5 sm:p-7">
         <div className="flex items-start justify-between pb-4 border-b border-border/70">
           <div>

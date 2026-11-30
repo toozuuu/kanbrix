@@ -5,9 +5,9 @@ Try the migration with one project first. Kanbrix previews the issues and lets y
 ## Preview and import
 
 1. [Install Kanbrix](INSTALL-KANBRIX.md) and sign in as a workspace owner or admin.
-2. Open **Settings → Integrations** and choose **Jira**. You can also use **CSV / JSON File** if you have an issue export.
+2. Choose **Import from Jira** from the first dashboard or open **Settings → Integrations** and select Jira. Use **CSV / JSON File** if you have an issue export.
 3. For a direct connection, enter your Jira site URL and credentials for an account that can read the source issues. Preview the project before importing.
-4. Choose the destination project and match each source status to a Kanbrix workflow column. Map the completed statuses to a Done column.
+4. For a direct Jira connection, choose a destination project. Kanbrix shows its actual workflow columns next to each Jira status. Resolve any unmapped statuses before importing, and match completed statuses to a Done column. Create a destination project first if you want to set up a new workflow.
 5. Run the import, review the created, updated, and skipped counts, then open the board and check a few representative issues. Download the import report if you need to review the outcome with your team.
 
 ## Check what transferred

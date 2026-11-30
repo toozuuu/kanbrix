@@ -1,7 +1,6 @@
 import MarkdownInput from "./ui/MarkdownEditor";
 import {lazy,Suspense,useState} from "react";
 import ReactMarkdown from "react-markdown";
-import {useTranslation} from "react-i18next";
 import {MarkdownRenderer} from "./ui/MarkdownRenderer";
 import {ProjectSpinner} from "./ui/ProjectSpinner";
 const RichEditor=lazy(()=>import("./RichText"));
@@ -13,9 +12,8 @@ export function Markdown({text,className=""}:{text:string;className?:string}){
 }
 export function MarkdownEditor({label="Content",value,onChange,placeholder,className="",defaultMode="markdown"}:{label?:string;value:string;onChange:(v:string)=>void;placeholder?:string;className?:string;defaultMode?:"markdown"|"rich"}){
   const [preview,setPreview]=useState(false);
-  const [rich,setRich]=useState(()=>value ? isRich(value) : defaultMode === "rich");const {t}=useTranslation();
-  return <fieldset className={"min-w-0 flex-1 space-y-2 "+className}><legend>{label}</legend>
-    <div className="flex gap-3 text-xs"><button type="button" onClick={()=>setPreview(!preview)}>{t(preview?"Write":"Preview")}</button>
+  const [rich,setRich]=useState(()=>value ? isRich(value) : defaultMode === "rich");  return <fieldset className={"min-w-0 flex-1 space-y-2 "+className}><legend>{label}</legend>
+    <div className="flex gap-3 text-xs"><button type="button" onClick={()=>setPreview(!preview)}>{preview?"Write":"Preview"}</button>
     {!value && <button type="button" onClick={()=>setRich(!rich)}>{rich?"Markdown":"Rich text"}</button>}</div>
     {preview?<Markdown text={value}/>:rich?<Suspense fallback={<ProjectSpinner size="sm" message="Loading editor…" />}><RichEditor initialContent={value} onChange={onChange} label={label} placeholder={placeholder??label}/></Suspense>:
       <MarkdownInput initialContent={value} onChange={onChange} placeholder={placeholder??label}/>}

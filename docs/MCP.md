@@ -1,12 +1,18 @@
-# Read Kanbrix tickets from an AI assistant
+# Use Kanbrix from an AI assistant
 
 Open an issue in Kanbrix and choose **Copy issue link**. The link reopens the ticket for anyone with access to its workspace. If they’re signed out, Kanbrix opens the ticket after sign-in. Existing links in the form `/kanban?project=…&issue=…` also work.
 
-The local MCP connector lets Cursor, GitHub Copilot Chat in VS Code, and Claude Code look up a ticket by key, UUID, or full Kanbrix URL. It returns the description, status, assignee, labels, custom fields, and latest comments. The connector reads one configured workspace using an account with its **Viewer** role.
+The local MCP connector lets Cursor, GitHub Copilot Chat in VS Code, and Claude Code work with one configured workspace. Assistants can read tickets, list projects and workflow statuses, create child tickets, comment, update fields or status, and link related issues.
+
+## Recommended workflow
+
+1. Create the seed ticket manually in Kanbrix (title, acceptance criteria, and project).
+2. Point the assistant at that ticket key or link.
+3. Ask it to discover the project statuses, create follow-on child tickets, comment progress, and move status as work finishes.
 
 ## Set up the connector
 
-1. Have a Kanbrix workspace admin invite a dedicated account as **Viewer**. Accept the invitation and confirm that the account can see the workspace. While signed in, open `/api/v1/workspaces` on your Kanbrix site to find the workspace’s `slug` or `id`.
+1. Have a Kanbrix workspace admin invite a dedicated bot account. Use **Viewer** for read-only access, or **Member** (recommended) when the assistant should create tickets, comment, update status, or link issues. Accept the invitation and confirm that the account can see the workspace. While signed in, open `/api/v1/workspaces` on your Kanbrix site to find the workspace’s `slug` or `id`.
 2. Install Node.js 24 or later and run these commands from the Kanbrix checkout.
 
    ```sh
@@ -20,11 +26,13 @@ The local MCP connector lets Cursor, GitHub Copilot Chat in VS Code, and Claude 
    ```dotenv
    KANBRIX_URL=https://kanbrix.example.com
    KANBRIX_WORKSPACE=engineering
-   KANBRIX_EMAIL=kanbrix-viewer@example.com
-   KANBRIX_PASSWORD='your-viewer-password'
+   KANBRIX_EMAIL=kanbrix-bot@example.com
+   KANBRIX_PASSWORD='your-bot-password'
    ```
 
    `KANBRIX_WORKSPACE` accepts a workspace slug or UUID. Keep the environment file on the developer’s machine with access limited to their account. Each assistant receives the ticket data it requests, so use a client and account approved for that workspace.
+
+   The connector signs in with email and password, then calls the API with the session bearer token. Personal access tokens for MCP are not available yet; use a dedicated bot account you can revoke by removing workspace membership.
 
 ## Connect your assistant
 
@@ -62,11 +70,25 @@ Register the server for your user account. Run `claude mcp list` to check the co
 claude mcp add --transport stdio --scope user kanbrix -- node "--env-file=/absolute/path/kanbrix.env" "/absolute/path/kanbrix/apps/mcp/dist/server.js"
 ```
 
-## Read a ticket
+## Tools
 
-Once the assistant lists `kanbrix_get_ticket` and you’ve approved the connection, try either prompt.
+Once the assistant lists the Kanbrix tools and you’ve approved the connection, these tools are available.
+
+| Tool | Access | Purpose |
+| --- | --- | --- |
+| `kanbrix_get_ticket` | Viewer+ | Read one ticket by key, UUID, or URL, including recent comments |
+| `kanbrix_list_projects` | Viewer+ | List workspace projects |
+| `kanbrix_get_project` | Viewer+ | Read a project and its workflow status ids/names |
+| `kanbrix_create_issue` | Member+ | Create a ticket, optionally under a parent seed ticket |
+| `kanbrix_update_issue` | Member+ | Update title, description, type, priority, or status |
+| `kanbrix_add_comment` | Member+ | Post a progress comment |
+| `kanbrix_link_issue` | Member+ | Link tickets (`blocks`, `is_blocked_by`, `relates_to`, `duplicates`) |
+
+## Example prompts
 
 - “Read Kanbrix ticket CORE-12 and summarize its acceptance criteria.”
 - “Read this Kanbrix ticket and summarize its latest comments. https://kanbrix.example.com/issues/123e4567-e89b-12d3-a456-426614174000”
+- “Using CORE-12 as the parent, list the CORE project statuses, then create child tickets for each acceptance criterion.”
+- “Comment on CORE-12 with the current implementation plan, then move CORE-15 to In Progress.”
 
-Use the exact ticket key and a link from the configured Kanbrix site. The connector includes the 10 most recent comments by default. Ask for up to 50, or ask to omit comments.
+Use exact ticket keys and links from the configured Kanbrix site. `kanbrix_get_ticket` includes the 10 most recent comments by default. Ask for up to 50, or ask to omit comments. When creating or updating tickets, use a status id or exact status name from `kanbrix_get_project`.

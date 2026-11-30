@@ -602,6 +602,7 @@ export interface components {
             id: string;
             filename: string;
             size: number;
+            content_type?: string | null;
         };
         ReportDay: {
             day: string;

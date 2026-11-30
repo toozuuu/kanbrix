@@ -17,8 +17,8 @@ Open [Kanbrix on localhost](http://localhost:5173) from the computer running Doc
 ## Create a project
 
 1. Register an account. Kanbrix creates a workspace for you.
-2. Open **Projects** and create a project, or select **Load sample project** to explore a populated board.
-3. Open the board, create an issue, and move it to the next workflow column.
+2. On the first dashboard, create a project, import from Jira, or load a sample project to explore a populated board.
+3. Open the board, create an issue, and move it to the next workflow column. Use **List view** for a compact layout, or choose a ticket’s status to move it without dragging.
 
 When you are ready to bring in existing work, follow the [Jira import guide](IMPORT-FROM-JIRA.md).
 

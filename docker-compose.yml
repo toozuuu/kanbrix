@@ -42,6 +42,7 @@ services:
       DATABASE_URL: postgres://postgres:postgrespassword@postgres:5432/rusttrack
       STORAGE_BACKEND: local
       STORAGE_LOCAL_PATH: /app/uploads
+      BACKUP_LOCAL_PATH: /app/backups
     ports:
       - "127.0.0.1:8080:8080"
     healthcheck:
@@ -52,6 +53,7 @@ services:
       start_period: 10s
     volumes:
       - api_uploads:/app/uploads
+      - api_backups:/app/backups
 
   web:
     build:
@@ -77,3 +79,4 @@ services:
 volumes:
   postgres_data:
   api_uploads:
+  api_backups:

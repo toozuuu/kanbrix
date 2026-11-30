@@ -1,6 +1,5 @@
 import { ProjectSpinner } from "../ui/ProjectSpinner";
 import { SelectBox } from "../ui/SelectBox";
-import {useTranslation} from "react-i18next";
 import { useWorkflow } from "../../context/useWorkflow";
 import { useState } from "react";
 import { NavLink } from "react-router-dom";
@@ -39,8 +38,7 @@ export function Sidebar({ collapsed, onCollapsedChange }: {
   collapsed: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
 }) {
-  const {t}=useTranslation();
-  const { user, logout } = useAuth();
+    const { user, logout } = useAuth();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const { currentProject, projects, setCurrentProject, currentWorkspace, projectStatus, refreshProjects } = useWorkspace();
   const workflow=useWorkflow();
@@ -70,7 +68,7 @@ export function Sidebar({ collapsed, onCollapsedChange }: {
             <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
               <label htmlFor="sidebar-project" className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
                 <Layers3 size={14} aria-hidden="true"/>
-                {t("Active project")}
+                {"Active project"}
               </label>
               {currentProject && (
                 <span aria-hidden="true" className="max-w-full rounded border border-border px-1.5 py-0.5 text-xs font-mono text-muted-foreground [overflow-wrap:anywhere]">
@@ -86,25 +84,25 @@ export function Sidebar({ collapsed, onCollapsedChange }: {
                   title={currentProject?.name}
                   unavailableLabel={currentProject ? `${currentProject.name} (${currentProject.project_key})` : undefined}
                   onChange={event => setCurrentProject(projects.find(project => project.id === event.target.value) ?? null)}>
-                  {!currentProject && <option value="">{t("Choose project")}</option>}
+                  {!currentProject && <option value="">{"Choose project"}</option>}
                   {projects.map(project => <option key={project.id} value={project.id}>{project.name} ({project.project_key})</option>)}
                 </SelectBox>
                 <span aria-hidden="true" className="sidebar-project-value">
-                  {currentProject?.name ?? t("Choose project")}
+                  {currentProject?.name ?? "Choose project"}
                 </span>
               </div>}
           </div>
         )}
         <nav aria-label="Main navigation" className="workspace-nav min-h-0 flex-1 overflow-y-auto px-2 py-4">
-          {groups.map((group,index) => <section key={t(group.label)} aria-label={t(group.label)}
+          {groups.map((group,index) => <section key={group.label} aria-label={group.label}
             className={cn("space-y-1", index > 0 && "mt-5 border-t border-border pt-5")}>
-            {!collapsed && <h2 className="mb-2 px-3 text-xs font-semibold uppercase tracking-widest text-muted-foreground">{t(group.label)}</h2>}
-            {group.items.filter(item=>item.href!=="/backlog" || workflow.data?.sprints!==false).map(({ label, href, icon: Icon }) => <NavLink key={href} to={href} aria-label={t(label)} title={collapsed ? t(label) : undefined}
+            {!collapsed && <h2 className="mb-2 px-3 text-xs font-semibold uppercase tracking-widest text-muted-foreground">{group.label}</h2>}
+            {group.items.filter(item=>item.href!=="/backlog" || workflow.data?.sprints!==false).map(({ label, href, icon: Icon }) => <NavLink key={href} to={href} aria-label={label} title={collapsed ? label : undefined}
               onClick={closeMobileNavigation}
               className={({isActive}) => cn("relative flex min-h-10 items-center gap-3 rounded-xl text-sm transition-all duration-150",
                 collapsed ? "justify-center" : "px-3",
                 isActive ? "bg-primary/10 font-semibold text-primary shadow-sm" : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground")}>
-              <Icon size={18}/>{!collapsed && t(label)}
+              <Icon size={18}/>{!collapsed && label}
             </NavLink>)}
           </section>)}
         </nav>
@@ -112,7 +110,7 @@ export function Sidebar({ collapsed, onCollapsedChange }: {
           {!collapsed && <div className="flex rounded-lg bg-secondary p-1" role="group" aria-label="Appearance">
             {themes.map(({value,label,icon:Icon}) => <button key={value} onClick={() => setTheme(value)} aria-pressed={theme === value}
               className="flex flex-1 items-center justify-center gap-1 rounded-md py-2 text-xs text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm">
-              <Icon size={13}/>{t(label)}
+              <Icon size={13}/>{label}
             </button>)}
           </div>}
           {user && <div className="flex items-center justify-center gap-2">
@@ -130,10 +128,10 @@ export function Sidebar({ collapsed, onCollapsedChange }: {
           await logout();
           setShowLogoutConfirm(false);
         }}
-        title={t("Confirm logout")}
-        description={t("Are you sure you want to log out? You will need to sign in again to access your account.")}
-        confirmText={t("Log out")}
-        cancelText={t("Cancel")}
+        title={"Confirm logout"}
+        description={"Are you sure you want to log out? You will need to sign in again to access your account."}
+        confirmText={"Log out"}
+        cancelText={"Cancel"}
         variant="destructive"
       />
     </div>

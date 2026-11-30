@@ -1,6 +1,5 @@
 import { ProjectSpinner } from "./ui/ProjectSpinner";
 import { SelectBox } from "./ui/SelectBox";
-import {useTranslation} from "react-i18next";
 import {useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {Area,AreaChart,CartesianGrid,Legend,Line,LineChart,ResponsiveContainer,Tooltip,XAxis,YAxis} from "recharts";
@@ -8,8 +7,7 @@ import {api} from "../lib/api";
 import {apiHooks} from "../lib/generated-api";
 const stages=[["backlog","Backlog","var(--chart-backlog)"],["todo","To do","var(--chart-todo)"],["active","In progress","var(--chart-active)"],["review","In review","var(--chart-secondary)"],["done","Done","var(--chart-main)"]] as const;
 export default function Reports({project}:{project:string}){
-  const {t}=useTranslation();
-  const [sprint,setSprint]=useState("");const [view,setView]=useState("Flow");
+    const [sprint,setSprint]=useState("");const [view,setView]=useState("Flow");
   const sprints=useQuery({queryKey:["report-sprints",project],queryFn:()=>api.sprints.list(project)});
   const rows=apiHooks.useQuery("get","/api/v1/projects/{project}/report",{params:{path:{project},query:sprint?{sprint_id:sprint}:{}}});
   const data=(rows.data??[]).map(r=>({...r,remaining:r.backlog+r.todo+r.active+r.review}));
@@ -28,13 +26,13 @@ export default function Reports({project}:{project:string}){
   </>;
   return <section className="min-w-0 space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="text-base font-semibold tracking-tight text-foreground">{t("Project reports")}</h2>
-      <div className="flex flex-wrap gap-2"><SelectBox aria-label="Chart" value={view} onChange={e=>setView(e.target.value)}>{["Flow","Burndown","Lead and cycle time"].map(v=><option value={v} key={v}>{t(v)}</option>)}</SelectBox>
-      <SelectBox aria-label="Report sprint" value={sprint} onChange={e=>setSprint(e.target.value)}><option value="">{t("All project issues")}</option>{sprints.data?.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</SelectBox></div>
+      <h2 className="text-base font-semibold tracking-tight text-foreground">{"Project reports"}</h2>
+      <div className="flex flex-wrap gap-2"><SelectBox aria-label="Chart" value={view} onChange={e=>setView(e.target.value)}>{["Flow","Burndown","Lead and cycle time"].map(v=><option value={v} key={v}>{v}</option>)}</SelectBox>
+      <SelectBox aria-label="Report sprint" value={sprint} onChange={e=>setSprint(e.target.value)}><option value="">{"All project issues"}</option>{sprints.data?.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</SelectBox></div>
     </div>
     {sprints.isError && <p role="alert" className="text-sm">Could not load sprint choices. <button className="underline" onClick={() => void sprints.refetch()}>Retry sprints</button></p>}
     <p className="text-xs text-muted-foreground">{view==="Flow"?"Issues in each workflow category at the end of each UTC day.":view==="Burndown"?"Remaining open issues. Select a sprint to track its changing scope.":"Daily averages for first completions. Lead time starts at creation. Cycle time starts at first entry into In Progress."} History starts when tracking was enabled and shows up to 90 days.</p>
-    {rows.isError?<button onClick={()=>rows.refetch()}>Retry report</button>:rows.isPending?<ProjectSpinner size="sm" message={t("Loading report.")}/>:!data.length?<p>{t("No recorded history yet.")}</p>:
+    {rows.isError?<button onClick={()=>rows.refetch()}>Retry report</button>:rows.isPending?<ProjectSpinner size="sm" message={"Loading report."}/>:!data.length?<p>{"No recorded history yet."}</p>:
     <div className="min-w-0 space-y-3">
       <ResponsiveContainer key={view} className="motion-report" width="100%" height={280}>
         {view==="Flow" ? (
