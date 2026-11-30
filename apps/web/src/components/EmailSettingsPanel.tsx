@@ -24,8 +24,10 @@ interface EmailSettings {
 
 export function EmailSettingsPanel({ workspaceId }: { workspaceId: string }) {
   const { user } = useAuth();
+  const client = useQueryClient();
+  const queryKey = ["workspace-email", user?.id, workspaceId];
   const q = useQuery({
-    queryKey: ["workspace-email", user?.id, workspaceId],
+    queryKey,
     queryFn: () => request<EmailSettings>(`/workspaces/${workspaceId}/email`),
   });
 
@@ -49,6 +51,7 @@ export function EmailSettingsPanel({ workspaceId }: { workspaceId: string }) {
       workspaceId={workspaceId}
       initial={q.data}
       defaultTestEmail={user?.email ?? ""}
+      onSaved={saved => client.setQueryData(queryKey, saved)}
     />
   );
 }
@@ -57,12 +60,13 @@ function EmailEditor({
   workspaceId,
   initial,
   defaultTestEmail,
+  onSaved,
 }: {
   workspaceId: string;
   initial: EmailSettings;
   defaultTestEmail: string;
+  onSaved: (saved: EmailSettings) => void;
 }) {
-  const client = useQueryClient();
   const { toast } = useToast();
 
   const [enabled, setEnabled] = useState(initial.enabled);
@@ -100,8 +104,7 @@ function EmailEditor({
           send_notifications: sendNotifications,
         }),
       });
-      client.setQueryData(["workspace-email", undefined, workspaceId], saved);
-      await client.invalidateQueries({ queryKey: ["workspace-email"] });
+      onSaved(saved);
       setApiKey("");
       toast("Email provider settings saved", "success");
     } catch (err) {

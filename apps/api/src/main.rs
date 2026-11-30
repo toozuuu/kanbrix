@@ -1,14 +1,7 @@
+use rusttrack_api::{common::state::AppState, config::AppConfig, domain, routes};
 use sqlx::postgres::PgPoolOptions;
 use std::net::SocketAddr;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
-
-mod common;
-mod config;
-mod domain;
-mod routes;
-
-use common::state::AppState;
-use config::AppConfig;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {

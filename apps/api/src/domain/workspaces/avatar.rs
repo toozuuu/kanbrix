@@ -102,6 +102,7 @@ async fn workspace_response(
 
 #[utoipa::path(
     post,
+    operation_id = "upload_workspace_avatar",
     path = "/api/v1/workspaces/{workspace_id}/avatar",
     params(("workspace_id" = Uuid, Path, description = "workspace id")),
     request_body(content = String, content_type = "multipart/form-data", description = "Image file in the file form field (PNG, JPEG, GIF, or WebP, max 2 MiB)"),
@@ -162,21 +163,25 @@ pub async fn upload(
     }
 
     let url = public_url(workspace_id);
-    if let Err(e) = sqlx::query("UPDATE workspaces SET avatar_url = $1, updated_at = NOW() WHERE id = $2")
-        .bind(&url)
-        .bind(workspace_id)
-        .execute(&state.pool)
-        .await
+    if let Err(e) =
+        sqlx::query("UPDATE workspaces SET avatar_url = $1, updated_at = NOW() WHERE id = $2")
+            .bind(&url)
+            .bind(workspace_id)
+            .execute(&state.pool)
+            .await
     {
         let _ = tokio::fs::remove_file(&path).await;
         return Err(e.into());
     }
 
-    Ok(Json(workspace_response(&state.pool, workspace_id, role).await?))
+    Ok(Json(
+        workspace_response(&state.pool, workspace_id, role).await?,
+    ))
 }
 
 #[utoipa::path(
     delete,
+    operation_id = "remove_workspace_avatar",
     path = "/api/v1/workspaces/{workspace_id}/avatar",
     params(("workspace_id" = Uuid, Path, description = "workspace id")),
     responses((status = 200, body = WorkspaceResponse))
@@ -197,11 +202,14 @@ pub async fn remove(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Err(storage_error(e)),
     }
-    Ok(Json(workspace_response(&state.pool, workspace_id, role).await?))
+    Ok(Json(
+        workspace_response(&state.pool, workspace_id, role).await?,
+    ))
 }
 
 #[utoipa::path(
     get,
+    operation_id = "download_workspace_avatar",
     path = "/api/v1/workspaces/{workspace_id}/avatar/file",
     params(("workspace_id" = Uuid, Path, description = "workspace id")),
     responses((status = 200, content_type = "image/*"))

@@ -4,7 +4,7 @@ mod attachments_test;
 mod mention_notifications_test;
 #[path = "integration/security_endpoints_test.rs"]
 mod security_endpoints_test;
-#[path = "integration/ticket_tools_test.rs"]
-mod ticket_tools_test;
 #[path = "integration/support/mod.rs"]
 mod support;
+#[path = "integration/ticket_tools_test.rs"]
+mod ticket_tools_test;

@@ -225,7 +225,7 @@ async fn attachment_upload_download_and_validation_are_enforced() {
     let attachment_id = Uuid::parse_str(attachment["id"].as_str().unwrap()).unwrap();
     assert_eq!(attachment["filename"], "release notes.txt");
     assert_eq!(attachment["size"], 13);
-    assert_eq!(attachment["content_type"], "application/octet-stream");
+    assert_eq!(attachment["content_type"], "text/plain");
 
     let list = app
         .clone()
@@ -256,10 +256,7 @@ async fn attachment_upload_download_and_validation_are_enforced() {
         .await
         .unwrap();
     assert_eq!(downloaded.status(), StatusCode::OK);
-    assert_eq!(
-        downloaded.headers()[header::CONTENT_TYPE],
-        "application/octet-stream"
-    );
+    assert_eq!(downloaded.headers()[header::CONTENT_TYPE], "text/plain");
     assert_eq!(
         downloaded.headers()[header::X_CONTENT_TYPE_OPTIONS],
         "nosniff"

@@ -11,10 +11,7 @@ use axum::{
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route(
-            "/{project_id}/docs",
-            get(docs::list).post(docs::create),
-        )
+        .route("/{project_id}/docs", get(docs::list).post(docs::create))
         .route(
             "/{project_id}/docs/{doc_id}",
             axum::routing::patch(docs::update).delete(docs::remove),

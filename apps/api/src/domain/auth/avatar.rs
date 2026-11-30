@@ -71,6 +71,7 @@ async fn user_response(pool: &sqlx::PgPool, user_id: Uuid) -> Result<UserRespons
 
 #[utoipa::path(
     post,
+    operation_id = "upload_user_avatar",
     path = "/api/v1/auth/avatar",
     request_body(content = String, content_type = "multipart/form-data", description = "Image file in the file form field (PNG, JPEG, GIF, or WebP, max 2 MiB)"),
     responses((status = 200, body = UserResponse))
@@ -142,6 +143,7 @@ pub async fn upload(
 
 #[utoipa::path(
     delete,
+    operation_id = "remove_user_avatar",
     path = "/api/v1/auth/avatar",
     responses((status = 200, body = UserResponse))
 )]
@@ -163,6 +165,7 @@ pub async fn remove(
 
 #[utoipa::path(
     get,
+    operation_id = "download_user_avatar",
     path = "/api/v1/auth/avatars/{user_id}",
     params(("user_id" = Uuid, Path, description = "User ID")),
     responses((status = 200, content_type = "image/*"))

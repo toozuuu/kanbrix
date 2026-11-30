@@ -103,7 +103,7 @@ pub async fn list(
         .await?,
     ))
 }
-#[utoipa::path(post,path="/api/v1/issues/{issue}/attachments",params(("issue"=Uuid,Path,description="Issue ID")),request_body(content=String,content_type="multipart/form-data",description="One binary file in the file form field"),responses((status=201,body=Attachment)))]
+#[utoipa::path(post,operation_id="upload_issue_attachment",path="/api/v1/issues/{issue}/attachments",params(("issue"=Uuid,Path,description="Issue ID")),request_body(content=String,content_type="multipart/form-data",description="One binary file in the file form field"),responses((status=201,body=Attachment)))]
 pub async fn upload(
     u: AuthenticatedUser,
     State(s): State<AppState>,
@@ -183,7 +183,7 @@ pub async fn upload(
         }
     }
 }
-#[utoipa::path(delete,path="/api/v1/issues/{issue}/attachments/{id}",params(("issue"=Uuid,Path,description="Issue ID"),("id"=Uuid,Path,description="Attachment ID")),responses((status=204,description="Attachment removed")))]
+#[utoipa::path(delete,operation_id="remove_issue_attachment",path="/api/v1/issues/{issue}/attachments/{id}",params(("issue"=Uuid,Path,description="Issue ID"),("id"=Uuid,Path,description="Attachment ID")),responses((status=204,description="Attachment removed")))]
 pub async fn remove(
     u: AuthenticatedUser,
     State(s): State<AppState>,
@@ -212,6 +212,7 @@ pub async fn remove(
 
 #[utoipa::path(
     get,
+    operation_id = "download_issue_attachment",
     path = "/api/v1/issues/{issue}/attachments/{id}",
     params(
         ("issue" = Uuid, Path, description = "Issue ID"),

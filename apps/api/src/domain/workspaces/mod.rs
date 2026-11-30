@@ -94,10 +94,7 @@ pub fn routes() -> Router<AppState> {
 
 pub fn invitation_routes() -> Router<AppState> {
     Router::new()
-        .route(
-            "/{invitation_id}/accept",
-            post(handlers::accept_invitation),
-        )
+        .route("/{invitation_id}/accept", post(handlers::accept_invitation))
         .route(
             "/{invitation_id}/decline",
             post(handlers::decline_invitation),

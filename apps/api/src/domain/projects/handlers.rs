@@ -86,8 +86,8 @@ pub async fn create_project(
         .map_err(|e| AppError::ValidationError(e.to_string()))?;
 
     let key = payload.project_key.trim().to_uppercase();
-    let theme_color = normalize_theme_color(payload.theme_color.as_deref())
-        .map_err(AppError::ValidationError)?;
+    let theme_color =
+        normalize_theme_color(payload.theme_color.as_deref()).map_err(AppError::ValidationError)?;
 
     let mut tx = state.pool.begin().await.map_err(AppError::DatabaseError)?;
 
@@ -296,7 +296,9 @@ pub async fn update_project(
 
     let theme_color = match &payload.theme_color {
         None => None,
-        Some(value) => Some(normalize_theme_color(value.as_deref()).map_err(AppError::ValidationError)?),
+        Some(value) => {
+            Some(normalize_theme_color(value.as_deref()).map_err(AppError::ValidationError)?)
+        }
     };
 
     let updated = sqlx::query!(
