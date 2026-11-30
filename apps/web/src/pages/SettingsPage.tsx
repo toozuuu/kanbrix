@@ -1,4 +1,5 @@
 import { PersonalSettings } from "./PersonalSettings";
+import { version as appVersion } from "../../package.json";
 import { WorkflowSettings } from "./WorkflowSettings";
 import { IntegrationSettings } from "./IntegrationSettings";
 import { OrganizationSettings } from "./OrganizationSettings";
@@ -816,7 +817,7 @@ export function SettingsPage() {
             <SettingsPanel title="System information">
               <dl className="grid gap-2 text-sm sm:grid-cols-2">
                 {[
-                  ["Application version", "0.1.0"],
+                  ["Application version", appVersion],
                   ["Backend runtime", "Rust (Axum + Tokio + SQLx)"],
                   ["Frontend stack", "React 18 + Vite + Tailwind CSS"],
                   ["License", "MIT"],

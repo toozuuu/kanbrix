@@ -22,7 +22,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with(tracing_subscriber::fmt::layer())
         .init();
 
-    tracing::info!("Starting RustTrack API v0.1.0 in {} mode", config.app_env);
+    tracing::info!(
+        "Starting Kanbrix API v{} in {} mode",
+        env!("CARGO_PKG_VERSION"),
+        config.app_env
+    );
 
     let pool = PgPoolOptions::new()
         .max_connections(20)

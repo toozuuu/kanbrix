@@ -59,7 +59,7 @@ export function FilterBar({
             placeholder="Filter issues…"
             value={search}
             onChange={event => onSearchChange(event.target.value)}
-            className="h-10 w-full rounded-md border border-input bg-background pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground"
+            className="w-full rounded-md border border-input bg-background pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground"
           />
         </div>
         <SelectBox aria-label="Filter by assignment" data-filter-active={Boolean(assignment)} value={assignment} onChange={event => onAssignmentChange(event.target.value)}>
@@ -69,13 +69,13 @@ export function FilterBar({
         </SelectBox>
         {memberFilter}
         <button type="button" aria-expanded={showMore} aria-controls={advancedId} onClick={() => setShowMore(open => !open)}
-          className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-input px-2.5 text-sm font-medium hover:bg-accent aria-expanded:bg-accent">
+          className="inline-flex min-h-[var(--control-height)] items-center gap-1.5 rounded-md border border-input px-2.5 text-sm font-medium hover:bg-accent aria-expanded:bg-accent">
           <SlidersHorizontal size={14} aria-hidden="true" />
           More filters{advancedCount ? ` (${advancedCount})` : ""}
         </button>
         {hasFilters && (
           <button type="button" onClick={onClear}
-            className="inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
+            className="inline-flex min-h-[var(--control-height)] items-center gap-1 rounded-md px-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
             <X size={14} aria-hidden="true" /> Clear filters
           </button>
         )}
@@ -100,11 +100,11 @@ export function FilterBar({
             {cfg?.types.map(value => <option key={value}>{value}</option>)}
           </SelectBox>
           <button type="button" aria-pressed={recentlyUpdated} onClick={onRecentlyUpdatedChange} title="Updated in the last 24 hours"
-            className="min-h-10 rounded-md border border-input px-2.5 text-sm hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary/10">
+            className="min-h-[var(--control-height)] rounded-md border border-input px-2.5 text-sm hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary/10">
             Recently updated
           </button>
           <button type="button" aria-pressed={overdue} onClick={onOverdueChange}
-            className="min-h-10 rounded-md border border-input px-2.5 text-sm hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary/10">
+            className="min-h-[var(--control-height)] rounded-md border border-input px-2.5 text-sm hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary/10">
             Overdue
           </button>
           {additionalFilters}

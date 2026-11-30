@@ -22,7 +22,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         aria-describedby={error || helperText ? inputId + "-hint" : undefined}
         ref={ref}
         className={cn(
-          "flex h-10 w-full rounded-[var(--input-radius)] border bg-card text-sm font-medium shadow-sm",
+          "flex w-full rounded-[var(--input-radius)] border bg-card text-sm font-medium shadow-sm",
           isPassword ? "password-input ps-3 pe-11" : "px-3",
           "placeholder:text-muted-foreground",
           "transition-all duration-200",

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -26,6 +27,10 @@ if (!config.success) {
 }
 
 const settings = config.data;
+const { name, version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
+  name: string;
+  version: string;
+};
 
 function toolResult(result: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }], structuredContent: result as Record<string, unknown> };
@@ -42,7 +47,7 @@ try {
     email: settings.KANBRIX_EMAIL,
     password: settings.KANBRIX_PASSWORD,
   });
-  const server = new McpServer({ name: "kanbrix-mcp-server", version: "0.2.0" });
+  const server = new McpServer({ name, version });
 
   server.registerTool("kanbrix_get_ticket", {
     title: "Read a Kanbrix ticket",

@@ -188,7 +188,7 @@
 }
 .select-box-wide { display: grid; width: 100%; }
 
-:root { --control-height: 2.5rem; }
+:root { --control-height: 2rem; }
 
 .password-input::-ms-reveal { display: none; }
 
