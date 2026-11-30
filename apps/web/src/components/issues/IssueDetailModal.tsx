@@ -1,14 +1,17 @@
 import { ProjectLabelPicker } from "./ProjectLabelPicker";
+import { CommentComposer } from "./CommentComposer";
 import { IssueTypeIcon } from "./IssueTypeIcon";
 import { IssueRelationsPanel } from "./IssueRelationsPanel";
+import { IssueAutomation, IssueDevelopment, IssueToolPanel } from "./IssueTools";
 import { ConfirmAction } from "../ui/ActionDialogs";
 import { SelectBox } from "../ui/SelectBox";
 import { DateField } from "../ui/DateField";
+import { Input } from "../ui/Input";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../../context/AuthContext";
 import { Attachments } from "./Attachments";
-import { Markdown, MarkdownEditor } from "../MarkdownEditor";
-import React, { useMemo, useState, useEffect } from "react";
+import { CompactRichEditor, Markdown } from "../MarkdownEditor";
+import React, { useMemo, useState, useEffect, useRef } from "react";
 import { useIssueForm } from "../../context/useIssueForm";
 import { useConfiguration } from "../../context/useConfiguration";
 import { useWorkspace } from "../../context/WorkspaceContext";
@@ -23,7 +26,7 @@ import { api } from "../../lib/api";
 import { issuePath } from "../../lib/issueLinks";
 import { useToast } from "../ui/Toast";
 import { cn, formatDate, formatRelativeTime } from "../../lib/utils";
-import { History, Link2, Pencil, Trash2, Send, MessageSquare, UserRound } from "lucide-react";
+import { History, Link2, Pencil, Trash2, MessageSquare, UserRound } from "lucide-react";
 
 type IssueDraft = {
   title: string;
@@ -34,6 +37,7 @@ type IssueDraft = {
   assignee_id: string | null;
   sprint_id: string | null;
   due_date: string | null;
+  story_points: number | null;
   custom_values: Values;
   labels: string[];
 };
@@ -48,6 +52,7 @@ function createDraft(issue: Issue): IssueDraft {
     assignee_id: issue.assignee_id ?? null,
     sprint_id: issue.sprint_id ?? null,
     due_date: issue.due_date?.slice(0, 10) ?? null,
+    story_points: issue.story_points ?? null,
     custom_values: issue.custom_values ?? {},
     labels: (issue.labels ?? []).map(label => label.id).sort(),
   };
@@ -85,6 +90,7 @@ interface IssueDetailModalProps {
   isOpen: boolean;
   onClose: () => void;
   issue: Issue | null;
+  linkedCommentId?: string;
   statuses: IssueStatus[];
   onIssueUpdated: (issue: Issue) => void;
   onIssueDeleted: () => void;
@@ -94,6 +100,7 @@ export function IssueDetailModal({
   isOpen,
   onClose,
   issue,
+  linkedCommentId,
   statuses,
   onIssueUpdated,
   onIssueDeleted,
@@ -104,7 +111,9 @@ export function IssueDetailModal({
   const { currentWorkspace } = useWorkspace();
   const { user } = useAuth();
   const role = currentWorkspace?.role;
-  const canEditIssues = !!role && role !== "Viewer" && (role === "Owner" || !restrictions?.[role]?.includes("edit_issues"));
+  const canComment = !!role && role !== "Viewer";
+  const canEditIssues = canComment && (role === "Owner" || !restrictions?.[role]?.includes("edit_issues"));
+  const canManageIntegrations = role === "Owner" || (role === "Admin" && !restrictions?.[role]?.includes("manage_integrations"));
   const projectId = issue?.project_id;
   const workspaceId = currentWorkspace?.id;
   const sprints = useQuery({
@@ -113,19 +122,34 @@ export function IssueDetailModal({
     enabled: isOpen && !!projectId,
   });
   const members = useQuery({
-    queryKey: ["issue-assignees", workspaceId],
+    queryKey: ["workspace-members", workspaceId],
     queryFn: () => api.workspaces.members(workspaceId!),
     enabled: isOpen && !!workspaceId,
   });
   const [comments, setComments] = useState<Comment[]>([]);
+  const linkedCommentRef = useRef<HTMLElement>(null);
   const [activityView, setActivityView] = useState<"comments" | "history">("comments");
   const [newComment, setNewComment] = useState("");
+  const [commentOpen, setCommentOpen] = useState(false);
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const [editor, setEditor] = useState<{ original: IssueDraft; draft: IssueDraft } | null>(null);
   const [saveError, setSaveError] = useState("");
+  const [descriptionDraft, setDescriptionDraft] = useState<string | null>(null);
+  const [descriptionError, setDescriptionError] = useState("");
   const { toast } = useToast();
   const draft = editor?.draft;
+  const hasLinkedComment = !!linkedCommentId && comments.some(comment => comment.id === linkedCommentId);
+
+  useEffect(() => {
+    if (linkedCommentId) setActivityView("comments");
+  }, [linkedCommentId]);
+
+  useEffect(() => {
+    if (activityView === "comments" && hasLinkedComment) {
+      linkedCommentRef.current?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [activityView, hasLinkedComment, linkedCommentId]);
 
   const isDirty = useMemo(() => {
     if (!editor) return false;
@@ -144,8 +168,14 @@ export function IssueDetailModal({
   function startEditing() {
     if (!issue || !canEditIssues) return;
     const original = createDraft(issue);
-    setEditor({ original, draft: { ...original } });
+    setEditor({ original, draft: { ...original, description: descriptionDraft ?? original.description } });
     setSaveError("");
+    cancelDescriptionEdit();
+  }
+
+  function cancelDescriptionEdit() {
+    setDescriptionDraft(null);
+    setDescriptionError("");
   }
 
   const issueId = issue?.id;
@@ -158,13 +188,15 @@ export function IssueDetailModal({
   useEffect(() => {
     setEditor(null);
     setSaveError("");
+    cancelDescriptionEdit();
     setComments([]);
     setNewComment("");
+    setCommentOpen(false);
     setActivityView("comments");
     if (!isOpen || !issueId) return;
     let active = true;
     api.comments.list(issueId).then(list => {
-      if (active) setComments(list);
+      if (active) setComments(current => [...list, ...current.filter(comment => !list.some(item => item.id === comment.id))]);
     }).catch(error => {
       if (active) console.error("Failed to load comments", error);
     });
@@ -212,15 +244,37 @@ export function IssueDetailModal({
     }
   };
 
-  const handleAddComment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newComment.trim()) return;
+  const handleSaveDescription = async () => {
+    if (!canEditIssues || descriptionDraft === null || isUpdating) return;
+    if (descriptionDraft === (issue.description ?? "")) {
+      cancelDescriptionEdit();
+      return;
+    }
+
+    setDescriptionError("");
+    setIsUpdating(true);
+    try {
+      const updated = await api.issues.update(issue.id, { description: descriptionDraft });
+      onIssueUpdated(updated);
+      if (activityView === "history") void history.refetch();
+      cancelDescriptionEdit();
+      toast("Description updated", "success");
+    } catch (error) {
+      setDescriptionError(error instanceof Error ? error.message : "Failed to update description");
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  const handleAddComment = async () => {
+    if (!canComment || isSubmittingComment || !newComment.trim()) return;
 
     try {
       setIsSubmittingComment(true);
       const created = await api.comments.create(issue.id, { body: newComment.trim() });
-      setComments(prev => [...prev, created]);
+      setComments(prev => prev.some(comment => comment.id === created.id) ? prev : [...prev, created]);
       setNewComment("");
+      setCommentOpen(false);
       toast("Comment posted", "success");
     } catch (err: any) {
       toast(err.message || "Failed to post comment", "error");
@@ -248,14 +302,35 @@ export function IssueDetailModal({
       onClose={() => {
         if (isUpdating) return;
         if (draft) cancelEditing();
+        else if (descriptionDraft !== null) cancelDescriptionEdit();
         else onClose();
       }}
       onKeyDown={event => {
-        if (!draft || isUpdating || confirmDelete || !user || event.key !== "l" || event.defaultPrevented ||
-            event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
-            (event.target instanceof Element && event.target.closest("input,textarea,select,[contenteditable=true]"))) return;
-        event.preventDefault();
-        changeDraft({ assignee_id: user.id });
+        if (
+          isUpdating ||
+          confirmDelete ||
+          event.defaultPrevented ||
+          event.repeat ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.altKey ||
+          event.shiftKey ||
+          (event.target instanceof Element &&
+            (event.target.closest("dialog") !== event.currentTarget ||
+             event.target.closest("input,textarea,select,[contenteditable=true]")))
+        ) {
+          return;
+        }
+        if (canComment && event.key.toLowerCase() === "m") {
+          event.preventDefault();
+          setActivityView("comments");
+          setCommentOpen(true);
+          return;
+        }
+        if (draft && user && event.key === "l") {
+          event.preventDefault();
+          changeDraft({ assignee_id: user.id });
+        }
       }}
       title={issue.identifier}
       description={issue.project_key}
@@ -362,29 +437,51 @@ export function IssueDetailModal({
               <section className="space-y-2 rounded-xl border border-border/70 bg-background/40 p-4">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-sm font-semibold text-foreground">{"Description"}</h3>
-                  {!draft && !issue.description && canEditIssues && (
+                  {!draft && descriptionDraft === null && issue.description && canEditIssues && (
                     <button
                       type="button"
-                      onClick={startEditing}
+                      onClick={() => setDescriptionDraft(issue.description ?? "")}
                       className="text-xs font-medium text-primary hover:underline"
                     >
-                      Add description
+                      Edit description
                     </button>
                   )}
                 </div>
-                {draft ? (
-                  <MarkdownEditor
-                    label={"Edit description"}
-                    value={draft.description}
-                    onChange={description => changeDraft({ description })}
-                    defaultMode="rich"
-                  />
+                {draft || (canEditIssues && descriptionDraft !== null) ? (
+                  <>
+                    <CompactRichEditor
+                      label="Edit description"
+                      initialContent={draft?.description ?? descriptionDraft ?? ""}
+                      onChange={description => draft ? changeDraft({ description }) : setDescriptionDraft(description)}
+                      placeholder="Write a description…"
+                      mentionMembers={members.data ?? []}
+                      autoFocus={!draft}
+                      disabled={isUpdating}
+                    />
+                    {!draft && (
+                      <>
+                        {descriptionError && <p role="alert" className="text-sm text-destructive">{descriptionError}</p>}
+                        <div className="flex items-center gap-2">
+                          <Button type="button" size="sm" onClick={handleSaveDescription} isLoading={isUpdating}>Save</Button>
+                          <Button type="button" size="sm" variant="ghost" onClick={cancelDescriptionEdit}>Cancel</Button>
+                        </div>
+                      </>
+                    )}
+                  </>
                 ) : issue.description ? (
                   <div className="prose-issue text-sm leading-relaxed text-foreground">
                     <Markdown text={issue.description} />
                   </div>
+                ) : canEditIssues ? (
+                  <button
+                    type="button"
+                    onClick={() => setDescriptionDraft("")}
+                    className="w-full rounded-lg border border-input bg-background px-3 py-2 text-left text-sm text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                  >
+                    Add a description…
+                  </button>
                 ) : (
-                  <p className="rounded-lg border border-dashed border-border/80 bg-secondary/20 px-3 py-6 text-center text-sm text-muted-foreground">
+                  <p className="text-sm text-muted-foreground">
                     No description yet.
                   </p>
                 )}
@@ -444,7 +541,11 @@ export function IssueDetailModal({
                       {comments.map(comment => (
                         <article
                           key={comment.id}
-                          className="flex gap-3 rounded-lg border border-border/50 bg-secondary/15 px-3 py-2.5"
+                          ref={comment.id === linkedCommentId ? linkedCommentRef : undefined}
+                          className={cn(
+                            "flex gap-3 rounded-lg border px-3 py-2.5",
+                            comment.id === linkedCommentId ? "border-primary/60 bg-primary/5" : "border-border/50 bg-secondary/15",
+                          )}
                         >
                           <Avatar name={comment.author_name} src={comment.author_avatar_url} size="sm" className="mt-0.5 shrink-0" />
                           <div className="min-w-0 flex-1 space-y-1">
@@ -461,26 +562,22 @@ export function IssueDetailModal({
 
                       {comments.length === 0 && (
                         <p className="rounded-lg border border-dashed border-border/70 px-3 py-5 text-center text-sm text-muted-foreground">
-                          No comments yet. Start the discussion below.
+                          No comments yet.
                         </p>
                       )}
                     </div>
 
-                    <form onSubmit={handleAddComment} className="space-y-2 border-t border-border/60 pt-3">
-                      <MarkdownEditor
-                        className="w-full"
-                        label={"Add a comment"}
-                        value={newComment}
-                        onChange={setNewComment}
-                        defaultMode="rich"
-                      />
-                      <div className="flex justify-end">
-                        <Button size="sm" type="submit" isLoading={isSubmittingComment} className="gap-1.5">
-                          <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                          Post comment
-                        </Button>
-                      </div>
-                    </form>
+                    {canComment && <CommentComposer
+                      open={commentOpen}
+                      onOpenChange={setCommentOpen}
+                      value={newComment}
+                      onChange={setNewComment}
+                      onSubmit={handleAddComment}
+                      submitting={isSubmittingComment}
+                      userName={user?.name ?? "User"}
+                      userAvatarUrl={user?.avatar_url}
+                      members={members.data ?? []}
+                    />}
                   </div>
                 ) : (
                   <div className="space-y-2 text-sm" aria-live="polite">
@@ -728,6 +825,17 @@ export function IssueDetailModal({
               <p className="px-0.5 pt-2 text-xs text-muted-foreground">
                 Created {formatRelativeTime(issue.created_at)}
               </p>
+              <IssueDevelopment issue={issue} canManageIntegrations={canManageIntegrations} />
+              <IssueToolPanel title="More fields" summary="Estimates">
+                {draft ? (
+                  <Input label="Story points" type="number" min={0} max={2147483647} step={1}
+                    value={draft.story_points ?? ""}
+                    onChange={event => changeDraft({ story_points: event.target.value === "" ? null : event.target.valueAsNumber })} />
+                ) : (
+                  <dl><PropertyRow label="Story points">{issue.story_points ?? "—"}</PropertyRow></dl>
+                )}
+              </IssueToolPanel>
+              <IssueAutomation issueId={issue.id} />
             </aside>
           </div>
         </fieldset>

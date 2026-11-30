@@ -1,4 +1,5 @@
 use crate::common::{auth::AuthenticatedUser, error::AppError, state::AppState};
+use crate::domain::notifications::mentions::{notify_new_mentions, MentionTarget};
 use axum::{
     extract::{Path, State},
     http::StatusCode,
@@ -23,6 +24,19 @@ pub struct DocPage {
     pub updated_by_name: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct DocVersion {
+    pub id: Uuid,
+    pub doc_id: Uuid,
+    pub project_id: Uuid,
+    pub version_number: i32,
+    pub title: String,
+    pub content: String,
+    pub created_by: Option<Uuid>,
+    pub created_by_name: Option<String>,
+    pub created_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -60,8 +74,44 @@ async fn project_role(
     .ok_or_else(|| AppError::NotFound("Project unavailable".into()))
 }
 
-async fn fetch_doc(conn: &mut sqlx::PgConnection, project_id: Uuid, doc_id: Uuid) -> Result<DocPage, AppError> {
-    sqlx::query_as::<_, DocPage>(
+async fn record_version(
+    conn: &mut sqlx::PgConnection,
+    doc_id: Uuid,
+    project_id: Uuid,
+    title: &str,
+    content: &str,
+    user_id: Uuid,
+) -> Result<(), AppError> {
+    let next_version: i32 = sqlx::query_scalar(
+        "SELECT COALESCE(MAX(version_number), 0) + 1 FROM project_doc_versions WHERE doc_id = $1",
+    )
+    .bind(doc_id)
+    .fetch_one(&mut *conn)
+    .await?;
+
+    sqlx::query(
+        "INSERT INTO project_doc_versions (doc_id, project_id, version_number, title, content, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(doc_id)
+    .bind(project_id)
+    .bind(next_version)
+    .bind(title)
+    .bind(content)
+    .bind(user_id)
+    .execute(&mut *conn)
+    .await?;
+
+    Ok(())
+}
+
+async fn fetch_doc(
+    conn: &mut sqlx::PgConnection,
+    project_id: Uuid,
+    doc_id: Uuid,
+    for_update: bool,
+) -> Result<DocPage, AppError> {
+    let mut query = sqlx::QueryBuilder::<sqlx::Postgres>::new(
         "SELECT d.id, d.project_id, d.parent_id, d.title, d.content, d.position,
                 d.created_by, uc.name AS created_by_name,
                 d.updated_by, uu.name AS updated_by_name,
@@ -70,12 +120,17 @@ async fn fetch_doc(conn: &mut sqlx::PgConnection, project_id: Uuid, doc_id: Uuid
          LEFT JOIN users uc ON uc.id = d.created_by
          LEFT JOIN users uu ON uu.id = d.updated_by
          WHERE d.project_id = $1 AND d.id = $2",
-    )
-    .bind(project_id)
-    .bind(doc_id)
-    .fetch_optional(conn)
-    .await?
-    .ok_or_else(|| AppError::NotFound("Document not found".into()))
+    );
+    if for_update {
+        query.push(" FOR UPDATE OF d");
+    }
+    query
+        .build_query_as::<DocPage>()
+        .bind(project_id)
+        .bind(doc_id)
+        .fetch_optional(conn)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Document not found".into()))
 }
 
 pub async fn list(
@@ -132,7 +187,9 @@ pub async fn create(
         .fetch_one(&mut *tx)
         .await?;
         if !parent_exists {
-            return Err(AppError::BadRequest("Parent page not found in project".into()));
+            return Err(AppError::BadRequest(
+                "Parent page not found in project".into(),
+            ));
         }
     }
 
@@ -157,7 +214,18 @@ pub async fn create(
     .fetch_one(&mut *tx)
     .await?;
 
-    let doc = fetch_doc(&mut tx, project_id, id).await?;
+    record_version(&mut tx, id, project_id, title, &payload.content, user.id).await?;
+
+    notify_new_mentions(
+        &mut tx,
+        user.id,
+        project_id,
+        MentionTarget::Doc { id, title },
+        "",
+        &payload.content,
+    )
+    .await?;
+    let doc = fetch_doc(&mut tx, project_id, id, false).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(doc)))
 }
@@ -176,7 +244,7 @@ pub async fn update(
         ));
     }
 
-    let existing = fetch_doc(&mut tx, project_id, doc_id).await?;
+    let existing = fetch_doc(&mut tx, project_id, doc_id, true).await?;
 
     let title = match payload.title {
         Some(t) => {
@@ -191,11 +259,13 @@ pub async fn update(
         None => existing.title,
     };
 
-    let content = payload.content.unwrap_or(existing.content);
+    let content = payload.content.as_deref().unwrap_or(&existing.content);
     let parent_id = match payload.parent_id {
         Some(Some(pid)) => {
             if pid == doc_id {
-                return Err(AppError::BadRequest("A page cannot be its own parent".into()));
+                return Err(AppError::BadRequest(
+                    "A page cannot be its own parent".into(),
+                ));
             }
             let parent_exists = sqlx::query_scalar::<_, bool>(
                 "SELECT EXISTS(SELECT 1 FROM project_docs WHERE id = $1 AND project_id = $2)",
@@ -205,7 +275,9 @@ pub async fn update(
             .fetch_one(&mut *tx)
             .await?;
             if !parent_exists {
-                return Err(AppError::BadRequest("Parent page not found in project".into()));
+                return Err(AppError::BadRequest(
+                    "Parent page not found in project".into(),
+                ));
             }
             Some(pid)
         }
@@ -219,7 +291,7 @@ pub async fn update(
          WHERE project_id = $5 AND id = $6",
     )
     .bind(&title)
-    .bind(&content)
+    .bind(content)
     .bind(parent_id)
     .bind(user.id)
     .bind(project_id)
@@ -227,7 +299,21 @@ pub async fn update(
     .execute(&mut *tx)
     .await?;
 
-    let updated = fetch_doc(&mut tx, project_id, doc_id).await?;
+    record_version(&mut tx, doc_id, project_id, &title, content, user.id).await?;
+
+    notify_new_mentions(
+        &mut tx,
+        user.id,
+        project_id,
+        MentionTarget::Doc {
+            id: doc_id,
+            title: &title,
+        },
+        &existing.content,
+        content,
+    )
+    .await?;
+    let updated = fetch_doc(&mut tx, project_id, doc_id, false).await?;
     tx.commit().await?;
     Ok(Json(updated))
 }
@@ -239,9 +325,19 @@ pub async fn remove(
 ) -> Result<StatusCode, AppError> {
     let mut tx = state.pool.begin().await?;
     let role = project_role(&mut tx, project_id, user.id).await?;
-    let existing = fetch_doc(&mut tx, project_id, doc_id).await?;
+    let existing = fetch_doc(&mut tx, project_id, doc_id, false).await?;
 
-    let can_delete = matches!(role.as_str(), "Owner" | "Admin") || existing.created_by == Some(user.id);
+    let is_project_admin = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM project_members WHERE project_id = $1 AND user_id = $2 AND role = 'Admin')",
+    )
+    .bind(project_id)
+    .bind(user.id)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    let can_delete = matches!(role.as_str(), "Owner" | "Admin")
+        || is_project_admin
+        || (role != "Viewer" && existing.created_by == Some(user.id));
     if !can_delete {
         return Err(AppError::Forbidden(
             "Only workspace owners, admins, or the page author can delete this page".into(),
@@ -256,4 +352,86 @@ pub async fn remove(
 
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn list_versions(
+    user: AuthenticatedUser,
+    State(state): State<AppState>,
+    Path((project_id, doc_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<Vec<DocVersion>>, AppError> {
+    let mut conn = state.pool.acquire().await?;
+    project_role(&mut conn, project_id, user.id).await?;
+    fetch_doc(&mut conn, project_id, doc_id, false).await?;
+
+    let versions = sqlx::query_as::<_, DocVersion>(
+        "SELECT v.id, v.doc_id, v.project_id, v.version_number, v.title, v.content,
+                v.created_by, u.name AS created_by_name, v.created_at
+         FROM project_doc_versions v
+         LEFT JOIN users u ON u.id = v.created_by
+         WHERE v.project_id = $1 AND v.doc_id = $2
+         ORDER BY v.version_number DESC",
+    )
+    .bind(project_id)
+    .bind(doc_id)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    Ok(Json(versions))
+}
+
+pub async fn restore_version(
+    user: AuthenticatedUser,
+    State(state): State<AppState>,
+    Path((project_id, doc_id, version_id)): Path<(Uuid, Uuid, Uuid)>,
+) -> Result<Json<DocPage>, AppError> {
+    let mut tx = state.pool.begin().await?;
+    let role = project_role(&mut tx, project_id, user.id).await?;
+    if role == "Viewer" {
+        return Err(AppError::Forbidden(
+            "Viewers cannot restore documentation versions".into(),
+        ));
+    }
+
+    fetch_doc(&mut tx, project_id, doc_id, true).await?;
+
+    let version = sqlx::query_as::<_, DocVersion>(
+        "SELECT v.id, v.doc_id, v.project_id, v.version_number, v.title, v.content,
+                v.created_by, u.name AS created_by_name, v.created_at
+         FROM project_doc_versions v
+         LEFT JOIN users u ON u.id = v.created_by
+         WHERE v.project_id = $1 AND v.doc_id = $2 AND v.id = $3",
+    )
+    .bind(project_id)
+    .bind(doc_id)
+    .bind(version_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| AppError::NotFound("Document version not found".into()))?;
+
+    sqlx::query(
+        "UPDATE project_docs
+         SET title = $1, content = $2, updated_by = $3, updated_at = NOW()
+         WHERE project_id = $4 AND id = $5",
+    )
+    .bind(&version.title)
+    .bind(&version.content)
+    .bind(user.id)
+    .bind(project_id)
+    .bind(doc_id)
+    .execute(&mut *tx)
+    .await?;
+
+    record_version(
+        &mut tx,
+        doc_id,
+        project_id,
+        &version.title,
+        &version.content,
+        user.id,
+    )
+    .await?;
+
+    let updated = fetch_doc(&mut tx, project_id, doc_id, false).await?;
+    tx.commit().await?;
+    Ok(Json(updated))
 }

@@ -15,6 +15,7 @@ use crate::{
         UpdateIssueRequest,
     },
     domain::labels::dto::Label,
+    domain::notifications::mentions::{notify_new_mentions, MentionTarget},
 };
 
 async fn fetch_issue_labels(issue_id: Uuid, pool: &sqlx::PgPool) -> Result<Vec<Label>, AppError> {
@@ -395,6 +396,18 @@ pub async fn create_issue(
         .await?;
     }
 
+    notify_new_mentions(
+        &mut tx,
+        auth_user.id,
+        project_id,
+        MentionTarget::Issue {
+            id: issue.id,
+            title: &issue.title,
+        },
+        "",
+        issue.description.as_deref().unwrap_or_default(),
+    )
+    .await?;
     tx.commit().await.map_err(AppError::DatabaseError)?;
 
     // Fetch status name and details
@@ -562,7 +575,34 @@ pub async fn update_issue(
 
     let mut tx = state.pool.begin().await.map_err(AppError::DatabaseError)?;
 
-    let (ws,project_id,old_kind,old_priority,old_values):(Uuid,Uuid,String,String,serde_json::Value)=sqlx::query_as("SELECT p.workspace_id,p.id,i.type,i.priority,i.custom_values FROM issues i JOIN projects p ON p.id=i.project_id WHERE i.id=$1 FOR UPDATE OF i").bind(issue_id).fetch_one(&mut *tx).await?;
+    #[derive(sqlx::FromRow)]
+    struct IssueBeforeUpdate {
+        workspace_id: Uuid,
+        project_id: Uuid,
+        kind: String,
+        priority: String,
+        custom_values: serde_json::Value,
+        title: String,
+        description: Option<String>,
+    }
+
+    let IssueBeforeUpdate {
+        workspace_id: ws,
+        project_id,
+        kind: old_kind,
+        priority: old_priority,
+        custom_values: old_values,
+        title: old_title,
+        description: old_description,
+    } = sqlx::query_as(
+        "SELECT p.workspace_id, p.id AS project_id, i.type AS kind, i.priority, i.custom_values, i.title,
+                CASE WHEN $2 THEN i.description END AS description
+         FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.id = $1 FOR UPDATE OF i",
+    )
+    .bind(issue_id)
+    .bind(payload.description.is_some())
+    .fetch_one(&mut *tx)
+    .await?;
     let cfg = crate::domain::workspaces::configuration::effective(&mut tx, ws, project_id).await?;
     if payload
         .r#type
@@ -655,6 +695,20 @@ pub async fn update_issue(
         .await?;
     }
 
+    if let Some(description) = payload.description.as_deref() {
+        notify_new_mentions(
+            &mut tx,
+            auth_user.id,
+            project_id,
+            MentionTarget::Issue {
+                id: issue_id,
+                title: payload.title.as_deref().unwrap_or(&old_title),
+            },
+            old_description.as_deref().unwrap_or_default(),
+            description,
+        )
+        .await?;
+    }
     tx.commit().await.map_err(AppError::DatabaseError)?;
 
     get_issue(auth_user, Path(issue_id), State(state)).await

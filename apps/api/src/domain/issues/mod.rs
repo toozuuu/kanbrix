@@ -1,10 +1,12 @@
 pub mod attachments;
+mod automation;
 pub mod deadlines;
 pub mod dto;
 pub mod handlers;
 pub mod live;
 pub mod relations;
 pub mod report;
+mod tracking;
 
 use crate::common::state::AppState;
 use axum::{
@@ -32,6 +34,11 @@ pub fn routes() -> Router<AppState> {
         )
         .route("/{issue_id}/reorder", post(handlers::reorder_issue))
         .route("/{issue_id}/relations", get(relations::get_relations))
+        .route("/{issue_id}/automation", get(automation::list_executions))
+        .route("/{issue_id}/time", get(tracking::read))
+        .route("/{issue_id}/time/estimate", axum::routing::put(tracking::set_estimate))
+        .route("/{issue_id}/time/start", post(tracking::start))
+        .route("/{issue_id}/time/stop", post(tracking::stop))
         .route("/{issue_id}/links", post(relations::add_link))
         .route(
             "/{issue_id}/links/{link_id}",

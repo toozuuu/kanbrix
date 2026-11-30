@@ -13,6 +13,7 @@ use crate::{
         state::AppState,
     },
     domain::comments::dto::{CommentResponse, CreateCommentRequest},
+    domain::notifications::mentions::{notify_new_mentions, MentionTarget},
 };
 
 #[utoipa::path(get,path="/api/v1/issues/{issue_id}/comments",params(("issue_id"=Uuid,Path,description="issue id")),responses((status=200,body=[CommentResponse])))]
@@ -120,9 +121,9 @@ pub async fn create_comment(
         .map_err(|e| AppError::ValidationError(e.to_string()))?;
 
     // Verify membership
-    let membership = sqlx::query_scalar::<_, String>(
+    let (membership, project_id, issue_title): (String, Uuid, String) = sqlx::query_as(
         r#"
-        SELECT wm.role
+        SELECT wm.role, p.id, i.title
         FROM issues i
         JOIN projects p ON i.project_id = p.id
         JOIN workspace_members wm ON p.workspace_id = wm.workspace_id
@@ -133,14 +134,13 @@ pub async fn create_comment(
     .bind(auth_user.id)
     .fetch_optional(&state.pool)
     .await
-    .map_err(AppError::DatabaseError)?;
-
-    let membership =
-        membership.ok_or_else(|| AppError::NotFound("Issue not found or access denied".into()))?;
+    .map_err(AppError::DatabaseError)?
+    .ok_or_else(|| AppError::NotFound("Issue not found or access denied".into()))?;
     let role = WorkspaceRole::parse(&membership)
         .ok_or_else(|| AppError::Internal("Unknown workspace role in database".into()))?;
     authorize_comment_creation(&role)?;
 
+    let mut tx = state.pool.begin().await?;
     let row = sqlx::query!(
         r#"
         INSERT INTO comments (issue_id, author_id, body)
@@ -151,9 +151,24 @@ pub async fn create_comment(
         auth_user.id,
         payload.body
     )
-    .fetch_one(&state.pool)
+    .fetch_one(&mut *tx)
     .await
     .map_err(AppError::DatabaseError)?;
+
+    notify_new_mentions(
+        &mut tx,
+        auth_user.id,
+        project_id,
+        MentionTarget::Comment {
+            issue_id,
+            id: row.id,
+            title: &issue_title,
+        },
+        "",
+        &row.body,
+    )
+    .await?;
+    tx.commit().await?;
 
     Ok((
         StatusCode::CREATED,

@@ -203,11 +203,26 @@ export const api = {
         request<void>(`/projects/${projectId}/docs/${docId}`, {
           method: "DELETE",
         }),
+      versions: (projectId: string, docId: string) =>
+        request<import("../types").ProjectDocVersion[]>(
+          `/projects/${projectId}/docs/${docId}/versions`,
+        ),
+      restoreVersion: (projectId: string, docId: string, versionId: string) =>
+        request<import("../types").ProjectDoc>(
+          `/projects/${projectId}/docs/${docId}/versions/${versionId}/restore`,
+          { method: "POST" },
+        ),
     },
   },
 
   // Issues
   issues: {
+    automation: (issueId: string) => request<{
+      id: number;
+      event: string;
+      status: "feed" | "delivered" | "failed" | "pending";
+      created_at: string;
+    }[]>(`/issues/${issueId}/automation`),
     deadlines: (projectId: string, today: string, onlyMine: boolean) => {
       const params = new URLSearchParams({ today, only_mine: String(onlyMine) });
       return request<{

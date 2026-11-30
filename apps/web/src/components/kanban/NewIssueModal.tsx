@@ -48,6 +48,12 @@ export function NewIssueModal({
     queryFn: () => api.projects.get(currentProject!.id),
     enabled: isOpen && !!currentProject && !suppliedStatuses.length,
   });
+  const workspaceId = currentProject?.workspace_id;
+  const members = useQuery({
+    queryKey: ["workspace-members", workspaceId],
+    queryFn: () => api.workspaces.members(workspaceId!),
+    enabled: isOpen && !!workspaceId,
+  });
   const statuses = suppliedStatuses.length ? suppliedStatuses : workflow.data?.statuses ?? [];
   const [chosenStatus, setStatusId] = useState("");
   const statusId = [chosenStatus, initialStatusId, statuses[0]?.id]
@@ -137,7 +143,14 @@ export function NewIssueModal({
           required
         />
 
-        <MarkdownEditor label={"Description (optional)"} value={description} onChange={setDescription} defaultMode="rich"/>
+        <MarkdownEditor
+          label="Description (optional)"
+          value={description}
+          onChange={setDescription}
+          defaultMode="rich"
+          mentionMembers={members.data ?? []}
+          disabled={isLoading}
+        />
 
         <fieldset className="space-y-3 rounded-lg border border-border bg-secondary/40 px-4 pb-4">
           <legend className="px-1 text-sm font-semibold"><SlidersHorizontal size={14} className="mr-2 inline text-primary" />{"Issue details"}</legend>

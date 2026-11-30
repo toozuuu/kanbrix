@@ -1,5 +1,6 @@
 pub mod dto;
 pub mod handlers;
+pub(crate) mod mentions;
 
 use crate::common::state::AppState;
 use axum::{
