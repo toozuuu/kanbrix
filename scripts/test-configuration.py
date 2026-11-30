@@ -1,11 +1,14 @@
 """Exercise organization configuration against the disposable Compose stack."""
 import json
+import os
 import secrets
 from http.cookiejar import CookieJar
 from urllib.error import HTTPError
-from urllib.parse import parse_qs, urlsplit
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 from uuid import uuid4
+
+
+ORIGIN = os.environ.get("KANBRIX_TEST_ORIGIN", "http://localhost:5173")
 
 
 def account(register=True):
@@ -16,7 +19,7 @@ def account(register=True):
         if token:
             headers["Authorization"] = "Bearer " + token
         data = json.dumps(body).encode() if body is not None else None
-        req = Request("http://localhost:5173/api/v1" + path, data=data, headers=headers, method=method)
+        req = Request(ORIGIN + "/api/v1" + path, data=data, headers=headers, method=method)
         with client.open(req, timeout=10) as res:
             result = res.read()
             return json.loads(result) if result else None
@@ -37,26 +40,32 @@ def reject(status, fn):
 
 def main():
     admin, outsider = account(), account()
-    ws = "/workspaces/" + admin("/workspaces")[0]["id"]
+    workspace_id = admin("/workspaces")[0]["id"]
+    ws = "/workspaces/" + workspace_id
     invitee = account(register=False)
     email = secrets.token_hex(8) + "@example.test"
     signup = {"name": "Invited account", "email": email, "password": secrets.token_urlsafe(24)}
     route = ws + "/invitations"
-    old_link = admin(route, "POST", {"email": email, "role": "Member"})["invitation_link"]
+    admin(route, "POST", {"email": email, "role": "Member"})
     invitation = admin(route, "POST", {"email": email, "role": "Viewer"})
-    old_token = parse_qs(urlsplit(old_link).fragment)["invite"][0]
-    token = parse_qs(urlsplit(invitation["invitation_link"]).fragment)["invite"][0]
-    assert token != old_token and not invitation["email_sent"]
-    reject(400, lambda: invitee("/auth/register", "POST", {**signup, "invitation_token": old_token}))
-    reject(400, lambda: invitee("/auth/register", "POST", {
-        **signup, "email": "wrong-" + email, "invitation_token": token,
-    }))
-    accepted = invitee("/auth/register", "POST", {**signup, "invitation_token": token})
-    assert accepted["joined_workspace_id"] == ws.split("/")[-1]
+    assert not invitation["email_sent"] and not invitation["notified_existing_user"]
+    invitee("/auth/register", "POST", signup)
+    assert all(row["id"] != workspace_id for row in invitee("/workspaces"))
+    notifications = [
+        row for row in invitee("/notifications")
+        if row["type"] == "workspace.invitation" and row["payload"]["workspace_id"] == workspace_id
+    ]
+    assert len(notifications) == 1
+    notification = notifications[0]
+    assert notification["read_at"] is None and notification["payload"]["role"] == "Viewer"
+    accept = "/invitations/" + notification["payload"]["invitation_id"] + "/accept"
+    reject(400, lambda: outsider(accept, "POST"))
+    accepted = invitee(accept, "POST")
+    assert accepted["id"] == workspace_id and accepted["role"] == "Viewer"
+    assert any(row["id"] == workspace_id and row["role"] == "Viewer" for row in invitee("/workspaces"))
     assert any(row["email"] == email and row["role"] == "Viewer" for row in admin(ws + "/members"))
-    reject(400, lambda: invitee("/auth/login", "POST", {
-        "email": email, "password": signup["password"], "invitation_token": token,
-    }))
+    assert any(row["id"] == notification["id"] and row["read_at"] for row in invitee("/notifications"))
+    reject(400, lambda: invitee(accept, "POST"))
     config = ws + "/configuration"
     original = admin(config)
     draft = json.loads(json.dumps(original))
