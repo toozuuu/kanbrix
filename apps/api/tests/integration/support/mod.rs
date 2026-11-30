@@ -1,6 +1,12 @@
-use axum::Router;
+use axum::{
+    body::{to_bytes, Body},
+    http::{header, Method, Request, StatusCode},
+    Router,
+};
 use rusttrack_api::{common::state::AppState, config::AppConfig, routes::create_router};
+use serde_json::Value;
 use sqlx::{postgres::PgPoolOptions, PgPool};
+use tower::ServiceExt;
 use uuid::Uuid;
 
 pub struct Fixture {
@@ -37,6 +43,42 @@ pub fn test_router(pool: PgPool) -> Router {
         cookie_secure: false,
     };
     create_router(AppState::new(pool, config))
+}
+
+pub async fn json_request(
+    app: &Router,
+    token: &str,
+    method: Method,
+    path: &str,
+    payload: Value,
+    expected: StatusCode,
+) -> Value {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(payload.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    assert_eq!(
+        status,
+        expected,
+        "{path}: {}",
+        String::from_utf8_lossy(&body)
+    );
+    if body.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&body).unwrap()
+    }
 }
 
 pub async fn fixture(pool: &PgPool, role: &str) -> Fixture {

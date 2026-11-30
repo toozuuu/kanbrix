@@ -337,6 +337,7 @@ export default function ProtectedLayout() {
             onClose={closeSelectedIssue}
             issue={selectedIssue}
             linkedCommentId={isLinkedIssuePage ? linkedCommentId : undefined}
+            onConnectCodingTool={() => setIsMcpConnectOpen(true)}
             statuses={detailProject.id === currentProject?.id && !isLinkedIssuePage ? statuses : detailProject.statuses ?? []}
             onIssueUpdated={(updated) => {
               updateSelectedIssue(updated);

@@ -1,48 +1,7 @@
-use super::support::{cleanup, fixture, test_pool, test_router};
-use axum::{
-    body::{to_bytes, Body},
-    http::{header, Method, Request, StatusCode},
-    Router,
-};
+use super::support::{cleanup, fixture, json_request as request, test_pool, test_router};
+use axum::http::{Method, StatusCode};
 use serde_json::{json, Value};
-use tower::ServiceExt;
 use uuid::Uuid;
-
-async fn request(
-    app: &Router,
-    token: &str,
-    method: Method,
-    path: &str,
-    payload: Value,
-    expected: StatusCode,
-) -> Value {
-    let response = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method(method)
-                .uri(path)
-                .header(header::AUTHORIZATION, format!("Bearer {token}"))
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(payload.to_string()))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let status = response.status();
-    let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    assert_eq!(
-        status,
-        expected,
-        "{path}: {}",
-        String::from_utf8_lossy(&body)
-    );
-    if body.is_empty() {
-        Value::Null
-    } else {
-        serde_json::from_slice(&body).unwrap()
-    }
-}
 
 #[tokio::test]
 async fn new_mentions_notify_only_workspace_recipients_with_content_links() {
