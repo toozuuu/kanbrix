@@ -91,10 +91,15 @@ export function getTypeBadge(type: string) {
   switch (type.toLowerCase()) {
     case "bug":
       return { label: "Bug", color: "text-rose-700 dark:text-rose-300 bg-rose-500/10 border-rose-500/20" };
+    case "defect":
+      return { label: "Defect", color: "text-amber-800 dark:text-amber-300 bg-amber-500/10 border-amber-500/20" };
     case "story":
       return { label: "Story", color: "text-emerald-800 dark:text-emerald-300 bg-emerald-500/10 border-emerald-500/20" };
     case "epic":
       return { label: "Epic", color: "text-purple-700 dark:text-purple-300 bg-purple-500/10 border-purple-500/20" };
+    case "sub-task":
+    case "subtask":
+      return { label: "Sub-task", color: "text-sky-800 dark:text-sky-300 bg-sky-500/10 border-sky-500/20" };
     case "task":
     default:
       return { label: type, color: "text-sky-800 dark:text-sky-300 bg-sky-500/10 border-sky-500/20" };

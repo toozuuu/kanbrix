@@ -3,6 +3,7 @@ import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { useLayoutEffect, useRef, useState } from "react";
 import { Issue, IssueStatus } from "../../types";
 import { IssueCard } from "./IssueCard";
+import { InlineIssueCreate } from "./InlineIssueCreate";
 import { cn } from "../../lib/utils";
 import { Plus, Pencil } from "lucide-react";
 import { useConfiguration } from "../../context/useConfiguration";
@@ -25,6 +26,9 @@ interface KanbanColumnProps {
   onMoveIssue?: (issue: Issue, statusId: string) => void;
   onIssueClick: (issue: Issue) => void;
   onAddIssueToStatus?: (statusId: string) => void;
+  onIssueCreated: () => void;
+  dragging: boolean;
+  groupBy?: "assignee" | "priority";
   onEditColumn?: (statusId: string, patch: { name: string; category: string }) => Promise<void>;
   columnBusy?: boolean;
 }
@@ -36,6 +40,9 @@ export function KanbanColumn({
   issues, loadMore, loadingMore, statuses, movingIssueIds, onMoveIssue,
   onIssueClick,
   onAddIssueToStatus,
+  onIssueCreated,
+  dragging,
+  groupBy,
   onEditColumn,
   columnBusy,
 }: KanbanColumnProps) {
@@ -67,6 +74,7 @@ export function KanbanColumn({
     measure();
 
     const observer = new ResizeObserver(measure);
+    observer.observe(list);
     visibleCards.forEach(card => observer.observe(card));
     return () => observer.disconnect();
   }, [issues, needsScroll]);
@@ -79,7 +87,7 @@ export function KanbanColumn({
 
   return (
     <section data-drop-active={isOver || undefined} ref={setNodeRef} aria-label={status.name} className={cn(
-      "motion-board-column flex w-[min(17rem,78vw)] shrink-0 flex-col rounded-[var(--card-radius)] border border-border/75 bg-secondary/45 shadow-[var(--shadow-sm)] transition-colors",
+      "motion-board-column cursor-default flex w-[min(17rem,78vw)] shrink-0 flex-col rounded-[var(--card-radius)] border border-border/75 bg-secondary/45 shadow-[var(--shadow-sm)] transition-colors",
       overWip && "border-amber-500/70 bg-amber-500/[0.04]",
       isOver && "border-primary/50 bg-primary/5 ring-2 ring-primary/15",
     )}>
@@ -169,10 +177,13 @@ export function KanbanColumn({
         className={cn("min-h-3", needsScroll && "overflow-y-auto")}
         style={needsScroll ? { maxHeight: scrollHeight } : undefined}
       >
-        <div ref={cardList} className="relative space-y-2 px-2 py-1">
+        <div ref={cardList} className={cn("relative space-y-2 px-2 pb-1", onAddIssueToStatus && issues.length ? "pt-4" : "pt-1")}>
           <SortableContext items={issues.map((i) => i.id)} strategy={verticalListSortingStrategy}>
             {issues.map((issue) => (
-              <IssueCard key={issue.id} issue={issue} onClick={onIssueClick} statuses={statuses} onMove={onMoveIssue} moving={movingIssueIds?.has(issue.id)} />
+              <div key={issue.id} className="relative">
+                {onAddIssueToStatus && <InlineIssueCreate issue={issue} dragging={dragging} groupBy={groupBy} onCreated={onIssueCreated} />}
+                <IssueCard issue={issue} onClick={onIssueClick} statuses={statuses} onMove={onMoveIssue} moving={movingIssueIds?.has(issue.id)} />
+              </div>
             ))}
           </SortableContext>
 

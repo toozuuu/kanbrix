@@ -24,6 +24,8 @@ interface FilterBarProps {
   onSelectedLabelsChange: (labelIds: string[]) => void;
   additionalFilters: ReactNode;
   additionalActiveFilters: number;
+  memberFilter?: ReactNode;
+  hasMemberFilters?: boolean;
   onClear: () => void;
 }
 
@@ -31,7 +33,7 @@ export function FilterBar({
   search, onSearchChange, priority, onPriorityChange, type, onTypeChange,
   assignment, onAssignmentChange, recentlyUpdated, onRecentlyUpdatedChange,
   overdue, onOverdueChange, selectedLabels, onSelectedLabelsChange,
-  additionalFilters, additionalActiveFilters, onClear,
+  additionalFilters, additionalActiveFilters, memberFilter, hasMemberFilters, onClear,
 }: FilterBarProps) {
   const [showMore, setShowMore] = useState(false);
   const advancedId = useId();
@@ -44,7 +46,7 @@ export function FilterBar({
     enabled: !!currentWorkspace && !!currentProject,
   });
   const advancedCount = [priority, type, overdue, recentlyUpdated, selectedLabels.length > 0].filter(Boolean).length + additionalActiveFilters;
-  const hasFilters = Boolean(search || assignment || advancedCount);
+  const hasFilters = Boolean(search || assignment || hasMemberFilters || advancedCount);
 
   return (
     <div className="rounded-xl border border-border/75 bg-card px-3 py-2.5">
@@ -65,6 +67,7 @@ export function FilterBar({
           <option value="mine">Assigned to me</option>
           <option value="unassigned">Unassigned</option>
         </SelectBox>
+        {memberFilter}
         <button type="button" aria-expanded={showMore} aria-controls={advancedId} onClick={() => setShowMore(open => !open)}
           className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-input px-2.5 text-sm font-medium hover:bg-accent aria-expanded:bg-accent">
           <SlidersHorizontal size={14} aria-hidden="true" />

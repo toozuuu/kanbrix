@@ -4,7 +4,10 @@ import { Button } from "../ui/Button";
 import { Avatar } from "../ui/Avatar";
 import { api } from "../../lib/api";
 import { useToast } from "../ui/Toast";
-import { getPriorityColor, getTypeBadge } from "../../lib/utils";
+import { useWorkspace } from "../../context/WorkspaceContext";
+import { useConfiguration } from "../../context/useConfiguration";
+import { getPriorityColor } from "../../lib/utils";
+import { IssueTypeBadge } from "../issues/IssueTypeIcon";
 import { Play, CheckCircle2, Layers, Plus } from "lucide-react";
 import { LabelBadge } from "../ui/LabelBadge";
 
@@ -26,6 +29,13 @@ export function SprintPlanning({
   onOpenNewIssue,
 }: SprintPlanningProps) {
   const { toast } = useToast();
+  const { currentWorkspace } = useWorkspace();
+  const restrictions = useConfiguration().data?.configuration?.restrictions;
+  const role = currentWorkspace?.role;
+  const canManageSprints =
+    !!role && role !== "Viewer" && (role === "Owner" || !restrictions?.[role]?.includes("manage_sprints"));
+  const canEditIssues =
+    !!role && role !== "Viewer" && (role === "Owner" || !restrictions?.[role]?.includes("edit_issues"));
 
   const handleStartSprint = async (sprintId: string) => {
     try {
@@ -79,11 +89,24 @@ export function SprintPlanning({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={onOpenNewSprint} className="gap-1.5">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onOpenNewSprint}
+            disabled={!canManageSprints}
+            title={!canManageSprints ? "You do not have permission to manage sprints" : undefined}
+            className="gap-1.5"
+          >
             <Plus className="h-3.5 w-3.5" />
             <span>New Sprint</span>
           </Button>
-          <Button size="sm" onClick={onOpenNewIssue} className="gap-1.5">
+          <Button
+            size="sm"
+            onClick={onOpenNewIssue}
+            disabled={!canEditIssues}
+            title={!canEditIssues ? "You do not have permission to create issues" : undefined}
+            className="gap-1.5"
+          >
             <Plus className="h-3.5 w-3.5" />
             <span>New Issue</span>
           </Button>
@@ -104,6 +127,8 @@ export function SprintPlanning({
             <Button
               size="sm"
               variant="outline"
+              disabled={!canManageSprints}
+              title={!canManageSprints ? "You do not have permission to manage sprints" : undefined}
               onClick={() => handleCompleteSprint(activeSprint.id)}
               className="gap-1.5 text-xs border-primary/40 hover:bg-primary/10 hover:border-primary/50"
             >
@@ -173,6 +198,8 @@ export function SprintPlanning({
               <Button
                 size="sm"
                 variant="outline"
+                disabled={!canManageSprints}
+                title={!canManageSprints ? "You do not have permission to manage sprints" : undefined}
                 onClick={() => handleStartSprint(sprint.id)}
                 className="gap-1.5 text-xs"
               >
@@ -244,7 +271,6 @@ export function SprintPlanning({
         <div className="space-y-1.5">
           {backlogIssues.map((issue) => {
             const priorityStyle = getPriorityColor(issue.priority);
-            const typeBadge = getTypeBadge(issue.type);
 
             return (
               <div
@@ -254,9 +280,7 @@ export function SprintPlanning({
               >
                 <div className="flex flex-col gap-1 truncate">
                   <div className="flex items-center gap-2.5">
-                    <span className={`px-1.5 py-0.5 rounded border text-xs font-semibold ${typeBadge.color}`}>
-                      {typeBadge.label}
-                    </span>
+                    <IssueTypeBadge type={issue.type} />
                     <span className="font-mono font-semibold text-primary">{issue.identifier}</span>
                     <span className="font-medium text-foreground truncate">{issue.title}</span>
                   </div>
@@ -277,6 +301,7 @@ export function SprintPlanning({
                   {/* Move to sprint selector */}
                   {sprints.length > 0 && (
                     <SelectBox aria-label={`Move ${issue.title} to sprint`}
+                      disabled={!canEditIssues}
                       onClick={(e) => e.stopPropagation()}
                       onChange={(e) => {
                         const targetSprintId = e.target.value || null;

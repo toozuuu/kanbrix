@@ -2,10 +2,10 @@ import { ProjectSpinner } from "../ui/ProjectSpinner";
 import { SelectBox } from "../ui/SelectBox";
 import { useWorkflow } from "../../context/useWorkflow";
 import { useState } from "react";
-import { NavLink } from "react-router-dom";
+import { Link, NavLink } from "react-router-dom";
 import {
   LayoutDashboard, Kanban, ListTodo, FolderKanban, Users, Settings, LogOut, UserCheck,
-  Moon, Sun, Laptop, PanelLeftClose, PanelLeftOpen, Layers3,
+  Moon, Sun, Laptop, PanelLeftClose, PanelLeftOpen, Layers3, FileText,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useWorkspace } from "../../context/WorkspaceContext";
@@ -20,6 +20,7 @@ const groups = [
     { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
     { label: "Board", href: "/kanban", icon: Kanban },
     { label: "Backlog & sprints", href: "/backlog", icon: ListTodo },
+    { label: "Docs", href: "/docs", icon: FileText },
   ] },
   { label: "Workspace", items: [
     { label: "My Work", href: "/my-work", icon: UserCheck },
@@ -120,9 +121,20 @@ export function Sidebar({ collapsed, onCollapsedChange }: {
             </button>)}
           </div>}
           {user && <div className="flex items-center justify-center gap-2">
-            {!collapsed && <><Avatar name={user.name} src={user.avatar_url} size="md"/><div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold">{user.name}</p><p className="truncate text-xs text-muted-foreground">{user.email}</p>
-            </div></>}
+            {!collapsed && (
+              <Link
+                to="/settings?view=personal"
+                onClick={closeMobileNavigation}
+                title="Personal settings"
+                className="flex min-w-0 flex-1 items-center gap-2 rounded-md p-1 transition-colors hover:bg-secondary/70"
+              >
+                <Avatar name={user.name} src={user.avatar_url} size="md" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold">{user.name}</p>
+                  <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+                </div>
+              </Link>
+            )}
             <button onClick={() => setShowLogoutConfirm(true)} title="Log out" className="grid h-9 w-9 place-items-center rounded-md text-muted-foreground hover:bg-secondary hover:text-destructive"><LogOut size={16}/></button>
           </div>}
         </footer>

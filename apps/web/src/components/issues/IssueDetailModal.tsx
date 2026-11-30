@@ -1,4 +1,5 @@
 import { ProjectLabelPicker } from "./ProjectLabelPicker";
+import { IssueTypeIcon } from "./IssueTypeIcon";
 import { IssueRelationsPanel } from "./IssueRelationsPanel";
 import { ConfirmAction } from "../ui/ActionDialogs";
 import { SelectBox } from "../ui/SelectBox";
@@ -9,6 +10,7 @@ import { Attachments } from "./Attachments";
 import { Markdown, MarkdownEditor } from "../MarkdownEditor";
 import React, { useMemo, useState, useEffect } from "react";
 import { useIssueForm } from "../../context/useIssueForm";
+import { useConfiguration } from "../../context/useConfiguration";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { CustomFields } from "../CustomFields";
 import type { Values } from "../../types/configuration";
@@ -97,9 +99,12 @@ export function IssueDetailModal({
   onIssueDeleted,
 }: IssueDetailModalProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
-    const cfg = useIssueForm();
+  const cfg = useIssueForm();
+  const restrictions = useConfiguration().data?.configuration?.restrictions;
   const { currentWorkspace } = useWorkspace();
   const { user } = useAuth();
+  const role = currentWorkspace?.role;
+  const canEditIssues = !!role && role !== "Viewer" && (role === "Owner" || !restrictions?.[role]?.includes("edit_issues"));
   const projectId = issue?.project_id;
   const workspaceId = currentWorkspace?.id;
   const sprints = useQuery({
@@ -137,7 +142,7 @@ export function IssueDetailModal({
   }
 
   function startEditing() {
-    if (!issue) return;
+    if (!issue || !canEditIssues) return;
     const original = createDraft(issue);
     setEditor({ original, draft: { ...original } });
     setSaveError("");
@@ -282,7 +287,12 @@ export function IssueDetailModal({
                 <div className="flex flex-wrap items-center gap-1.5">
                   <MetaChip>{statusName}</MetaChip>
                   <MetaChip>{draft?.priority ?? issue.priority}</MetaChip>
-                  <MetaChip>{draft?.type ?? issue.type}</MetaChip>
+                  <MetaChip>
+                    <span className="inline-flex items-center gap-1">
+                      <IssueTypeIcon type={draft?.type ?? issue.type} className="h-3 w-3" />
+                      <span>{draft?.type ?? issue.type}</span>
+                    </span>
+                  </MetaChip>
                   {draft && isDirty && (
                     <span className="inline-flex items-center rounded-md border border-warning/30 bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning">
                       Unsaved changes
@@ -313,7 +323,14 @@ export function IssueDetailModal({
                     </Button>
                   </>
                 ) : (
-                  <Button type="button" size="sm" className="gap-1.5" onClick={startEditing}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="gap-1.5"
+                    disabled={!canEditIssues}
+                    title={!canEditIssues ? "You do not have permission to edit issues" : undefined}
+                    onClick={startEditing}
+                  >
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                     {"Edit issue"}
                   </Button>
@@ -345,7 +362,7 @@ export function IssueDetailModal({
               <section className="space-y-2 rounded-xl border border-border/70 bg-background/40 p-4">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-sm font-semibold text-foreground">{"Description"}</h3>
-                  {!draft && !issue.description && (
+                  {!draft && !issue.description && canEditIssues && (
                     <button
                       type="button"
                       onClick={startEditing}

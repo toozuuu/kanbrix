@@ -193,6 +193,53 @@ pub async fn list_project_issues(
     Ok(Json(issues))
 }
 
+async fn issue_position_before(
+    tx: &mut sqlx::PgConnection,
+    project_id: Uuid,
+    status_id: Uuid,
+    before_issue_id: Uuid,
+) -> Result<f64, AppError> {
+    let (position, previous) = sqlx::query_as::<_, (f64, Option<f64>)>(
+        "SELECT position, previous_position FROM (
+            SELECT id, position, LAG(position) OVER (ORDER BY position, created_at, id) AS previous_position
+            FROM issues WHERE project_id = $1 AND status_id = $2
+        ) ordered WHERE id = $3",
+    )
+    .bind(project_id)
+    .bind(status_id)
+    .bind(before_issue_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| AppError::BadRequest("The issue you selected is no longer in this column".into()))?;
+
+    let insertion = previous.map_or(position - 1000.0, |previous| {
+        previous / 2.0 + position / 2.0
+    });
+    if insertion.is_finite()
+        && insertion < position
+        && previous.is_none_or(|previous| insertion > previous)
+    {
+        return Ok(insertion);
+    }
+
+    // Keep the existing order when two positions are equal or too close for a midpoint.
+    let (position,) = sqlx::query_as::<_, (f64,)>(
+        "WITH ordered AS (
+            SELECT id, ROW_NUMBER() OVER (ORDER BY position, created_at, id) * 1000.0 AS position
+            FROM issues WHERE project_id = $1 AND status_id = $2
+        ), renumbered AS (
+            UPDATE issues SET position = ordered.position FROM ordered WHERE issues.id = ordered.id
+            RETURNING issues.id, issues.position
+        ) SELECT position FROM renumbered WHERE id = $3",
+    )
+    .bind(project_id)
+    .bind(status_id)
+    .bind(before_issue_id)
+    .fetch_one(tx)
+    .await?;
+    Ok(position - 500.0)
+}
+
 #[utoipa::path(post,path="/api/v1/projects/{project_id}/issues",params(("project_id"=Uuid,Path,description="project id")),request_body=CreateIssueRequest,responses((status=201,body=IssueResponse)))]
 pub async fn create_issue(
     auth_user: AuthenticatedUser,
@@ -267,20 +314,21 @@ pub async fn create_issue(
 
     let issue_number = updated_proj.issue_counter;
 
-    // Get next position in the column
-    let max_pos_row = sqlx::query!(
-        r#"
+    let new_pos = if let Some(before_issue_id) = payload.before_issue_id {
+        issue_position_before(&mut tx, project_id, payload.status_id, before_issue_id).await?
+    } else {
+        let max_pos_row = sqlx::query!(
+            r#"
         SELECT COALESCE(MAX(position), 0.0) as max_pos
         FROM issues
         WHERE status_id = $1
         "#,
-        payload.status_id
-    )
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(AppError::DatabaseError)?;
-
-    let new_pos = max_pos_row.max_pos.unwrap_or(0.0) + 1000.0;
+            payload.status_id
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        max_pos_row.max_pos.unwrap_or(0.0) + 1000.0
+    };
 
     let issue = sqlx::query!(
         r#"

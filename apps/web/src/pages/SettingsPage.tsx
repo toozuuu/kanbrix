@@ -6,6 +6,7 @@ import { BackupSettings } from "../components/system/BackupSettings";
 import React, { useEffect, useRef, useState } from "react";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { useAuth } from "../context/AuthContext";
+import { useConfiguration } from "../context/useConfiguration";
 import { api } from "../lib/api";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
@@ -210,7 +211,10 @@ export function SettingsPage() {
     }
   };
 
-  const canManage = currentWorkspace?.role === "Owner" || currentWorkspace?.role === "Admin";
+  const restrictions = useConfiguration().data?.configuration?.restrictions;
+  const role = currentWorkspace?.role;
+  const canManage =
+    role === "Owner" || (role === "Admin" && !restrictions?.[role]?.includes("manage_settings"));
 
   const available = sections.filter(({ id }) =>
     (id !== "integrations" || canManage) && (id !== "organization" || currentWorkspace),

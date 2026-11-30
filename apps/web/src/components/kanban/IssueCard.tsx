@@ -4,7 +4,8 @@ import { Issue, IssueStatus } from "../../types";
 import { Avatar } from "../ui/Avatar";
 import { LabelBadge } from "../ui/LabelBadge";
 import { SelectBox } from "../ui/SelectBox";
-import { cn, formatDate, getPriorityColor, getTypeBadge } from "../../lib/utils";
+import { cn, formatDate, getPriorityColor } from "../../lib/utils";
+import { IssueTypeBadge } from "../issues/IssueTypeIcon";
 import { Calendar, GripVertical, UserRound } from "lucide-react";
 
 interface IssueCardProps {
@@ -59,7 +60,6 @@ export function IssueCard({ issue, onClick, statuses, onMove, moving, isOverlay 
   };
 
   const priorityStyle = getPriorityColor(issue.priority);
-  const typeBadge = getTypeBadge(issue.type);
   const issueSummary = <>
     <span className="block line-clamp-3 break-words text-sm font-medium leading-snug text-foreground">{issue.title}</span>
     <span className="block pt-1 font-mono text-xs text-muted-foreground">{issue.identifier}</span>
@@ -69,6 +69,7 @@ export function IssueCard({ issue, onClick, statuses, onMove, moving, isOverlay 
     <div
       ref={setNodeRef}
       style={style}
+      data-issue-card
       aria-hidden={isOverlay || undefined}
       className={cn(
         "relative flex flex-col gap-2.5 rounded-xl border border-border/75 bg-card p-3 shadow-[var(--shadow-sm)] transition-colors hover:border-primary/45",
@@ -119,7 +120,7 @@ export function IssueCard({ issue, onClick, statuses, onMove, moving, isOverlay 
       )}
 
       <div className="flex flex-wrap items-center gap-1.5 border-t border-border/40 pt-2 text-xs">
-        <span className={cn("rounded border px-1.5 font-medium", typeBadge.color)}>{typeBadge.label}</span>
+        <IssueTypeBadge type={issue.type} className="py-0" />
         <div className="ml-auto flex items-center gap-1.5">
           {issue.story_points != null && (
             <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground" title="Story points">

@@ -1,3 +1,4 @@
+pub mod docs;
 pub mod dto;
 pub mod handlers;
 pub mod workflow;
@@ -10,6 +11,14 @@ use axum::{
 
 pub fn routes() -> Router<AppState> {
     Router::new()
+        .route(
+            "/{project_id}/docs",
+            get(docs::list).post(docs::create),
+        )
+        .route(
+            "/{project_id}/docs/{doc_id}",
+            axum::routing::patch(docs::update).delete(docs::remove),
+        )
         .route(
             "/{project_id}/workflow",
             get(workflow::read).put(workflow::publish),
