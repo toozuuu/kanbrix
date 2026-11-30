@@ -11,10 +11,12 @@ export function IssueRelationsPanel({
   issue,
   statuses,
   onChanged,
+  readOnly,
 }: {
   issue: Issue;
   statuses: IssueStatus[];
   onChanged: () => void;
+  readOnly: boolean;
 }) {
   const client = useQueryClient();
   const { toast } = useToast();
@@ -111,7 +113,7 @@ export function IssueRelationsPanel({
             ))}
           </ul>
         )}
-        <form onSubmit={(e) => void handleAddSubtask(e)} className="flex gap-1.5">
+        {!readOnly && <form onSubmit={(e) => void handleAddSubtask(e)} className="flex gap-1.5">
           <input
             aria-label="New subtask title"
             placeholder="Add subtask…"
@@ -123,7 +125,7 @@ export function IssueRelationsPanel({
             <Plus className="h-3 w-3" aria-hidden="true" />
             <span>Add</span>
           </Button>
-        </form>
+        </form>}
       </div>
 
       {/* Linked Issues */}
@@ -146,19 +148,19 @@ export function IssueRelationsPanel({
                   <span className="font-mono text-primary shrink-0">{lk.identifier}</span>
                   <span className="truncate font-medium">{lk.title}</span>
                 </div>
-                <button
+                {!readOnly && <button
                   type="button"
                   aria-label={`Remove link to ${lk.identifier}`}
                   onClick={() => void handleRemoveLink(lk.id)}
                   className="text-muted-foreground hover:text-destructive shrink-0"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
+                </button>}
               </li>
             ))}
           </ul>
         )}
-        <form onSubmit={(e) => void handleAddLink(e)} className="flex flex-wrap gap-1.5">
+        {!readOnly && <form onSubmit={(e) => void handleAddLink(e)} className="flex flex-wrap gap-1.5">
           <SelectBox
             aria-label="Link type"
             value={linkType}
@@ -179,7 +181,7 @@ export function IssueRelationsPanel({
           <Button type="submit" size="xs" variant="secondary" isLoading={addingLink} className="h-9">
             Link
           </Button>
-        </form>
+        </form>}
       </div>
     </div>
   );

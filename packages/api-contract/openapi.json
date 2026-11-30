@@ -1,7 +1,7 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "RustTrack API",
+    "title": "Kanbrix API",
     "description": "High-performance modular monolith issue tracking API",
     "version": "0.1.0"
   },

@@ -133,10 +133,14 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function IssueProjectScope({ project, children }: { project: Project; children: React.ReactNode }) {
-  const workspace = useWorkspace();
+export function IssueProjectScope({ project, workspace, children }: {
+  project: Project;
+  workspace?: Workspace;
+  children: React.ReactNode;
+}) {
+  const context = useWorkspace();
   return (
-    <WorkspaceContext.Provider value={{ ...workspace, currentProject: project }}>
+    <WorkspaceContext.Provider value={{ ...context, currentProject: project, currentWorkspace: workspace ?? context.currentWorkspace }}>
       {children}
     </WorkspaceContext.Provider>
   );

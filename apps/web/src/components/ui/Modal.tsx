@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 export interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onKeyDown?: React.KeyboardEventHandler<HTMLDialogElement>;
   title: string;
   description?: string;
   children: React.ReactNode;
@@ -14,6 +15,7 @@ export interface ModalProps {
 export function Modal({
   isOpen,
   onClose,
+  onKeyDown,
   title,
   description,
   children,
@@ -41,7 +43,12 @@ export function Modal({
 
   return (
     <dialog ref={dialog} aria-labelledby={titleId}
-      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onKeyDown={onKeyDown}
+      onCancel={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }}
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
       className={cn("m-auto max-h-[90dvh] overflow-y-auto w-[calc(100%-2rem)] rounded-[var(--modal-radius)] border border-border/80 bg-card text-foreground shadow-[var(--shadow-2xl)] focus:outline-none backdrop:bg-black/50 backdrop:backdrop-blur-sm motion-dialog", maxWidths[maxWidth])}>
       <div className="p-5 sm:p-7">

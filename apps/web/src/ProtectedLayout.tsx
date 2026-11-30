@@ -1,11 +1,11 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {LanguageSync} from "./context/LanguageSync";
-import {api} from "./lib/api";
-import {useToast} from "./components/ui/Toast";
+import {api, ApiError} from "./lib/api";
+import { issueIdFromLink, issuePath } from "./lib/issueLinks";
 import { useWorkflow } from "./context/useWorkflow";
 import { useConfiguration } from "./context/useConfiguration";
 import { useState, useEffect, useMemo, useCallback, lazy, Suspense } from "react";
-import { Routes, Route, Navigate, useMatch, useNavigate } from "react-router-dom";
+import { Routes, Route, Navigate, Link, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
 import { IssueProjectScope, useWorkspace } from "./context/WorkspaceContext";
 
@@ -49,6 +49,7 @@ export default function ProtectedLayout() {
   const [isCreateIssueOpen, setIsCreateIssueOpen] = useState(false);
   const [initialStatusId, setInitialStatusId] = useState<string | undefined>();
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const closeCommandPalette = useCallback(() => setIsCommandPaletteOpen(false), []);
   const [isKeyboardShortcutsOpen, setIsKeyboardShortcutsOpen] = useState(false);
   const [issueSelection, setIssueSelection] = useState<IssueSelection | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -68,8 +69,23 @@ export default function ProtectedLayout() {
     setRefreshKey(key => key + 1);
   }, [client]);
 
-  const {toast}=useToast();
   const navigate = useNavigate();
+  const location = useLocation();
+  const isLinkedIssuePage = useMatch("/issues/:issueId") !== null;
+  const linkedIssueId = issueIdFromLink(location.pathname, location.search);
+  const linkedIssue = useQuery({
+    queryKey: ["linked-issue", user?.id, linkedIssueId],
+    queryFn: async () => {
+      const issue = await api.issues.get(linkedIssueId!);
+      const project = await api.projects.get(issue.project_id);
+      const workspace = await api.workspaces.get(project.workspace_id);
+      return { issue, project, workspace };
+    },
+    enabled: !!user && isLinkedIssuePage && !!linkedIssueId,
+  });
+  const linkedIssueUnavailable = linkedIssue.error instanceof ApiError &&
+    [401, 403, 404].includes(linkedIssue.error.status);
+  const linkedIssueData = linkedIssueUnavailable ? undefined : linkedIssue.data;
   const isProjectsPage = useMatch("/projects") !== null;
   const isSettingsPage = useMatch("/settings") !== null;
   const isMyWorkPage = useMatch("/my-work") !== null;
@@ -79,20 +95,24 @@ export default function ProtectedLayout() {
 
   const workspaceId = currentWorkspace?.id;
   let detailProject: Project | null = null;
-  if (issueSelection && issueSelection.workspaceId === workspaceId) {
+  if (isLinkedIssuePage && linkedIssueData) {
+    detailProject = linkedIssueData.project;
+  } else if (!isLinkedIssuePage && issueSelection && issueSelection.workspaceId === workspaceId) {
     if (currentProject?.id === issueSelection.issue.project_id) {
       detailProject = currentProject;
     } else if (isMyWorkPage && issueSelection.project?.id === issueSelection.issue.project_id) {
       detailProject = issueSelection.project;
     }
   }
-  const selectedIssue = detailProject ? issueSelection?.issue : undefined;
+  const selectedIssue = isLinkedIssuePage
+    ? linkedIssueData?.issue
+    : detailProject ? issueSelection?.issue : undefined;
 
   useEffect(() => {
-    if (issueSelection && !detailProject) {
+    if (issueSelection && (isLinkedIssuePage || !detailProject)) {
       setIssueSelection(current => current === issueSelection ? null : current);
     }
-  }, [issueSelection, detailProject]);
+  }, [issueSelection, detailProject, isLinkedIssuePage]);
   useEffect(() => setIsCreateIssueOpen(false), [currentProject?.id, currentWorkspace?.id]);
 
   function openIssueDetails(issue: Issue, project?: Project) {
@@ -101,7 +121,17 @@ export default function ProtectedLayout() {
   }
 
   function updateSelectedIssue(issue: Issue) {
+    if (isLinkedIssuePage) {
+      client.setQueryData<typeof linkedIssue.data>(["linked-issue", user?.id, linkedIssueId], current =>
+        current?.issue.id === issue.id ? { ...current, issue } : current);
+      return;
+    }
     setIssueSelection(current => current?.issue.id === issue.id ? { ...current, issue } : current);
+  }
+
+  function closeSelectedIssue() {
+    setIssueSelection(null);
+    if (isLinkedIssuePage) navigate("/kanban", { replace: true });
   }
 
   // Keyboard shortcuts handler (Jira-like hotkeys)
@@ -148,17 +178,6 @@ export default function ProtectedLayout() {
         return;
       }
 
-      // `l` - Assign selected issue to yourself (with selected issue open)
-      if(e.key==="l" && selectedIssue && !isCommandPaletteOpen){
-        e.preventDefault();
-        void api.issues.update(selectedIssue.id,{assignee_id:user.id}).then(updated=>{
-          updateSelectedIssue(updated);
-          refreshIssueViews();
-          toast("Issue assigned to you","success");
-        }).catch(()=>toast("Could not assign issue","error"));
-        return;
-      }
-
       // `/` - Open Command Palette with focus on search
       if(e.key==="/" && !isCommandPaletteOpen && !isCreateIssueOpen && !selectedIssue && !document.querySelector("dialog[open],[role=dialog]")){
         e.preventDefault();
@@ -168,7 +187,7 @@ export default function ProtectedLayout() {
     }
     window.addEventListener("keydown",shortcut);
     return ()=>window.removeEventListener("keydown",shortcut);
-  },[user,currentProject,selectedIssue,isCreateIssueOpen,isCommandPaletteOpen,toast,navigate]);
+  },[user,currentProject,selectedIssue,isCreateIssueOpen,isCommandPaletteOpen,navigate]);
   const handleOpenCreateIssue = useCallback((statusId?: string) => {
     setInitialStatusId(statusId);
     setIsCreateIssueOpen(true);
@@ -195,7 +214,11 @@ export default function ProtectedLayout() {
   }
 
   if (!user) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" replace state={linkedIssueId ? { issueId: linkedIssueId } : undefined} />;
+  }
+
+  if (linkedIssueId && !isLinkedIssuePage) {
+    return <Navigate to={issuePath(linkedIssueId)} replace />;
   }
 
   return (
@@ -242,6 +265,18 @@ export default function ProtectedLayout() {
                 }
               />
               <Route path="/projects" element={<ProjectsPage />} />
+              <Route path="/issues/:issueId" element={
+                linkedIssueId && linkedIssue.isPending
+                  ? <ProjectSpinner size="sm" message="Loading issue…" />
+                  : <div className="space-y-3">
+                      {(!linkedIssueId || (linkedIssue.isError && !linkedIssueData)) && (
+                        <p role="alert">{linkedIssueId && !linkedIssueUnavailable
+                          ? "Could not load this issue. Try opening the link again."
+                          : "This issue is unavailable or you don’t have access."}</p>
+                      )}
+                      <Link className="text-sm font-medium text-primary underline" to="/kanban">Go to Kanban board</Link>
+                    </div>
+              } />
               <Route path="/my-work" element={<MyWorkPage onSelectIssue={openIssueDetails} />} />
               <Route path="/members" element={<MembersPage />} />
               <Route path="/settings" element={<SettingsPage />} />
@@ -267,19 +302,20 @@ export default function ProtectedLayout() {
       {/* Global Issue Detail Modal */}
       {selectedIssue && detailProject && (
         <Suspense fallback={null}>
-          <IssueProjectScope project={detailProject}>
+          <IssueProjectScope project={detailProject} workspace={isLinkedIssuePage ? linkedIssueData?.workspace : undefined}>
           <IssueDetailModal
             key={selectedIssue.id}
             isOpen={Boolean(selectedIssue)}
-            onClose={() => setIssueSelection(null)}
+            onClose={closeSelectedIssue}
             issue={selectedIssue}
-            statuses={detailProject.id === currentProject?.id ? statuses : detailProject.statuses ?? []}
+            statuses={detailProject.id === currentProject?.id && !isLinkedIssuePage ? statuses : detailProject.statuses ?? []}
             onIssueUpdated={(updated) => {
               updateSelectedIssue(updated);
               refreshIssueViews();
             }}
             onIssueDeleted={() => {
-              setIssueSelection(null);
+              closeSelectedIssue();
+              if (isLinkedIssuePage) client.removeQueries({ queryKey: ["linked-issue", user?.id, linkedIssueId], exact: true });
               refreshIssueViews();
             }}
           />
@@ -292,8 +328,7 @@ export default function ProtectedLayout() {
         <CommandPalette
           onToggle={() => setIsCommandPaletteOpen(open => !open)}
           isOpen={isCommandPaletteOpen}
-          onClose={() => setIsCommandPaletteOpen(false)}
-          onSelectIssue={openIssueDetails}
+          onClose={closeCommandPalette}
         />
       </Suspense>
 

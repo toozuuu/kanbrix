@@ -9,10 +9,10 @@ Install Git and Docker with Compose, then run these commands on the machine you 
 ```sh
 git clone https://github.com/toozuuu/kanbrix.git
 cd kanbrix
-docker compose up --build -d
+docker compose up --build --wait
 ```
 
-Open [Kanbrix on localhost](http://localhost:5173). If the app is still starting, check the [API readiness endpoint](http://localhost:8080/ready) and run `docker compose ps`.
+Open [Kanbrix on localhost](http://localhost:5173) from the computer running Docker. If the site is unavailable, try [the IPv4 loopback address](http://127.0.0.1:5173), run `docker compose ps`, and check the [API readiness endpoint](http://localhost:8080/ready).
 
 ## Create a project
 

@@ -1,6 +1,9 @@
 # Node modules
 apps/web/node_modules/
 
+# The MCP connector runs separately from the application images
+apps/mcp/
+
 # Rust build artifacts
 apps/api/target/
 target/

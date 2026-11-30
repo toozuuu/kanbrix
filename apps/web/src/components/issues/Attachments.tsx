@@ -7,7 +7,7 @@ import {useToast} from "../ui/Toast";
 import type {components} from "../../lib/api-schema";
 type Attachment = components["schemas"]["Attachment"];
 
-export function Attachments({issue}:{issue:string}){
+export function Attachments({issue, readOnly = false}:{issue:string; readOnly?:boolean}){
   const {t}=useTranslation();
   const base=`/issues/${issue}/attachments`;
   const query=apiHooks.useQuery("get","/api/v1/issues/{issue}/attachments",{params:{path:{issue}}});
@@ -47,7 +47,7 @@ export function Attachments({issue}:{issue:string}){
     <section className="space-y-2">
       <h3 className="text-sm font-semibold">{t("Attachments")}</h3>
 
-      <label className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-border/80 bg-secondary/20 p-5 text-center text-sm cursor-pointer hover:border-primary/50 hover:bg-primary/[0.04] transition-all"
+      {!readOnly && <label className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-border/80 bg-secondary/20 p-5 text-center text-sm cursor-pointer hover:border-primary/50 hover:bg-primary/[0.04] transition-all"
         onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = busy ? "none" : "copy"; }}
         onDrop={event => {
           event.preventDefault();
@@ -68,7 +68,7 @@ export function Attachments({issue}:{issue:string}){
             e.target.value="";
           }}
         />
-      </label>
+      </label>}
 
       {query.isError && (
         <button

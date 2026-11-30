@@ -34,7 +34,7 @@ Install Git and Docker with Compose. Then clone Kanbrix and start the database, 
 ```sh
 git clone https://github.com/toozuuu/kanbrix.git
 cd kanbrix
-docker compose up --build -d
+docker compose up --build --wait
 ```
 
 Open [Kanbrix](http://localhost:5173). The API exposes a [readiness check](http://localhost:8080/ready) and [Swagger UI](http://localhost:8080/swagger-ui).
@@ -43,7 +43,9 @@ Open [Kanbrix](http://localhost:5173). The API exposes a [readiness check](http:
 
 Issue descriptions and comments support Markdown with a preview and a rich-text editor. Open an issue to attach files by dropping them into the attachments area or using the file chooser. Each file can be up to 10 MiB. Self-hosted installations should back up the uploads volume alongside PostgreSQL.
 
-Press **C** to create an issue, **.** to open the command palette, and **L** in an open issue to assign it to yourself. Search the palette for an issue key across the current workspace or jump to a settings section. Boards automatically refresh when a teammate changes an issue.
+Use **Copy issue link** in the issue details to share a link with workspace members. Developers can also look up a ticket by key or link from Cursor, GitHub Copilot Chat in VS Code, or Claude Code after setting up the [read-only MCP connector](docs/MCP.md).
+
+Press **C** to create an issue or **.** to open the command palette. Search the palette for an issue key across the current workspace or jump to a settings section. While editing an issue, press **L** to select yourself as the assignee, then choose **Save**. Boards automatically refresh when a teammate changes an issue.
 
 The dashboard reports show up to 90 days of recorded workflow history, with a sprint selector for burndown. Lead time starts at issue creation and cycle time starts at the first In Progress transition. Both finish at first completion. Issues predating history collection contribute to flow counts and are excluded from timing averages.
 

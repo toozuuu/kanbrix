@@ -44,6 +44,12 @@ services:
       STORAGE_LOCAL_PATH: /app/uploads
     ports:
       - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
     volumes:
       - api_uploads:/app/uploads
 
@@ -56,9 +62,17 @@ services:
     container_name: rusttrack-web
     restart: unless-stopped
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+        restart: true
     ports:
       - "127.0.0.1:5173:80"
+      - "[::1]:5173:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
 
 volumes:
   postgres_data:
