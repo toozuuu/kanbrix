@@ -3,7 +3,6 @@ import { SelectBox } from "../components/ui/SelectBox";
 import {useLiveBoard} from "../context/useLiveBoard";
 import { useIssueForm } from "../context/useIssueForm";
 import { useConfiguration } from "../context/useConfiguration";
-import { useWorkflow } from "../context/useWorkflow";
 import { useState, useSyncExternalStore } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,20 +12,23 @@ import { useWorkspace } from "../context/WorkspaceContext";
 import { api } from "../lib/api";
 import { Issue } from "../types";
 import { KanbanBoard } from "../components/kanban/KanbanBoard";
+import { BoardSummary } from "../components/kanban/BoardSummary";
 import { IssueList } from "../components/kanban/IssueList";
 import { FilterBar } from "../components/issues/FilterBar";
+import { MemberAvatarFilter } from "../components/issues/MemberAvatarFilter";
 import { Button } from "../components/ui/Button";
 import { ProjectSpinner } from "../components/ui/ProjectSpinner";
 import { useToast } from "../components/ui/Toast";
-import { Plus, Kanban as KanbanIcon, List, ListTree, LayoutDashboard, Bookmark, X } from "lucide-react";
+import { Plus, Kanban as KanbanIcon, List, ListTree, LayoutDashboard, Bookmark, X, BarChart3, FileText } from "lucide-react";
 import { editBoardColumn } from "../lib/publishProjectWorkflow";
 
 interface KanbanPageProps {
   onIssueClick: (issue: Issue) => void;
   onAddIssueToStatus: (statusId?: string) => void;
+  onIssueCreated: () => void;
 }
 
-const filterKeys = ["q", "priority", "type", "assignment", "due", "updated", "field", "value", "label", "labels", "sprint"];
+const filterKeys = ["q", "priority", "type", "assignment", "assignees", "due", "updated", "field", "value", "label", "labels", "sprint"];
 const pageSize = 50;
 
 function subscribeToViewport(onChange: () => void) {
@@ -34,7 +36,7 @@ function subscribeToViewport(onChange: () => void) {
   return () => window.removeEventListener("resize", onChange);
 }
 
-export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps) {
+export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }: KanbanPageProps) {
     const { currentProject, currentWorkspace } = useWorkspace();
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
@@ -42,6 +44,9 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
   const priority = params.get("priority") ?? undefined;
   const type = params.get("type") ?? undefined;
   const assignment = params.get("assignment") ?? "";
+  const assigneesParam = params.get("assignees");
+  const selectedAssignees = assigneesParam ? assigneesParam.split(",").filter(id => id.trim()) : [];
+  const includeUnassigned = assignment === "unassigned";
   const recentlyUpdated = params.get("updated") === "recent";
   const overdue = params.get("due") === "overdue";
   const labelFilter = params.get("label") ?? undefined;
@@ -50,12 +55,15 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
   const sprintId = params.get("sprint") ?? "";
   const narrowScreen = useSyncExternalStore(subscribeToViewport, () => window.innerWidth < 768);
   const selectedView = params.get("view");
-  const view = selectedView === "board" || selectedView === "list" ? selectedView : narrowScreen ? "list" : "board";
+  const view =
+    selectedView === "board" || selectedView === "list" || selectedView === "summary"
+      ? selectedView
+      : narrowScreen
+        ? "list"
+        : "board";
   const group = params.get("group");
   const groupBy = group === "assignee" || group === "priority" ? group : "none";
   const useSwimlanes = view === "board" && groupBy !== "none";
-  const [filterName, setFilterName] = useState("");
-  const [savingFilter, setSavingFilter] = useState(false);
   const [movingIssueIds, setMovingIssueIds] = useState<Set<string>>(new Set());
   const [columnBusy, setColumnBusy] = useState(false);
   const client = useQueryClient();
@@ -76,7 +84,6 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
     queryFn: () => api.projects.get(projectId!),
     enabled: !!projectId,
   });
-  const workflowSettings = useWorkflow();
   const today = useCalendar().day();
   const cfg=useIssueForm();
   const orgConfiguration = useConfiguration().data?.configuration;
@@ -86,7 +93,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
   const hasFilters = filterKeys.some(key => Boolean(params.get(key)));
   const role = currentWorkspace?.role;
   const canEdit = !!role && role !== "Viewer" && (role === "Owner" || !permissions?.[role]?.includes("edit_issues"));
-  const canManageWorkflow = Boolean(workflowSettings.data?.editable);
+  const canManageWorkflow = role === "Owner";
 
   async function refreshWorkflowQueries() {
     await Promise.all([
@@ -97,7 +104,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
   }
 
   async function handleEditColumn(statusId: string, patch: { name: string; category: string }) {
-    if (!projectId) return;
+    if (!projectId || role !== "Owner") return;
     setColumnBusy(true);
     try {
       await editBoardColumn(projectId, statusId, patch);
@@ -115,10 +122,25 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
   const urlLabelIds = labelIdsParam ? labelIdsParam.split(',').filter(id => id.trim()) : [];
   const allActiveLabelIds = labelFilter ? [labelFilter, ...urlLabelIds.filter(id => id !== labelFilter)] : urlLabelIds;
 
-  const filters = { recently_updated: recentlyUpdated || undefined, field_id:fieldId || undefined,field_value:fieldValue || undefined,search, priority, type, assignee_id: assignment === "mine" ? user?.id : undefined,
-    unassigned: assignment === "unassigned", due_before: overdue ? today + "T00:00:00Z" : undefined,
-    label_id: labelFilter, label_ids: allActiveLabelIds.length > 0 ? allActiveLabelIds : undefined,
-    sprint_id: sprints.data?.some(sprint => sprint.id === sprintId) ? sprintId : undefined };
+  const needsClientAssigneeFilter =
+    selectedAssignees.length > 1 || (selectedAssignees.length > 0 && includeUnassigned);
+
+  const filters = {
+    recently_updated: recentlyUpdated || undefined,
+    field_id: fieldId || undefined,
+    field_value: fieldValue || undefined,
+    search,
+    priority,
+    type,
+    assignee_id: !needsClientAssigneeFilter
+      ? (selectedAssignees.length === 1 ? selectedAssignees[0] : assignment === "mine" ? user?.id : undefined)
+      : undefined,
+    unassigned: !needsClientAssigneeFilter && includeUnassigned,
+    due_before: overdue ? today + "T00:00:00Z" : undefined,
+    label_id: labelFilter,
+    label_ids: allActiveLabelIds.length > 0 ? allActiveLabelIds : undefined,
+    sprint_id: sprints.data?.some(sprint => sprint.id === sprintId) ? sprintId : undefined,
+  };
   const [extraPages, setExtraPages] = useState<Record<string, number>>({});
   const statuses = workflow.data?.statuses ?? [];
   const pageKey = (id: string) => JSON.stringify([projectId, filters, id]);
@@ -130,7 +152,12 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
     queryKey: ["board-issues", user?.id, projectId, statusId, filters, page],
     queryFn: () => api.issues.list(projectId!, { ...filters, status_id: statusId, limit: pageSize + 1, offset: page * pageSize }),
   })) });
-  const issues = Array.from(new Map(queries.flatMap(q => (q.data ?? []).slice(0, pageSize)).map(i => [i.id, i])).values());
+  const rawIssues = Array.from(new Map(queries.flatMap(q => (q.data ?? []).slice(0, pageSize)).map(i => [i.id, i])).values());
+  const issues = needsClientAssigneeFilter
+    ? rawIssues.filter((issue) =>
+        issue.assignee_id ? selectedAssignees.includes(issue.assignee_id) : includeUnassigned,
+      )
+    : rawIssues;
   const nextPositions = new Map<string, number>();
   const loadingMore = new Set<string>();
   pages.forEach(({ statusId, page }, index) => {
@@ -199,6 +226,21 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
     setParams(next, { replace: true });
   };
 
+  const toggleAssignee = (userId: string) => {
+    const next = new URLSearchParams(params);
+    if (next.get("assignment") === "mine") next.delete("assignment");
+    const updated = selectedAssignees.includes(userId)
+      ? selectedAssignees.filter((id) => id !== userId)
+      : [...selectedAssignees, userId];
+    if (updated.length > 0) next.set("assignees", updated.join(","));
+    else next.delete("assignees");
+    setParams(next, { replace: true });
+  };
+
+  const toggleUnassigned = () => {
+    updateFilter("assignment", includeUnassigned ? undefined : "unassigned");
+  };
+
   if (!currentProject) return <ProjectEmptyState/>;
 
   return (
@@ -225,12 +267,19 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
             className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 font-medium text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm">
             <List size={15} aria-hidden="true" /> List
           </button>
+          <button type="button" aria-label="Summary view" aria-pressed={view === "summary"} onClick={() => updateFilter("view", "summary")}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 font-medium text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm">
+            <BarChart3 size={15} aria-hidden="true" /> Summary
+          </button>
         </div>
         <Link to="/backlog" className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-accent">
           <ListTree size={15} aria-hidden="true" /> Backlog
         </Link>
         <Link to="/dashboard" className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-accent">
           <LayoutDashboard size={15} aria-hidden="true" /> Dashboard
+        </Link>
+        <Link to="/docs" className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-accent">
+          <FileText size={15} aria-hidden="true" /> Docs
         </Link>
         {view === "board" && <div className="sm:ml-auto">
           <SelectBox aria-label="Group board by swimlane" value={groupBy} onChange={event => updateFilter("group", event.target.value === "none" ? undefined : event.target.value)}>
@@ -257,6 +306,15 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
         onOverdueChange={() => updateFilter("due", overdue ? undefined : "overdue")}
         selectedLabels={allActiveLabelIds}
         onSelectedLabelsChange={handleSelectedLabelsChange}
+        hasMemberFilters={selectedAssignees.length > 0}
+        memberFilter={
+          <MemberAvatarFilter
+            selectedIds={selectedAssignees}
+            includeUnassigned={includeUnassigned}
+            onToggleMember={toggleAssignee}
+            onToggleUnassigned={toggleUnassigned}
+          />
+        }
         onClear={() => setParams(clearFilters(), { replace: true })}
         additionalActiveFilters={Number(Boolean(sprintId)) + Number(Boolean(fieldId))}
         additionalFilters={<>
@@ -285,7 +343,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
       />
 
       {/* Saved Quick Filters */}
-      {(!!savedFilters.data?.length || hasFilters || savedFilters.isError) && <div className="flex flex-wrap items-center gap-2 text-xs">
+      {(!!savedFilters.data?.length || savedFilters.isError) && <div className="flex flex-wrap items-center gap-2 text-xs">
         {savedFilters.isError && <button type="button" className="text-sm text-primary underline" onClick={() => void savedFilters.refetch()}>Retry saved filters</button>}
         {savedFilters.data?.map((f) => (
           <span
@@ -323,44 +381,6 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
             </button>
           </span>
         ))}
-        {hasFilters && (
-          <form
-            className="inline-flex items-center gap-1.5"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!filterName.trim() || !projectId) return;
-              setSavingFilter(true);
-              try {
-                const query_params: Record<string, string> = {};
-                params.forEach((v, k) => {
-                  if (filterKeys.includes(k)) query_params[k] = v;
-                });
-                await api.projects.filters.create(projectId, {
-                  name: filterName.trim(),
-                  query_params,
-                });
-                setFilterName("");
-                await client.invalidateQueries({ queryKey: ["saved-filters", projectId] });
-                toast("Quick filter saved", "success");
-              } catch (err) {
-                toast(err instanceof Error ? err.message : "Could not save filter", "error");
-              } finally {
-                setSavingFilter(false);
-              }
-            }}
-          >
-            <input
-              aria-label="Quick filter name"
-              placeholder="Save filter as…"
-              value={filterName}
-              onChange={(e) => setFilterName(e.target.value)}
-              className="h-8 w-36 rounded-lg border border-input bg-card px-2.5 text-xs"
-            />
-            <Button type="submit" size="xs" variant="secondary" isLoading={savingFilter}>
-              Save
-            </Button>
-          </form>
-        )}
       </div>}
       {/* Kanban Board Canvas */}
       <div className="relative">
@@ -389,6 +409,8 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
             <p className="mt-1 text-sm text-muted-foreground">{hasFilters ? "Try clearing or changing the filters above." : "Issues will appear here once they’re added to the project."}</p>
             {!hasFilters && canEdit && statuses.length > 0 && <Button type="button" size="sm" className="mt-3" onClick={() => onAddIssueToStatus()}>Create issue</Button>}
           </div>
+        ) : view === "summary" ? (
+          <BoardSummary issues={issues} statuses={statuses} onIssueClick={onIssueClick} />
         ) : view === "list" ? (
           <IssueList issues={issues} statuses={statuses} movingIssueIds={movingIssueIds}
             onIssueClick={onIssueClick} onMoveIssue={canEdit ? moveIssue : undefined} />
@@ -403,6 +425,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
           onMoveIssue={canEdit ? moveIssue : undefined}
           onIssueClick={onIssueClick}
           onAddIssueToStatus={canEdit ? onAddIssueToStatus : undefined}
+          onIssueCreated={onIssueCreated}
           onRefresh={refresh}
           canManageWorkflow={canManageWorkflow}
           onEditColumn={canManageWorkflow ? handleEditColumn : undefined}
@@ -436,6 +459,8 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus }: KanbanPageProps
                   onMoveIssue={canEdit ? moveIssue : undefined}
                   onIssueClick={onIssueClick}
                   onAddIssueToStatus={canEdit ? onAddIssueToStatus : undefined}
+                  onIssueCreated={onIssueCreated}
+                  groupBy={groupBy}
                   onRefresh={refresh}
                   canManageWorkflow={canManageWorkflow}
                   onEditColumn={canManageWorkflow ? handleEditColumn : undefined}

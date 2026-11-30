@@ -16,6 +16,7 @@ const DashboardPage = lazy(() => import("./pages/DashboardPage").then(m => ({ de
 const MyWorkPage = lazy(() => import("./pages/MyWorkPage").then(m => ({ default: m.MyWorkPage })));
 const KanbanPage = lazy(() => import("./pages/KanbanPage").then(m => ({ default: m.KanbanPage })));
 const BacklogPage = lazy(() => import("./pages/BacklogPage").then(m => ({ default: m.BacklogPage })));
+const ProjectDocsPage = lazy(() => import("./pages/ProjectDocsPage").then(m => ({ default: m.ProjectDocsPage })));
 const ProjectsPage = lazy(() => import("./pages/ProjectsPage").then(m => ({ default: m.ProjectsPage })));
 const MembersPage = lazy(() => import("./pages/MembersPage").then(m => ({ default: m.MembersPage })));
 const SettingsPage = lazy(() => import("./pages/SettingsPage").then(m => ({ default: m.SettingsPage })));
@@ -246,6 +247,7 @@ export default function ProtectedLayout() {
                   <KanbanPage
                     onIssueClick={openIssueDetails}
                     onAddIssueToStatus={(statusId) => handleOpenCreateIssue(statusId)}
+                    onIssueCreated={refreshIssueViews}
                   />
                 }
               />
@@ -259,6 +261,7 @@ export default function ProtectedLayout() {
                 }
               />
               <Route path="/projects" element={<ProjectsPage />} />
+              <Route path="/docs" element={<ProjectDocsPage />} />
               <Route path="/issues/:issueId" element={
                 linkedIssueId && linkedIssue.isPending
                   ? <ProjectSpinner size="sm" message="Loading issue…" />

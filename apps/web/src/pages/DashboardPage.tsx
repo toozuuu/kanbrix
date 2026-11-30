@@ -7,6 +7,7 @@ import { useAuth } from "../context/AuthContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { api } from "../lib/api";
 import { formatRelativeTime, getTypeBadge } from "../lib/utils";
+import { IssueTypeIcon } from "../components/issues/IssueTypeIcon";
 import type { Issue } from "../types";
 import { Avatar } from "../components/ui/Avatar";
 import { Button } from "../components/ui/Button";
@@ -174,7 +175,10 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
                             <span className="block break-words text-sm font-medium">{issue.title}</span>
                             <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                               <span className="font-mono">{issue.identifier}</span>
-                              <span>{typeBadge.label}</span>
+                              <span className="inline-flex items-center gap-1">
+                                <IssueTypeIcon type={issue.type} className="h-3 w-3" />
+                                <span>{typeBadge.label}</span>
+                              </span>
                               {issue.labels?.map(label => <LabelBadge key={label.id} label={label} className="max-w-full break-all" />)}
                             </span>
                           </span>

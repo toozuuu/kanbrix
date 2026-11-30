@@ -171,3 +171,18 @@ export type Attachment = {
   size: number;
   content_type?: string | null;
 };
+
+export type ProjectDoc = {
+  id: string;
+  project_id: string;
+  parent_id?: string | null;
+  title: string;
+  content: string;
+  position: number;
+  created_by?: string | null;
+  created_by_name?: string | null;
+  updated_by?: string | null;
+  updated_by_name?: string | null;
+  created_at: string;
+  updated_at: string;
+};

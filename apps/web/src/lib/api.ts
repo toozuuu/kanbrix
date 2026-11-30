@@ -179,6 +179,31 @@ export const api = {
           method: "DELETE",
         }),
     },
+    docs: {
+      list: (projectId: string) =>
+        request<import("../types").ProjectDoc[]>(`/projects/${projectId}/docs`),
+      create: (
+        projectId: string,
+        body: { title: string; content?: string; parent_id?: string | null },
+      ) =>
+        request<import("../types").ProjectDoc>(`/projects/${projectId}/docs`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      update: (
+        projectId: string,
+        docId: string,
+        body: { title?: string; content?: string; parent_id?: string | null },
+      ) =>
+        request<import("../types").ProjectDoc>(`/projects/${projectId}/docs/${docId}`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+      delete: (projectId: string, docId: string) =>
+        request<void>(`/projects/${projectId}/docs/${docId}`, {
+          method: "DELETE",
+        }),
+    },
   },
 
   // Issues
@@ -238,6 +263,7 @@ export const api = {
         sprint_id?: string | null;
         story_points?: number | null;
         custom_values?: Values;
+        before_issue_id?: string;
         due_date?: string | null;
         labels?: string[];
       }

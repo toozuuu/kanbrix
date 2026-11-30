@@ -462,6 +462,8 @@ export interface components {
             assignee_id?: string | null;
             parent_issue_id?: string | null;
             sprint_id?: string | null;
+            /** Format: uuid */
+            before_issue_id?: string | null;
             due_date?: string | null;
             labels?: string[] | null;
         };

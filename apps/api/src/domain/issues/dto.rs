@@ -23,6 +23,7 @@ pub struct CreateIssueRequest {
     pub parent_issue_id: Option<Uuid>,
     pub sprint_id: Option<Uuid>,
     pub story_points: Option<i32>,
+    pub before_issue_id: Option<Uuid>,
     pub due_date: Option<DateTime<Utc>>,
     pub labels: Option<Vec<Uuid>>,
 }

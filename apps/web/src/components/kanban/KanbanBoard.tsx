@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -15,6 +15,7 @@ import { Issue, IssueStatus } from "../../types";
 import { KanbanColumn } from "./KanbanColumn";
 import { IssueCard } from "./IssueCard";
 import { api } from "../../lib/api";
+import { cn } from "../../lib/utils";
 import { useToast } from "../ui/Toast";
 interface KanbanBoardProps {
   statuses: IssueStatus[];
@@ -26,6 +27,8 @@ interface KanbanBoardProps {
   onMoveIssue?: (issue: Issue, statusId: string) => void;
   onIssueClick: (issue: Issue) => void;
   onAddIssueToStatus?: (statusId: string) => void;
+  onIssueCreated: () => void;
+  groupBy?: "assignee" | "priority";
   onRefresh: () => void;
   canManageWorkflow?: boolean;
   onEditColumn?: (statusId: string, patch: { name: string; category: string }) => Promise<void>;
@@ -38,6 +41,8 @@ export function KanbanBoard({
   nextPositions, loadMore, loadingMore, movingIssueIds, onMoveIssue,
   onIssueClick,
   onAddIssueToStatus,
+  onIssueCreated,
+  groupBy,
   onRefresh,
   canManageWorkflow,
   onEditColumn,
@@ -45,11 +50,70 @@ export function KanbanBoard({
 }: KanbanBoardProps) {
   const [issues, setIssues] = useState<Issue[]>(initialIssues);
   const [activeIssue, setActiveIssue] = useState<Issue | null>(null);
+  const [canPan, setCanPan] = useState(false);
+  const [isPanning, setIsPanning] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const panCleanupRef = useRef<(() => void) | null>(null);
   const { toast } = useToast();
 
   React.useEffect(() => {
     setIssues(initialIssues);
   }, [initialIssues]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const updateCanPan = () => setCanPan(el.scrollWidth > el.clientWidth);
+    updateCanPan();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(updateCanPan);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [statuses.length, issues.length]);
+
+  useEffect(() => () => panCleanupRef.current?.(), []);
+
+  const handleBoardPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "mouse" || event.button !== 0) return;
+    const el = scrollRef.current;
+    if (!el || el.scrollWidth <= el.clientWidth) return;
+    if (
+      event.target instanceof Element &&
+      event.target.closest(
+        "button, a, input, textarea, select, option, label, form, [role='button'], [data-issue-card]",
+      )
+    ) {
+      return;
+    }
+
+    panCleanupRef.current?.();
+    const startX = event.clientX;
+    const startScrollLeft = el.scrollLeft;
+    let active = false;
+
+    const handlePointerMove = (moveEvent: PointerEvent) => {
+      const dx = moveEvent.clientX - startX;
+      if (!active && Math.abs(dx) < 4) return;
+      if (!active) {
+        active = true;
+        setIsPanning(true);
+      }
+      el.scrollLeft = startScrollLeft - dx;
+    };
+
+    const cleanup = () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", cleanup);
+      window.removeEventListener("pointercancel", cleanup);
+      panCleanupRef.current = null;
+      setIsPanning(false);
+    };
+
+    panCleanupRef.current = cleanup;
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", cleanup);
+    window.addEventListener("pointercancel", cleanup);
+  };
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -99,7 +163,7 @@ export function KanbanBoard({
     const before = remaining[index - 1]?.position;
     const after = remaining[index]?.position ?? nextPositions.get(status.id);
     const newPosition = before === undefined
-      ? (after === undefined ? 1000 : after / 2)
+      ? (after === undefined ? 1000 : after - 1000)
       : (after === undefined ? before + 1000 : (before + after) / 2);
     const currentStatusId = status.id;
     setIssues((prev) => prev.map((item) => item.id === activeId
@@ -127,7 +191,16 @@ export function KanbanBoard({
       onDragCancel={() => setActiveIssue(null)}
       onDragEnd={handleDragEnd}
     >
-      <div className="flex items-start gap-3 overflow-x-auto overscroll-x-contain pb-3">
+      <div
+        ref={scrollRef}
+        data-board-scroll
+        onPointerDown={handleBoardPointerDown}
+        className={cn(
+          "flex items-start gap-3 overflow-x-auto overscroll-x-contain pb-3",
+          canPan && !isPanning && "cursor-grab",
+          isPanning && "cursor-grabbing select-none",
+        )}
+      >
         {statuses.map((status) => {
           const columnIssues = issuesByStatus.get(status.id) ?? [];
 
@@ -143,6 +216,9 @@ export function KanbanBoard({
               onMoveIssue={onMoveIssue}
               onIssueClick={onIssueClick}
               onAddIssueToStatus={onAddIssueToStatus}
+              onIssueCreated={onIssueCreated}
+              dragging={Boolean(activeIssue)}
+              groupBy={groupBy}
               onEditColumn={canManageWorkflow ? onEditColumn : undefined}
               columnBusy={columnBusy}
             />
