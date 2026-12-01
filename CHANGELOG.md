@@ -5,6 +5,19 @@ All notable changes to Kanbrix will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-02
+
+### Added
+
+- Optional `KANBRIX_WORKSPACE` and `kanbrix_list_workspaces` tool for multi-workspace MCP usage.
+- Workspace discovery tools `kanbrix_list_members` and `kanbrix_list_labels`, plus `assigneeId`, `sprintId`, `storyPoints`, `dueDate`, and `labelIds` support on issue creation and updates.
+- Project docs (`kanbrix_list_docs`, `kanbrix_create_doc`, `kanbrix_update_doc`) and sprint management (`kanbrix_create_sprint`, `kanbrix_start_sprint`, `kanbrix_complete_sprint`) MCP tools.
+- Direct Personal Access Token (`KANBRIX_MCP_ALLOW_PAT=true`) authentication and `GET /health` endpoint on the HTTP MCP server.
+
+### Changed
+
+- Promoted all packages (`kanbrix-api`, `kanbrix-web`, `kanbrix-mcp-server`, `@kanbrix/api-contract`) to `1.0.0`.
+
 ## [0.2.3] - 2026-12-01
 
 ### Added
