@@ -148,7 +148,9 @@ mod tests {
     use std::time::Duration;
 
     fn post_with_header(name: Option<header::HeaderName>, value: Option<&str>) -> Request {
-        let mut builder = Request::builder().method("POST").uri("/api/v1/auth/register");
+        let mut builder = Request::builder()
+            .method("POST")
+            .uri("/api/v1/auth/register");
         if let (Some(name), Some(value)) = (name, value) {
             builder = builder.header(name, value);
         }
@@ -184,7 +186,10 @@ mod tests {
             client
         ));
         assert!(!origin_matches(
-            &post_with_header(Some(header::REFERER), Some("http://localhost:5173.evil.test/")),
+            &post_with_header(
+                Some(header::REFERER),
+                Some("http://localhost:5173.evil.test/")
+            ),
             client
         ));
     }
