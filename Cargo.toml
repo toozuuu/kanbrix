@@ -3,3 +3,8 @@ resolver = "2"
 members = [
     "apps/api",
 ]
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
