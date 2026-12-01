@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import * as m from "motion/react-m";
+import { useMotionAllowed } from "../../lib/useMotionAllowed";
 import { cn } from "../../lib/utils";
 import { CheckCircle2, AlertCircle, Info, X } from "lucide-react";
 
@@ -52,6 +54,7 @@ function ToastViewport({ children }: { children: React.ReactNode }) {
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const animated = useMotionAllowed();
 
   const toast = useCallback((message: string, type: ToastType = "info") => {
     const id = Math.random().toString(36).substring(2, 9);
@@ -71,11 +74,14 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       {toasts.length > 0 && <ToastViewport>
         {toasts.map((t) => (
-          <div
+          <m.div
             key={t.id}
             role={t.type === "error" ? "alert" : "status"}
+            initial={animated ? { opacity: 0, y: 6 } : false}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: animated ? 0.18 : 0, ease: "easeOut" }}
             className={cn(
-              "pointer-events-auto flex items-center justify-between p-4 rounded-2xl border bg-card/95 backdrop-blur-md shadow-[var(--shadow-lg)] motion-toast",
+              "pointer-events-auto flex items-center justify-between p-4 rounded-2xl border bg-card/95 backdrop-blur-md shadow-[var(--shadow-lg)]",
               t.type === "success" && "bg-card border-emerald-500/20 text-foreground",
               t.type === "error" && "bg-card border-destructive/30 text-foreground",
               t.type === "info" && "bg-card border-border text-foreground"
@@ -95,7 +101,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             >
               <X className="h-3.5 w-3.5" />
             </button>
-          </div>
+          </m.div>
         ))}
       </ToastViewport>}
     </ToastContext.Provider>

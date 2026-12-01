@@ -18,11 +18,11 @@ services:
       context: .
       dockerfile: deploy/Dockerfile.service
     environment:
-      POSTGRES_DB: rusttrack_prepare
+      POSTGRES_DB: kanbrix_prepare
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: prepare_password
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d rusttrack_prepare"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d kanbrix_prepare"]
       interval: 2s
       timeout: 5s
       retries: 20
@@ -35,7 +35,7 @@ services:
       postgres-prepare:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgres://postgres:prepare_password@postgres-prepare:5432/rusttrack_prepare
+      DATABASE_URL: postgres://postgres:prepare_password@postgres-prepare:5432/kanbrix_prepare
     # Workspace-root .sqlx cache (required by cargo sqlx prepare --workspace)
     volumes:
       - ./.sqlx:/app/.sqlx

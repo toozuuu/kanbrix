@@ -16,8 +16,9 @@ use crate::{
         state::AppState,
     },
     domain::workspaces::dto::{
-        CreateWorkspaceRequest, InviteMemberRequest, InviteMemberResponse, UpdateWorkspaceRequest,
-        WorkspaceMemberResponse, WorkspaceResponse,
+        CreateWorkspaceRequest, InviteMemberRequest, InviteMemberResponse,
+        UpdateWorkspaceMemberRoleRequest, UpdateWorkspaceRequest, WorkspaceMemberResponse,
+        WorkspaceResponse,
     },
 };
 
@@ -308,6 +309,64 @@ pub async fn list_members(
         .collect();
 
     Ok(Json(members))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/workspaces/{workspace_id}/members/{user_id}",
+    params(
+        ("workspace_id" = Uuid, Path, description = "Workspace ID"),
+        ("user_id" = Uuid, Path, description = "Member user ID")
+    ),
+    request_body = UpdateWorkspaceMemberRoleRequest,
+    responses((status = 204), (status = 400), (status = 403), (status = 404))
+)]
+pub async fn update_member_role(
+    auth_user: AuthenticatedUser,
+    Path((workspace_id, user_id)): Path<(Uuid, Uuid)>,
+    State(state): State<AppState>,
+    Json(payload): Json<UpdateWorkspaceMemberRoleRequest>,
+) -> Result<StatusCode, AppError> {
+    let actor_role = verify_workspace_membership(&state.pool, workspace_id, auth_user.id).await?;
+    let owner_id: Uuid = sqlx::query_scalar("SELECT owner_id FROM workspaces WHERE id = $1")
+        .bind(workspace_id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Workspace not found".into()))?;
+    if actor_role != WorkspaceRole::Owner || owner_id != auth_user.id {
+        return Err(AppError::Forbidden(
+            "Only the workspace owner can change member roles".into(),
+        ));
+    }
+    if user_id == owner_id {
+        return Err(AppError::Forbidden(
+            "The workspace owner's role cannot be changed".into(),
+        ));
+    }
+    if !matches!(payload.role.as_str(), "Admin" | "Member" | "Viewer") {
+        return Err(AppError::BadRequest(
+            "Choose Admin, Member, or Viewer".into(),
+        ));
+    }
+
+    let updated = sqlx::query(
+        "UPDATE workspace_members AS m SET role = $3
+         FROM workspaces AS w
+         WHERE w.id = $1 AND w.owner_id = $4
+           AND m.workspace_id = w.id AND m.user_id = $2 AND m.role <> 'Owner'",
+    )
+    .bind(workspace_id)
+    .bind(user_id)
+    .bind(payload.role)
+    .bind(auth_user.id)
+    .execute(&state.pool)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(AppError::NotFound(
+            "Member not found in this workspace".into(),
+        ));
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(

@@ -27,7 +27,7 @@ impl AppConfig {
             client_origin: env::var("CLIENT_ORIGIN")
                 .unwrap_or_else(|_| "http://localhost:5173".to_string()),
             database_url: env::var("DATABASE_URL").unwrap_or_else(|_| {
-                "postgres://postgres:postgrespassword@localhost:5432/rusttrack".to_string()
+                "postgres://postgres:postgrespassword@localhost:5432/kanbrix".to_string()
             }),
             session_ttl_hours: env::var("SESSION_TTL_HOURS")
                 .unwrap_or_else(|_| "168".to_string())

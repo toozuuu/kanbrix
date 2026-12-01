@@ -15,6 +15,13 @@ import { formatDate } from "../lib/utils";
 import { UserPlus, Shield, UserMinus } from "lucide-react";
 import type { WorkspaceMember } from "../types";
 
+type EditableRole = Exclude<WorkspaceMember["role"], "Owner">;
+const roleOptions: Record<EditableRole, string> = {
+  Admin: "Admin (can manage settings and invite members)",
+  Member: "Member (can create and edit issues)",
+  Viewer: "Viewer (read-only access)",
+};
+
 export function MembersPage() {
   const { currentWorkspace } = useWorkspace();
   const { user } = useAuth();
@@ -39,6 +46,12 @@ export function MembersPage() {
   }>();
   const [removingMember, setRemovingMember] = useState<WorkspaceMember | null>(null);
   const [removingBusy, setRemovingBusy] = useState(false);
+  const [roleEdit, setRoleEdit] = useState<{
+    workspaceId: string;
+    member: WorkspaceMember;
+    role: EditableRole;
+  } | null>(null);
+  const [roleBusy, setRoleBusy] = useState(false);
   const { toast } = useToast();
 
   const closeInvite = () => {
@@ -86,7 +99,29 @@ export function MembersPage() {
   };
 
   const canManage = currentWorkspace?.role === "Owner" || currentWorkspace?.role === "Admin";
-  const canRemoveMembers = currentWorkspace?.role === "Owner";
+  const isOwner = currentWorkspace?.role === "Owner";
+  const activeRoleEdit = isOwner && roleEdit?.workspaceId === workspaceId ? roleEdit : null;
+
+  const handleSaveRole = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!activeRoleEdit || roleBusy || activeRoleEdit.role === activeRoleEdit.member.role) return;
+    const { workspaceId: editedWorkspace, member, role: newRole } = activeRoleEdit;
+    const editedKey = ["workspace-members", editedWorkspace];
+    setRoleBusy(true);
+    try {
+      await api.workspaces.updateMemberRole(editedWorkspace, member.user_id, newRole);
+      queryClient.setQueryData<WorkspaceMember[]>(editedKey, previous => previous?.map(row =>
+        row.user_id === member.user_id ? { ...row, role: newRole } : row,
+      ));
+      setRoleEdit(previous => previous === activeRoleEdit ? null : previous);
+      void queryClient.invalidateQueries({ queryKey: editedKey });
+      toast(`Updated ${member.name}'s role to ${newRole}.`, "success");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not update the member role.", "error");
+    } finally {
+      setRoleBusy(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -116,13 +151,13 @@ export function MembersPage() {
               <th className="py-3 px-4">Email</th>
               <th className="py-3 px-4">Role</th>
               <th className="py-3 px-4">Joined</th>
-              {canRemoveMembers ? <th className="py-3 px-4 text-right">Actions</th> : null}
+              {isOwner ? <th className="py-3 px-4 text-right">Actions</th> : null}
             </tr>
           </thead>
           <tbody className="divide-y divide-border/60">
             {members.map((m) => {
-              const canRemove =
-                canRemoveMembers
+              const canEditMember =
+                isOwner
                 && m.role !== "Owner"
                 && m.user_id !== user?.id
                 && m.user_id !== currentWorkspace?.owner_id;
@@ -142,20 +177,35 @@ export function MembersPage() {
                     </span>
                   </td>
                   <td className="py-3 px-4 text-muted-foreground">{formatDate(m.joined_at)}</td>
-                  {canRemoveMembers ? (
+                  {isOwner ? (
                     <td className="py-3 px-4 text-right">
-                      {canRemove ? (
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="ghost"
-                          className="gap-1 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                          aria-label={`Remove ${m.name}`}
-                          onClick={() => setRemovingMember(m)}
-                        >
-                          <UserMinus className="h-3.5 w-3.5" aria-hidden="true" />
-                          Remove
-                        </Button>
+                      {canEditMember ? (
+                        <div className="flex flex-wrap justify-end gap-1">
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="ghost"
+                            aria-label={`Change role for ${m.name}`}
+                            onClick={() => {
+                              if (workspaceId && m.role !== "Owner") {
+                                setRoleEdit({ workspaceId, member: m, role: m.role });
+                              }
+                            }}
+                          >
+                            Change role
+                          </Button>
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="ghost"
+                            className="gap-1 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                            aria-label={`Remove ${m.name}`}
+                            onClick={() => setRemovingMember(m)}
+                          >
+                            <UserMinus className="h-3.5 w-3.5" aria-hidden="true" />
+                            Remove
+                          </Button>
+                        </div>
                       ) : null}
                     </td>
                   ) : null}
@@ -212,9 +262,7 @@ export function MembersPage() {
               value={role}
               onChange={(e) => setRole(e.target.value)}
             >
-              <option value="Admin">Admin (can manage settings and invite members)</option>
-              <option value="Member">Member (can create and edit issues)</option>
-              <option value="Viewer">Viewer (read-only access)</option>
+              {Object.entries(roleOptions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </SelectBox>
           </div>
 
@@ -224,6 +272,38 @@ export function MembersPage() {
             </Button>
             <Button type="submit" isLoading={isLoading}>
               Send Invitation
+            </Button>
+          </div>
+        </form>}
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(activeRoleEdit)}
+        onClose={() => { if (!roleBusy) setRoleEdit(null); }}
+        title="Change member role"
+        description={activeRoleEdit ? `Update workspace access for ${activeRoleEdit.member.name}.` : undefined}
+        maxWidth="sm"
+      >
+        {activeRoleEdit && <form onSubmit={handleSaveRole} className="space-y-4">
+          <label className="block space-y-1.5 text-xs font-semibold">
+            <span>Workspace role</span>
+            <SelectBox
+              fullWidth
+              value={activeRoleEdit.role}
+              disabled={roleBusy}
+              onChange={event => setRoleEdit({ ...activeRoleEdit, role: event.target.value as EditableRole })}
+            >
+              {Object.entries(roleOptions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </SelectBox>
+          </label>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" disabled={roleBusy} onClick={() => setRoleEdit(null)}>Cancel</Button>
+            <Button
+              type="submit"
+              isLoading={roleBusy}
+              disabled={activeRoleEdit.role === activeRoleEdit.member.role}
+            >
+              Save role
             </Button>
           </div>
         </form>}

@@ -269,6 +269,18 @@ with sync_playwright() as playwright:
     expect(accept).to_have_count(0)
     assert any(w["id"] == ws for w in member.request.get("/api/v1/workspaces").json())
     invitee_page.close()
+    page.reload()
+    kai_row = page.get_by_role("row").filter(has_text="Kai")
+    for role in ("Viewer", "Member"):
+        kai_row.get_by_role("button", name="Change role for Kai").click()
+        role_dialog = page.get_by_role("dialog", name="Change member role")
+        role_dialog.get_by_role("combobox", name="Workspace role").select_option(role)
+        with page.expect_response(lambda r: r.request.method == "PATCH" and "/members/" in r.url) as changed:
+            role_dialog.get_by_role("button", name="Save role").click()
+        assert changed.value.status == 204, changed.value.text()
+        expect(role_dialog).to_have_count(0)
+        expect(kai_row.get_by_role("cell", name=role, exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Change role for Ada")).to_have_count(0)
     project = next(p for p in api.get(base + "/projects").json() if p["project_key"] == "PILOT")
     project = api.get("/api/v1/projects/" + project["id"]).json()
     stages = {s["category"]: s["id"] for s in project["statuses"]}
@@ -388,10 +400,12 @@ with sync_playwright() as playwright:
     board_issue.get_by_role("button", name="Close dialog").click()
     expect(board_issue.get_by_role("button", name="Edit issue")).to_be_visible()
     board_issue.get_by_role("button", name="Close dialog").click()
+    expect(board_issue).to_have_count(0)
     card.click()
     expect(board_issue.get_by_role("button", name="Edit issue")).to_be_visible()
     expect(board_issue.get_by_role("combobox")).to_have_count(0)
     board_issue.get_by_role("button", name="Close dialog").click()
+    expect(board_issue).to_have_count(0)
 
     check_mobile_board(page, api, board_issue_id, stages)
     for width in (390, 1280):

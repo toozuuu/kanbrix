@@ -1,10 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { addMonths, format, isAfter, isBefore, isSameDay, isValid, parseISO, startOfDay, startOfMonth } from "date-fns";
 import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useConfiguration } from "../../context/useConfiguration";
 import { cn } from "../../lib/utils";
 import { Button } from "./Button";
+import { DialogTransition } from "./DialogTransition";
 
 interface DateFieldProps {
   label: string;
@@ -66,7 +66,6 @@ export function DateField({
   const id = useId();
   const titleId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const selected = parseValue(value);
   const minDate = parseValue(min ?? "");
@@ -77,16 +76,6 @@ export function DateField({
     if (!open) return;
     setVisibleMonth(startOfMonth(parseValue(value) ?? new Date()));
   }, [open, value]);
-
-  useEffect(() => {
-    if (!open) return;
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    dialog.showModal();
-    return () => {
-      if (dialog.open) dialog.close();
-    };
-  }, [open]);
 
   const days = useMemo(() => buildMonthDays(visibleMonth, weekStart), [visibleMonth, weekStart]);
   const weekdays = useMemo(
@@ -208,10 +197,9 @@ export function DateField({
     </div>
   );
 
-  const picker = open
-    ? createPortal(
-      <dialog
-        ref={dialogRef}
+  const picker = (
+      <DialogTransition
+        isOpen={open}
         data-datefield-picker=""
         aria-labelledby={titleId}
         className="motion-dialog fixed inset-0 z-[100] m-auto h-fit w-fit max-w-[calc(100%-2rem)] overflow-visible border-0 bg-transparent p-0 text-foreground shadow-none open:flex open:items-center open:justify-center backdrop:bg-black/55 backdrop:backdrop-blur-sm"
@@ -226,12 +214,8 @@ export function DateField({
         onClose={() => setOpen(false)}
       >
         {panel}
-      </dialog>,
-      // Mount on document.body so the picker centers in the viewport and stacks
-      // above parent modals in the top layer via showModal().
-      document.body,
-    )
-    : null;
+      </DialogTransition>
+  );
 
   return (
     <div ref={rootRef} className="min-w-0 space-y-1.5">

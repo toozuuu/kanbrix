@@ -1,7 +1,7 @@
-import React, { useEffect, useId, useRef } from "react";
-import { createPortal } from "react-dom";
+import React, { useId } from "react";
 import { cn } from "../../lib/utils";
 import { X } from "lucide-react";
+import { DialogTransition } from "./DialogTransition";
 
 export interface ModalProps {
   isOpen: boolean;
@@ -26,18 +26,7 @@ export function Modal({
   children,
   maxWidth = "md",
 }: ModalProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  useEffect(() => {
-    const element = dialog.current;
-    if (!isOpen || !element) return;
-    if (!element.open) element.showModal();
-    return () => {
-      if (element.open) element.close();
-    };
-  }, [isOpen]);
-
-  if (!isOpen) return null;
 
   const maxWidths = {
     sm: "max-w-sm",
@@ -48,9 +37,9 @@ export function Modal({
     issue: "max-w-screen-xl",
   };
 
-  return createPortal(
-    <dialog
-      ref={dialog}
+  return (
+    <DialogTransition
+      isOpen={isOpen}
       aria-labelledby={titleId}
       onKeyDown={onKeyDown}
       onCancel={(event) => {
@@ -92,7 +81,6 @@ export function Modal({
 
         <div className="mt-4">{children}</div>
       </div>
-    </dialog>,
-    document.body,
+    </DialogTransition>
   );
 }

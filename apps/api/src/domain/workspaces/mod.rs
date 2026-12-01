@@ -87,7 +87,7 @@ pub fn routes() -> Router<AppState> {
         .route("/{workspace_id}/members", get(handlers::list_members))
         .route(
             "/{workspace_id}/members/{user_id}",
-            axum::routing::delete(handlers::remove_member),
+            axum::routing::delete(handlers::remove_member).patch(handlers::update_member_role),
         )
         .route("/{workspace_id}/invitations", post(handlers::invite_member))
 }

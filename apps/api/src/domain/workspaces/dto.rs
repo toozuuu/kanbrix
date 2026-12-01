@@ -58,6 +58,11 @@ pub struct WorkspaceMemberResponse {
     pub joined_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct UpdateWorkspaceMemberRoleRequest {
+    pub role: String,
+}
+
 #[derive(Debug, Deserialize, Validate, ToSchema)]
 pub struct InviteMemberRequest {
     #[validate(email(message = "Invalid email format"))]

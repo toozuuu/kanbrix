@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Routes, Route } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { domAnimation, LazyMotion } from "motion/react";
 import { ThemeProvider } from "./context/ThemeContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { WorkspaceProvider } from "./context/WorkspaceContext";
@@ -33,22 +34,24 @@ function HomeRoute() {
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider defaultTheme="system">
-        <ToastProvider>
-          <AuthProvider>
-            <WorkspaceProvider>
-              <BrowserRouter>
-                <Routes>
-                  <Route path="/" element={<HomeRoute />} />
-                  <Route path="/login" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading…" />}><LoginPage /></Suspense>} />
-                  <Route path="/register" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading…" />}><RegisterPage /></Suspense>} />
-                  <Route path="/*" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading Kanbrix…" />}><ProtectedLayout /></Suspense>} />
-                </Routes>
-              </BrowserRouter>
-            </WorkspaceProvider>
-          </AuthProvider>
-        </ToastProvider>
-      </ThemeProvider>
+      <LazyMotion features={domAnimation} strict>
+        <ThemeProvider defaultTheme="system">
+          <ToastProvider>
+            <AuthProvider>
+              <WorkspaceProvider>
+                <BrowserRouter>
+                  <Routes>
+                    <Route path="/" element={<HomeRoute />} />
+                    <Route path="/login" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading…" />}><LoginPage /></Suspense>} />
+                    <Route path="/register" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading…" />}><RegisterPage /></Suspense>} />
+                    <Route path="/*" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading Kanbrix…" />}><ProtectedLayout /></Suspense>} />
+                  </Routes>
+                </BrowserRouter>
+              </WorkspaceProvider>
+            </AuthProvider>
+          </ToastProvider>
+        </ThemeProvider>
+      </LazyMotion>
     </QueryClientProvider>
   );
 }

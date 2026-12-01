@@ -5,6 +5,23 @@ All notable changes to Kanbrix will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.3] - 2026-12-01
+
+### Added
+
+- Workspace owners can assign Admin, Member, or Viewer roles from Team Members. The Owner role is protected.
+- Notifications and board changes appear in open tabs over WebSockets, with polling when the connection is unavailable.
+
+### Changed
+
+- Dialogs, new notifications, and toasts use Motion transitions and respect the system's Reduced Motion setting.
+- The default PostgreSQL database is now `kanbrix`. Before starting the updated services on an existing installation, back up your data and [rename the existing `rusttrack` database in place](docs/DEPLOYMENT.md#rename-an-existing-rusttrack-database).
+
+### Fixed
+
+- Workspace invitations appear in Notifications for matching existing accounts. New users still claim invitations through the invitation link.
+- The workflow editor shows the full “No limit” placeholder in the WIP limit field.
+
 ## [0.2.2] - 2026-12-01
 
 ### Added

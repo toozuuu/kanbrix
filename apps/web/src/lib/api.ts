@@ -146,6 +146,11 @@ export const api = {
       }),
     members: (workspaceId: string) =>
       request<WorkspaceMember[]>(`/workspaces/${workspaceId}/members`),
+    updateMemberRole: (workspaceId: string, userId: string, role: Exclude<WorkspaceMember["role"], "Owner">) =>
+      request<void>(`/workspaces/${workspaceId}/members/${userId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ role }),
+      }),
     removeMember: (workspaceId: string, userId: string) =>
       request<void>(`/workspaces/${workspaceId}/members/${userId}`, {
         method: "DELETE",

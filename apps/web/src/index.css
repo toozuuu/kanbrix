@@ -634,12 +634,12 @@ hr {
   .motion-report, .motion-feedback, .motion-issue-row {
     animation: content-arrive var(--motion-enter) var(--motion-ease);
   }
-  .dropdown-surface, .motion-dialog[open] {
+  .dropdown-surface {
     animation: surface-open var(--motion-enter) var(--motion-ease);
   }
   .dropdown-surface { transform-origin: top; }
   .motion-dialog[open]::backdrop { animation: backdrop-appear var(--motion-enter) ease-out; }
-  .motion-toast { animation: notification-arrive var(--motion-enter) var(--motion-ease); }
+  .motion-dialog[data-closing]::backdrop { animation: backdrop-disappear var(--motion-fast) ease-in both; }
 
   .ui-button, .launch-actions a, .demo-tools button, .demo-ticket button,
   .release-ticket button {
@@ -666,7 +666,7 @@ hr {
   @keyframes content-arrive { from { opacity: .88; } }
   @keyframes surface-open { from { opacity: .5; scale: .985; } }
   @keyframes backdrop-appear { from { opacity: 0; } }
-  @keyframes notification-arrive { from { opacity: 0; translate: 0 8px; } }
+  @keyframes backdrop-disappear { to { opacity: 0; } }
 }
 
 .project-dashboard { container: project-dashboard / inline-size; }
@@ -695,5 +695,5 @@ hr {
   .workflow-column-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container (min-width: 37rem) {
-  .workflow-column-row { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) 5.5rem auto; }
+  .workflow-column-row { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) 8rem auto; }
 }

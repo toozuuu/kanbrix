@@ -16,13 +16,13 @@ services:
         BASE_IMAGE: postgres:16.16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: rusttrack
+      POSTGRES_DB: kanbrix
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a random URL-safe database password}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d rusttrack"]
+      test: ["CMD-SHELL", 'PGPASSWORD="$$POSTGRES_PASSWORD" psql -h 127.0.0.1 -X -U postgres -d kanbrix -qc "SELECT 1" >/dev/null']
       interval: 5s
       timeout: 5s
       retries: 5
@@ -43,11 +43,17 @@ services:
       SERVER_PORT: 8080
       CLIENT_ORIGIN: ${SITE_URL:?Set the public HTTPS origin}
       COOKIE_SECURE: "true"
-      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:?Set a random URL-safe database password}@postgres:5432/rusttrack
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:?Set a random URL-safe database password}@postgres:5432/kanbrix
       STORAGE_BACKEND: local
       STORAGE_LOCAL_PATH: /app/uploads
       BACKUP_LOCAL_PATH: /app/backups
       KANBRIX_BACKUP_ADMIN_USER_ID: ${KANBRIX_BACKUP_ADMIN_USER_ID:-}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
     volumes:
       - api_uploads:/app/uploads
       - api_backups:/app/backups
@@ -60,7 +66,9 @@ services:
         SITE_URL: ${SITE_URL:-}
     restart: unless-stopped
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+        restart: true
     ports:
       - "127.0.0.1:5173:80"
 

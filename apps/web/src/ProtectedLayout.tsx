@@ -4,6 +4,7 @@ import { isUuid, issueIdFromLink, issuePath } from "./lib/issueLinks";
 import { useWorkflow } from "./context/useWorkflow";
 import { useConfiguration } from "./context/useConfiguration";
 import { useState, useEffect, useMemo, useCallback, lazy, Suspense } from "react";
+import { AnimatePresence } from "motion/react";
 import { Routes, Route, Navigate, Link, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
 import { ProjectScope, useWorkspace } from "./context/WorkspaceContext";
@@ -316,68 +317,70 @@ export default function ProtectedLayout() {
         </main>
       </div>
 
-      {isCreateIssueOpen && (
-        <Suspense fallback={null}>
-          <NewIssueModal key={currentProject?.id}
-            isOpen={isCreateIssueOpen}
-            onClose={() => setIsCreateIssueOpen(false)}
-            statuses={statuses}
-            initialStatusId={initialStatusId}
-            onSuccess={refreshIssueViews}
+      <AnimatePresence>
+        {isCreateIssueOpen && (
+          <Suspense key="create-issue" fallback={null}>
+            <NewIssueModal key={currentProject?.id}
+              isOpen={isCreateIssueOpen}
+              onClose={() => setIsCreateIssueOpen(false)}
+              statuses={statuses}
+              initialStatusId={initialStatusId}
+              onSuccess={refreshIssueViews}
+            />
+          </Suspense>
+        )}
+
+        {selectedIssue && detailProject && (
+          <Suspense key={selectedIssue.id} fallback={null}>
+            <ProjectScope project={detailProject} workspace={isLinkedIssuePage ? linkedIssueData?.workspace : undefined}>
+            <IssueDetailModal
+              key={selectedIssue.id}
+              isOpen={Boolean(selectedIssue)}
+              onClose={closeSelectedIssue}
+              issue={selectedIssue}
+              linkedCommentId={isLinkedIssuePage ? linkedCommentId : undefined}
+              onConnectCodingTool={() => setIsMcpConnectOpen(true)}
+              statuses={detailProject.id === currentProject?.id && !isLinkedIssuePage ? statuses : detailProject.statuses ?? []}
+              onIssueUpdated={(updated) => {
+                updateSelectedIssue(updated);
+                refreshIssueViews();
+              }}
+              onIssueDeleted={() => {
+                closeSelectedIssue();
+                if (isLinkedIssuePage) client.removeQueries({ queryKey: ["linked-issue", user?.id, linkedIssueId], exact: true });
+                refreshIssueViews();
+              }}
+            />
+            </ProjectScope>
+          </Suspense>
+        )}
+
+        <Suspense key="command-palette" fallback={null}>
+          <CommandPalette
+            onToggle={() => setIsCommandPaletteOpen(open => !open)}
+            isOpen={isCommandPaletteOpen}
+            onClose={closeCommandPalette}
           />
         </Suspense>
-      )}
 
-      {selectedIssue && detailProject && (
-        <Suspense fallback={null}>
-          <ProjectScope project={detailProject} workspace={isLinkedIssuePage ? linkedIssueData?.workspace : undefined}>
-          <IssueDetailModal
-            key={selectedIssue.id}
-            isOpen={Boolean(selectedIssue)}
-            onClose={closeSelectedIssue}
-            issue={selectedIssue}
-            linkedCommentId={isLinkedIssuePage ? linkedCommentId : undefined}
-            onConnectCodingTool={() => setIsMcpConnectOpen(true)}
-            statuses={detailProject.id === currentProject?.id && !isLinkedIssuePage ? statuses : detailProject.statuses ?? []}
-            onIssueUpdated={(updated) => {
-              updateSelectedIssue(updated);
-              refreshIssueViews();
-            }}
-            onIssueDeleted={() => {
-              closeSelectedIssue();
-              if (isLinkedIssuePage) client.removeQueries({ queryKey: ["linked-issue", user?.id, linkedIssueId], exact: true });
-              refreshIssueViews();
-            }}
-          />
-          </ProjectScope>
-        </Suspense>
-      )}
+        {isKeyboardShortcutsOpen && (
+          <Suspense key="keyboard-shortcuts" fallback={null}>
+            <KeyboardShortcuts
+              isOpen={isKeyboardShortcutsOpen}
+              onClose={() => setIsKeyboardShortcutsOpen(false)}
+            />
+          </Suspense>
+        )}
 
-      <Suspense fallback={null}>
-        <CommandPalette
-          onToggle={() => setIsCommandPaletteOpen(open => !open)}
-          isOpen={isCommandPaletteOpen}
-          onClose={closeCommandPalette}
-        />
-      </Suspense>
-
-      {isKeyboardShortcutsOpen && (
-        <Suspense fallback={null}>
-          <KeyboardShortcuts
-            isOpen={isKeyboardShortcutsOpen}
-            onClose={() => setIsKeyboardShortcutsOpen(false)}
-          />
-        </Suspense>
-      )}
-
-      {isMcpConnectOpen && (
-        <Suspense fallback={null}>
-          <McpConnectModal
-            isOpen={isMcpConnectOpen}
-            onClose={() => setIsMcpConnectOpen(false)}
-          />
-        </Suspense>
-      )}
+        {isMcpConnectOpen && (
+          <Suspense key="mcp-connect" fallback={null}>
+            <McpConnectModal
+              isOpen={isMcpConnectOpen}
+              onClose={() => setIsMcpConnectOpen(false)}
+            />
+          </Suspense>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

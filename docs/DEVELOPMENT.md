@@ -20,7 +20,7 @@ docker compose up -d postgres
 
 # 2. Run backend
 cd apps/api
-$env:DATABASE_URL="postgres://postgres:postgrespassword@localhost:5432/rusttrack"
+$env:DATABASE_URL="postgres://postgres:postgrespassword@localhost:5432/kanbrix"
 cargo run
 
 # 3. In another terminal, run frontend
@@ -28,6 +28,8 @@ cd apps/web
 npm ci
 npm run dev
 ```
+
+Existing local volumes initialized as `rusttrack` need the [one-time database rename](DEPLOYMENT.md#rename-an-existing-rusttrack-database) before you start the updated API.
 
 ## Docker image builds
 

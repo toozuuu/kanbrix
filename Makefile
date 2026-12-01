@@ -43,7 +43,7 @@ migrate:
 	docker compose exec api /bin/sh -c 'sqlx migrate run --source /app/migrations'
 
 seed:
-	docker compose exec postgres psql -U postgres -d rusttrack -f /docker-entrypoint-initdb.d/01_seed.sql
+	docker compose exec postgres psql -U postgres -d kanbrix -f /docker-entrypoint-initdb.d/01_seed.sql
 
 clean:
 	docker compose down -v --remove-orphans

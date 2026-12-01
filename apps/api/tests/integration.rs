@@ -12,3 +12,5 @@ mod support;
 mod sync_import_test;
 #[path = "integration/ticket_tools_test.rs"]
 mod ticket_tools_test;
+#[path = "integration/workspace_roles_test.rs"]
+mod workspace_roles_test;

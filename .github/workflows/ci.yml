@@ -18,7 +18,7 @@ jobs:
     name: Backend Lint, Test & Build
     runs-on: ubuntu-latest
     env:
-      DATABASE_URL: postgres://postgres:postgrespassword@localhost:5432/rusttrack_test
+      DATABASE_URL: postgres://postgres:postgrespassword@localhost:5432/kanbrix_test
     steps:
       - uses: actions/checkout@v4
 
@@ -26,9 +26,9 @@ jobs:
         run: |
           docker build --pull --tag kanbrix-ci-postgres -f deploy/Dockerfile.service .
           docker run --detach --name kanbrix-ci-postgres -p 127.0.0.1:5432:5432 \
-            -e POSTGRES_DB=rusttrack_test -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgrespassword \
+            -e POSTGRES_DB=kanbrix_test -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgrespassword \
             kanbrix-ci-postgres
-          timeout 60s sh -c 'until pg_isready -h 127.0.0.1 -U postgres -d rusttrack_test; do sleep 1; done'
+          timeout 60s sh -c 'until pg_isready -h 127.0.0.1 -U postgres -d kanbrix_test; do sleep 1; done'
 
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@master
@@ -68,7 +68,7 @@ jobs:
       - name: Run Tests
         working-directory: apps/api
         env:
-          DATABASE_URL: postgres://postgres:postgrespassword@localhost:5432/rusttrack_test
+          DATABASE_URL: postgres://postgres:postgrespassword@localhost:5432/kanbrix_test
           APP_ENV: test
         run: cargo test --locked --verbose
 
@@ -161,14 +161,14 @@ jobs:
         run: python3 scripts/test-configuration.py
       - name: Restore a snapshot into a separate database and compare data
         run: |
-          docker compose exec -T postgres pg_dump -U postgres -Fc rusttrack > "$RUNNER_TEMP/kanbrix.dump"
+          docker compose exec -T postgres pg_dump -U postgres -Fc kanbrix > "$RUNNER_TEMP/kanbrix.dump"
           docker compose exec -T postgres createdb -U postgres recovery
           docker compose exec -T postgres pg_restore -U postgres --exit-on-error -d recovery < "$RUNNER_TEMP/kanbrix.dump"
-          for db in rusttrack recovery; do
+          for db in kanbrix recovery; do
             docker compose exec -T postgres psql -U postgres -d "$db" -Atc "SELECT id, project_id, issue_number, title FROM issues ORDER BY id" > "$RUNNER_TEMP/$db.rows"
           done
-          test -s "$RUNNER_TEMP/rusttrack.rows"
-          diff "$RUNNER_TEMP/rusttrack.rows" "$RUNNER_TEMP/recovery.rows"
+          test -s "$RUNNER_TEMP/kanbrix.rows"
+          diff "$RUNNER_TEMP/kanbrix.rows" "$RUNNER_TEMP/recovery.rows"
       - name: Recover uploads and verify an authenticated download on a fresh API
         run: |
           docker compose exec -T api tar -C /app/uploads -cf - . > "$RUNNER_TEMP/uploads.tar"

@@ -1,7 +1,7 @@
 {
   "name": "rusttrack-web",
   "private": true,
-  "version": "0.2.2",
+  "version": "0.2.3",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -43,6 +43,7 @@
     "dompurify": "^3.5.0",
     "lowlight": "^3.3.0",
     "lucide-react": "^0.378.0",
+    "motion": "^14.14.0",
     "openapi-fetch": "^0.17.0",
     "openapi-react-query": "^0.5.4",
     "react": "^18.3.1",

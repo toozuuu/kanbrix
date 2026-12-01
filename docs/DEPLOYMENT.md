@@ -93,7 +93,7 @@ For production, keep the database, attachments, private environment file and dep
   git rev-parse HEAD > "$backup/revision"
   kb stop api
   trap 'kb up -d api' EXIT
-  kb exec -T postgres pg_dump -U postgres -Fc rusttrack > "$backup/database.dump"
+  kb exec -T postgres pg_dump -U postgres -Fc kanbrix > "$backup/database.dump"
   kb run --rm -T --no-deps --entrypoint tar api -C /app/uploads -czf - . > "$backup/uploads.tar.gz"
   kb exec -T postgres pg_restore --list < "$backup/database.dump" > /dev/null
   tar -tzf "$backup/uploads.tar.gz" > /dev/null
@@ -110,7 +110,7 @@ Store a protected copy off the server. Preserve any local source changes separat
   backup=/path/to/recovered-backup
   kb up -d --wait postgres redis
   kb build api
-  kb exec -T postgres pg_restore --exit-on-error --single-transaction -U postgres -d rusttrack < "$backup/database.dump"
+  kb exec -T postgres sh -c 'exec pg_restore --exit-on-error --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$backup/database.dump"
   kb run --rm -T --no-deps --entrypoint tar api -C /app/uploads -xzf - < "$backup/uploads.tar.gz"
   kb up -d --build
 )
@@ -119,6 +119,8 @@ Store a protected copy off the server. Preserve any local source changes separat
 Verify sign-in, an existing issue and a downloaded attachment before switching traffic. For a **local** backup, use the same dump and archive commands with `docker compose` in place of `kb`. Restore a local dump into an empty database, since the local Compose file seeds a fresh database on startup.
 
 ## 4. Upgrade and operate
+
+If the existing database is named `rusttrack`, follow the one-time rename below before starting the updated services.
 
 Record the running revision and take a backup first. From a clean deployment checkout, run:
 
@@ -133,6 +135,57 @@ kb logs --tail=100 api
 Image builds require the OpenSSL package fixes for CVE-2026-107493 and CVE-2026-124709. If the base image's Alpine branch lacks the fixed revision, the build uses Alpine 3.22's signed OpenSSL packages for that step.
 
 The API applies database migrations at startup. If an upgrade requires rollback after migrating, restore the pre-upgrade backup with its matching code revision. Use `kb stop` for a temporary shutdown. The `down -v` option deletes the installation's named data volumes.
+
+### Rename an existing `rusttrack` database
+
+Run this once from the existing production checkout during a maintenance window, after the rename has been published to your deployment branch. Keep the same Compose project name and the existing volumes. Build first so the API can keep serving requests until the backup begins.
+
+```sh
+(
+  set -eu
+  umask 077
+  kb() { docker compose --env-file .env.production -f docker-compose.production.yml "$@"; }
+
+  old_revision=$(git rev-parse HEAD)
+  git pull --ff-only
+  grep -Eq '^[[:space:]]+POSTGRES_DB: kanbrix[[:space:]]*$' docker-compose.production.yml || {
+    echo "The database rename is missing from this checkout."
+    exit 1
+  }
+  kb build --pull --no-cache
+
+  old_oid=$(kb exec -T postgres psql -X -U postgres -d postgres -Atc \
+    "SELECT oid FROM pg_database WHERE datname = 'rusttrack'")
+  test -n "$old_oid"
+  mkdir -p "$PWD/backups"
+  backup=$(mktemp -d "$PWD/backups/pre-db-rename-XXXXXX")
+  cp .env.production "$backup/.env.production"
+  printf '%s\n' "$old_revision" > "$backup/revision"
+
+  kb stop api
+  renamed=no
+  trap 'if [ "$renamed" = no ]; then kb start api; fi' EXIT
+  kb exec -T postgres pg_dump -U postgres -Fc rusttrack > "$backup/database.dump"
+  kb run --rm -T --no-deps --entrypoint tar api -C /app/uploads -czf - . > "$backup/uploads.tar.gz"
+  kb exec -T postgres pg_restore --file=/dev/null < "$backup/database.dump"
+  tar -tzf "$backup/uploads.tar.gz" >/dev/null
+  printf 'Backup verified at %s\n' "$backup"
+
+  kb exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
+    -c 'ALTER DATABASE rusttrack RENAME TO kanbrix;'
+  renamed=yes
+  new_oid=$(kb exec -T postgres psql -X -U postgres -d postgres -Atc \
+    "SELECT oid FROM pg_database WHERE datname = 'kanbrix'")
+  test "$old_oid" = "$new_oid"
+
+  kb up -d --wait --wait-timeout 120
+  kb exec -T api wget -qO- http://127.0.0.1:8080/ready
+)
+```
+
+PostgreSQL refuses the rename if `kanbrix` already exists or another client is connected to `rusttrack`. If this happens, keep both databases and investigate before retrying. Update any external database connection string or backup job that names `rusttrack`. After startup, confirm that an existing issue and an attachment still open, then keep a protected off-server copy of the backup.
+
+For an existing local Docker stack, stop the API with `docker compose stop api` and use the same PostgreSQL rename command with `docker compose` in place of `kb` after backing up. Run it before starting the updated local stack against that volume.
 
 ## 5. Deploy the optional MCP connector
 

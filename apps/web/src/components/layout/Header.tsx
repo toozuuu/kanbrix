@@ -3,6 +3,9 @@ import { useDropdownDisclosure } from "../ui/useDropdownDisclosure";
 import { useConfiguration } from "../../context/useConfiguration";
 import { Link, useMatch } from "react-router-dom";
 import { useState } from "react";
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
+import { useMotionAllowed } from "../../lib/useMotionAllowed";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, Plus, Bell, Check, HelpCircle, Keyboard, Bot, X } from "lucide-react";
 import { Button } from "../ui/Button";
@@ -61,6 +64,7 @@ export function Header({
   const { currentProject, currentWorkspace, refreshWorkspaces } = useWorkspace();
   const { user } = useAuth();
   const client = useQueryClient();
+  const animated = useMotionAllowed();
   const { toast } = useToast();
   const isBoard = useMatch("/kanban") !== null;
   const role = currentWorkspace?.role;
@@ -212,7 +216,13 @@ export function Header({
           >
             <Bell className="h-4 w-4" aria-hidden="true" />
             {unreadCount > 0 && (
-              <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary" />
+              <m.span
+                aria-hidden="true"
+                initial={animated ? { opacity: 0, scale: 0.75 } : false}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: animated ? 0.16 : 0, ease: "easeOut" }}
+                className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary"
+              />
             )}
           </button>
 
@@ -246,79 +256,85 @@ export function Header({
                     <div className="py-6 text-center text-xs text-muted-foreground">
                       No notifications yet
                     </div>
-                  ) : (
-                    notifications.map(n => {
-                      const invitationId = invitationIdOf(n);
-                      const invitePending = Boolean(invitationId) && !n.read_at;
-                      const destination = mentionDestination(n);
-                      return (
-                      <div
-                        key={n.id}
-                        className={`p-2.5 text-xs transition-colors hover:bg-accent/50 ${
-                          !n.read_at ? "bg-primary/5" : ""
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          {destination ? (
-                            <Link
-                              to={destination.to}
-                              onClick={() => {
-                                setShowNotifications(false);
-                                if (!n.read_at) void handleMarkRead(n.id);
-                              }}
-                              className="min-w-0 flex-1 rounded-sm font-medium text-foreground/90 hover:underline"
-                            >
-                              {destination.label}
-                              <span className="mt-1 block font-normal text-muted-foreground">
-                                {formatRelativeTime(n.created_at)}
-                              </span>
-                            </Link>
-                          ) : (
-                            <p className="font-medium text-foreground/90">{n.payload?.message || n.type}</p>
-                          )}
-                          {!n.read_at && !invitePending && (
-                            <button
-                              type="button"
-                              onClick={() => void handleMarkRead(n.id)}
-                              className="p-0.5 text-primary hover:text-primary-hover"
-                              aria-label="Mark read"
-                              title="Mark read"
-                            >
-                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                            </button>
-                          )}
-                        </div>
-                        {!destination && <span className="mt-1 block text-xs text-muted-foreground">
-                          {formatRelativeTime(n.created_at)}
-                        </span>}
-                        {invitePending ? (
-                          <div className="mt-2 flex flex-wrap gap-1.5">
-                            <Button
-                              type="button"
-                              size="sm"
-                              className="h-7 px-2 text-xs"
-                              disabled={inviteActionId === n.id}
-                              isLoading={inviteActionId === n.id}
-                              onClick={() => void handleAcceptInvitation(n)}
-                            >
-                              Accept
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              className="h-7 px-2 text-xs"
-                              disabled={inviteActionId === n.id}
-                              onClick={() => void handleDeclineInvitation(n)}
-                            >
-                              <X className="mr-1 h-3 w-3" aria-hidden="true" />
-                              Decline
-                            </Button>
-                          </div>
-                        ) : null}
-                      </div>
-                    );
-                    })
+                  ) : null}
+                  {notificationQuery.data && (
+                    <AnimatePresence initial={false}>
+                      {notifications.map(n => {
+                        const invitationId = invitationIdOf(n);
+                        const invitePending = Boolean(invitationId) && !n.read_at;
+                        const destination = mentionDestination(n);
+                        return (
+                          <m.div
+                            key={n.id}
+                            initial={animated ? { opacity: 0, y: -4 } : false}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ duration: animated ? 0.18 : 0, ease: "easeOut" }}
+                            className={`p-2.5 text-xs transition-colors hover:bg-accent/50 ${
+                              !n.read_at ? "bg-primary/5" : ""
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              {destination ? (
+                                <Link
+                                  to={destination.to}
+                                  onClick={() => {
+                                    setShowNotifications(false);
+                                    if (!n.read_at) void handleMarkRead(n.id);
+                                  }}
+                                  className="min-w-0 flex-1 rounded-sm font-medium text-foreground/90 hover:underline"
+                                >
+                                  {destination.label}
+                                  <span className="mt-1 block font-normal text-muted-foreground">
+                                    {formatRelativeTime(n.created_at)}
+                                  </span>
+                                </Link>
+                              ) : (
+                                <p className="font-medium text-foreground/90">{n.payload?.message || n.type}</p>
+                              )}
+                              {!n.read_at && !invitePending && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleMarkRead(n.id)}
+                                  className="p-0.5 text-primary hover:text-primary-hover"
+                                  aria-label="Mark read"
+                                  title="Mark read"
+                                >
+                                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                </button>
+                              )}
+                            </div>
+                            {!destination && <span className="mt-1 block text-xs text-muted-foreground">
+                              {formatRelativeTime(n.created_at)}
+                            </span>}
+                            {invitePending ? (
+                              <div className="mt-2 flex flex-wrap gap-1.5">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  className="h-7 px-2 text-xs"
+                                  disabled={inviteActionId === n.id}
+                                  isLoading={inviteActionId === n.id}
+                                  onClick={() => void handleAcceptInvitation(n)}
+                                >
+                                  Accept
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 px-2 text-xs"
+                                  disabled={inviteActionId === n.id}
+                                  onClick={() => void handleDeclineInvitation(n)}
+                                >
+                                  <X className="mr-1 h-3 w-3" aria-hidden="true" />
+                                  Decline
+                                </Button>
+                              </div>
+                            ) : null}
+                          </m.div>
+                      );
+                      })}
+                    </AnimatePresence>
                   )}
                 </div>
               </div>
