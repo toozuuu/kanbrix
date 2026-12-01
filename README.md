@@ -9,6 +9,7 @@ Kanbrix is an independent Jira alternative. The [roadmap](docs/ROADMAP.md) track
 ## What you can do
 
 - Create tasks, bugs, stories, and epics with priorities, due dates, and comments.
+- Write project docs in Markdown, including Mermaid diagram fences.
 - Drag issues between workflow columns. Filter the board by assignment, priority, issue type, overdue status, or updates in the last 24 hours.
 - Plan sprints from the backlog and follow project completion on the dashboard.
 - Manage workspace members and keep project data on your own infrastructure.

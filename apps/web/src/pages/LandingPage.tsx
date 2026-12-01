@@ -23,6 +23,7 @@ export const LANDING_FEATURES = [
     details: [
       "Share documents with a direct link and revisit earlier versions.",
       "Mention a teammate in a doc, issue description, or comment. The notification opens the item where you mentioned them.",
+      "Embed Mermaid diagrams in Markdown docs with a mermaid fenced code block.",
     ],
   },
   {
