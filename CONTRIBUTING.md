@@ -8,8 +8,8 @@ All contributors are expected to uphold respectful, inclusive, and professional 
 
 ## Development Setup
 
-1. Fork [Kanbrix](https://github.com/toozuuu/kanbrix), clone your fork, and create a branch for your change.
-2. Follow the [development guide](docs/DEVELOPMENT.md) to start PostgreSQL, the Rust API, and the web app. The frontend CI uses Node.js 20.
+1. [Fork Kanbrix on GitHub](https://github.com/toozuuu/kanbrix/fork), clone your fork, and create a branch for your change.
+2. Follow the [development guide](docs/DEVELOPMENT.md) to start PostgreSQL, the Rust API, and the web app. The frontend CI uses Node.js 24.
 3. Open a pull request that describes the change and how you verified it. Include screenshots for visible UI changes.
 
 Report ordinary bugs through [GitHub Issues](https://github.com/toozuuu/kanbrix/issues). Follow the [security policy](SECURITY.md) for vulnerability reports.
