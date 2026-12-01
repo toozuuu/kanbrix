@@ -116,6 +116,13 @@ describe("issue Markdown",()=>{
    expect(screen.getByRole("heading", { level: 2, name: "Release" })).toBeInTheDocument();
    expect(screen.getByText("ready").tagName).toBe("STRONG");
  });
+ it("renders GitHub Flavored Markdown tables properly", () => {
+   const md = "| Service | Status |\n| --- | --- |\n| API | Healthy |";
+   renderWithRouter(<Markdown text={md} />);
+   expect(screen.getByRole("table")).toBeInTheDocument();
+   expect(screen.getByRole("columnheader", { name: "Service" })).toBeInTheDocument();
+   expect(screen.getByRole("cell", { name: "Healthy" })).toBeInTheDocument();
+ });
 });
 
 describe("docs MarkdownEditor", () => {

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -282,7 +283,13 @@ export function ProjectDocsPage() {
     const raw = content ?? "";
     if (!raw.trim()) return "";
     if (isRichText(raw)) return sanitizeRichText(raw);
-    return sanitizeRichText(renderToStaticMarkup(<ReactMarkdown skipHtml>{raw}</ReactMarkdown>));
+    return sanitizeRichText(
+      renderToStaticMarkup(
+        <ReactMarkdown skipHtml remarkPlugins={[remarkGfm]}>
+          {raw}
+        </ReactMarkdown>,
+      ),
+    );
   };
 
   const handleExportWord = () => {

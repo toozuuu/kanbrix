@@ -13,6 +13,7 @@ import {
 import { renderToStaticMarkup } from "react-dom/server";
 import { useInRouterContext, useNavigate } from "react-router-dom";
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { Code2, Eye, FileCode2, PenLine } from "lucide-react";
 import { MarkdownRenderer } from "./ui/MarkdownRenderer";
 import { MermaidDiagram } from "./MermaidDiagram";
@@ -61,6 +62,7 @@ function MarkdownContent({ text }: { text: string }) {
   return (
     <ReactMarkdown
       skipHtml
+      remarkPlugins={[remarkGfm]}
       components={{
         pre({ children }) {
           const only = Children.toArray(children)[0];
@@ -71,6 +73,13 @@ function MarkdownContent({ text }: { text: string }) {
             return <MermaidDiagram chart={String(only.props.children).replace(/\n$/, "")} />;
           }
           return <pre>{children}</pre>;
+        },
+        table({ children }) {
+          return (
+            <div className="my-4 overflow-x-auto rounded-lg border border-border">
+              <table className="m-0 w-full border-collapse text-sm">{children}</table>
+            </div>
+          );
         },
       }}
     >
@@ -85,6 +94,7 @@ export function Markdown({ text, className = "" }: { text: string; className?: s
     "prose prose-sm dark:prose-invert max-w-none break-words",
     "[&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5",
     "[&_pre]:overflow-auto [&_pre]:rounded-lg [&_pre]:border [&_pre]:border-border/75 [&_pre]:bg-secondary/75 [&_pre]:p-3.5 [&_pre]:text-foreground [&_pre_code]:bg-transparent [&_pre_code]:text-foreground",
+    "[&_table]:w-full [&_table]:border-collapse [&_th]:border-b [&_th]:border-border [&_th]:bg-muted/70 [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-semibold [&_th]:text-foreground [&_td]:border-t [&_td]:border-border/75 [&_td]:px-3 [&_td]:py-2 [&_td]:align-top",
     "[&_a]:underline",
     className,
   );
@@ -99,7 +109,13 @@ export function Markdown({ text, className = "" }: { text: string; className?: s
 function markdownToHtml(markdown: string) {
   if (!markdown.trim()) return "";
   if (isRichText(markdown)) return sanitizeRichText(markdown);
-  return sanitizeRichText(renderToStaticMarkup(<ReactMarkdown skipHtml>{markdown}</ReactMarkdown>));
+  return sanitizeRichText(
+    renderToStaticMarkup(
+      <ReactMarkdown skipHtml remarkPlugins={[remarkGfm]}>
+        {markdown}
+      </ReactMarkdown>,
+    ),
+  );
 }
 
 type DocsEditorMode = "visual" | "markdown" | "html";
