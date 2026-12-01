@@ -37,9 +37,9 @@ pub async fn list_executions(
 
     let rows = sqlx::query_as(
         "SELECT id, event, created_at,
-                CASE WHEN destination = '' THEN 'feed'
-                     WHEN delivered THEN 'delivered'
+                CASE WHEN delivered THEN 'delivered'
                      WHEN attempts >= 5 THEN 'failed'
+                     WHEN destination = '' AND attempts = 0 THEN 'feed'
                      ELSE 'pending' END AS status
          FROM integration_events
          WHERE workspace_id = $1 AND issue_id = $2

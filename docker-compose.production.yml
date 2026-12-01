@@ -48,6 +48,12 @@ services:
       STORAGE_LOCAL_PATH: /app/uploads
       BACKUP_LOCAL_PATH: /app/backups
       KANBRIX_BACKUP_ADMIN_USER_ID: ${KANBRIX_BACKUP_ADMIN_USER_ID:-}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
+      OIDC_SCOPES: ${OIDC_SCOPES:-}
+      OIDC_PROVIDER_NAME: ${OIDC_PROVIDER_NAME:-}
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/ready"]
       interval: 5s

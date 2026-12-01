@@ -1,4 +1,4 @@
-# RustTrack Makefile
+# Kanbrix Makefile
 # Usage: make <target>
 #
 # Targets:

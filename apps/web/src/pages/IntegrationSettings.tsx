@@ -1,5 +1,6 @@
 import { EmailSettingsPanel } from "../components/EmailSettingsPanel";
 import { ExternalSyncPanel } from "../components/ExternalSyncPanel";
+import { WebhookAutomationPanel } from "../components/WebhookAutomationPanel";
 import { ProjectSpinner } from "../components/ui/ProjectSpinner";
 import { ConfirmAction } from "../components/ui/ActionDialogs";
 import { SelectBox } from "../components/ui/SelectBox";
@@ -60,6 +61,11 @@ export function IntegrationSettings({ focusJiraImport = false }: { focusJiraImpo
       <EmailSettingsPanel workspaceId={ws!} />
       {currentProject && <GitTransitions key={`git-${currentProject.id}`} base={`/workspaces/${ws}/projects/${currentProject.id}/git-transitions`} statuses={workflow.data?.columns ?? currentProject.statuses ?? []} />}
       <ExternalSyncPanel key={`sync-${ws}`} workspaceId={ws!} />
+      <WebhookAutomationPanel
+        key={`webhooks-${ws}`}
+        workspaceId={ws!}
+        onDestinationsChanged={() => void q.refetch()}
+      />
       <Editor
         key={`automation-${ws}`}
         integration={q.data}

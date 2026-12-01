@@ -1,0 +1,18 @@
+# Override: run prebuilt GHCR images instead of building from source.
+#   KANBRIX_IMAGE_OWNER=<lowercase GitHub owner>  KANBRIX_VERSION=<tag, default latest>
+# Use with: docker compose -f docker-compose.production.yml -f docker-compose.production.images.yml ...
+# Requires Docker Compose 2.24+ (for !reset).
+name: kanbrix-production
+services:
+  redis:
+    build: !reset null
+    image: ghcr.io/${KANBRIX_IMAGE_OWNER:?Set the lowercase GitHub owner}/kanbrix-redis:${KANBRIX_VERSION:-latest}
+  postgres:
+    build: !reset null
+    image: ghcr.io/${KANBRIX_IMAGE_OWNER:?Set the lowercase GitHub owner}/kanbrix-postgres:${KANBRIX_VERSION:-latest}
+  api:
+    build: !reset null
+    image: ghcr.io/${KANBRIX_IMAGE_OWNER:?Set the lowercase GitHub owner}/kanbrix-api:${KANBRIX_VERSION:-latest}
+  web:
+    build: !reset null
+    image: ghcr.io/${KANBRIX_IMAGE_OWNER:?Set the lowercase GitHub owner}/kanbrix-web:${KANBRIX_VERSION:-latest}

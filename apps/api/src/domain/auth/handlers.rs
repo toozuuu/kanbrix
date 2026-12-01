@@ -1,13 +1,14 @@
 use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
-use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
+use axum_extra::extract::cookie::{Cookie, CookieJar};
 use chrono::{Duration, Utc};
 use validator::Validate;
 
 use crate::{
     common::{
         auth::{
-            generate_session_token, hash_password, hash_token, password_work, verify_password,
-            AuthenticatedUser, SESSION_COOKIE_NAME,
+            configure_session_cookie, generate_session_token, hash_password, hash_token,
+            password_work, session_cookie_values, verify_password, AuthenticatedUser,
+            LEGACY_SESSION_COOKIE_NAME, SESSION_COOKIE_NAME,
         },
         error::AppError,
         state::AppState,
@@ -98,15 +99,15 @@ pub async fn register(
     let (token, token_hash) = generate_session_token();
     let expires_at = Utc::now() + Duration::hours(state.config.session_ttl_hours);
 
-    sqlx::query!(
+    sqlx::query(
         r#"
         INSERT INTO sessions (user_id, token_hash, expires_at)
         VALUES ($1, $2, $3)
         "#,
-        user_row.id,
-        token_hash,
-        expires_at
     )
+    .bind(user_row.id)
+    .bind(&token_hash)
+    .bind(expires_at)
     .execute(&mut *tx)
     .await
     .map_err(AppError::DatabaseError)?;
@@ -123,13 +124,7 @@ pub async fn register(
     tx.commit().await?;
 
     let mut cookie = Cookie::new(SESSION_COOKIE_NAME, token);
-    cookie.set_path("/");
-    cookie.set_http_only(true);
-    cookie.set_same_site(SameSite::Lax);
-    if state.config.cookie_secure {
-        cookie.set_secure(true);
-    }
-
+    configure_session_cookie(&mut cookie, &state.config);
     let updated_jar = jar.add(cookie);
 
     let user_resp = UserResponse {
@@ -153,6 +148,16 @@ pub async fn register(
     ))
 }
 
+#[derive(sqlx::FromRow)]
+struct LoginRow {
+    id: uuid::Uuid,
+    name: String,
+    email: String,
+    password_hash: Option<String>,
+    avatar_url: Option<String>,
+    created_at: chrono::DateTime<Utc>,
+}
+
 #[utoipa::path(post,path="/api/v1/auth/login",request_body=LoginRequest,responses((status=200,body=AuthResponse)))]
 pub async fn login(
     State(state): State<AppState>,
@@ -163,14 +168,15 @@ pub async fn login(
         .validate()
         .map_err(|e| AppError::ValidationError(e.to_string()))?;
 
-    let user = sqlx::query!(
+    // Runtime query: `password_hash` is NULL for SSO-only users.
+    let user = sqlx::query_as::<_, LoginRow>(
         r#"
         SELECT id, name, email, password_hash, avatar_url, created_at
         FROM users
         WHERE email = $1
         "#,
-        payload.email
     )
+    .bind(&payload.email)
     .fetch_optional(&state.pool)
     .await
     .map_err(AppError::DatabaseError)?
@@ -192,8 +198,13 @@ pub async fn login(
     if attempt.rows_affected() == 0 {
         return Err(AppError::AuthBusy);
     }
-    let hash = user.password_hash;
-    let is_valid = password_work(move || verify_password(&password, &hash)).await?;
+    let hash = user.password_hash.clone();
+    let is_valid = password_work(move || match hash {
+        Some(hash) => verify_password(&password, &hash),
+        // SSO-only account: never valid, but spend the same hashing time as a real check.
+        None => hash_password(&password).map(|_| false),
+    })
+    .await?;
     if !is_valid {
         return Err(AppError::Unauthorized("Invalid email or password".into()));
     }
@@ -223,13 +234,7 @@ pub async fn login(
     tx.commit().await?;
 
     let mut cookie = Cookie::new(SESSION_COOKIE_NAME, token);
-    cookie.set_path("/");
-    cookie.set_http_only(true);
-    cookie.set_same_site(SameSite::Lax);
-    if state.config.cookie_secure {
-        cookie.set_secure(true);
-    }
-
+    configure_session_cookie(&mut cookie, &state.config);
     let updated_jar = jar.add(cookie);
 
     let user_resp = UserResponse {
@@ -263,8 +268,9 @@ pub async fn logout(
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         .and_then(parse_bearer_token);
-    for token_hash in session_token_hashes(jar.get(SESSION_COOKIE_NAME).map(|c| c.value()), bearer)
-    {
+    let cookie_tokens = session_cookie_values(&jar);
+    let cookie_refs: Vec<&str> = cookie_tokens.iter().map(String::as_str).collect();
+    for token_hash in session_token_hashes(&cookie_refs, bearer) {
         sqlx::query!(
             "UPDATE sessions SET revoked_at = NOW() WHERE token_hash = $1",
             token_hash
@@ -273,10 +279,13 @@ pub async fn logout(
         .await?;
     }
 
-    let mut removal_cookie = Cookie::new(SESSION_COOKIE_NAME, "");
-    removal_cookie.set_path("/");
-    removal_cookie.set_max_age(time::Duration::seconds(0));
-    let updated_jar = jar.add(removal_cookie);
+    let mut updated_jar = jar;
+    for name in [SESSION_COOKIE_NAME, LEGACY_SESSION_COOKIE_NAME] {
+        let mut removal_cookie = Cookie::new(name, "");
+        removal_cookie.set_path("/");
+        removal_cookie.set_max_age(time::Duration::seconds(0));
+        updated_jar = updated_jar.add(removal_cookie);
+    }
 
     Ok((updated_jar, StatusCode::NO_CONTENT))
 }
@@ -286,10 +295,13 @@ fn parse_bearer_token(header: &str) -> Option<&str> {
     (scheme.eq_ignore_ascii_case("Bearer") && !token.is_empty()).then_some(token)
 }
 
-fn session_token_hashes(cookie: Option<&str>, bearer: Option<&str>) -> Vec<String> {
-    let mut tokens = Vec::with_capacity(2);
-    if let Some(cookie) = cookie {
-        tokens.push(hash_token(cookie));
+fn session_token_hashes(cookies: &[&str], bearer: Option<&str>) -> Vec<String> {
+    let mut tokens = Vec::with_capacity(cookies.len() + 1);
+    for cookie in cookies {
+        let hash = hash_token(cookie);
+        if !tokens.contains(&hash) {
+            tokens.push(hash);
+        }
     }
     if let Some(bearer) = bearer {
         let hash = hash_token(bearer);
@@ -315,21 +327,29 @@ mod logout_tests {
     #[test]
     fn logout_hashes_each_presented_session() {
         assert_eq!(
-            session_token_hashes(Some("cookie-token"), Some("bearer-token")),
+            session_token_hashes(&["cookie-token"], Some("bearer-token")),
             vec![hash_token("cookie-token"), hash_token("bearer-token")]
         );
-        assert_eq!(session_token_hashes(None, None), Vec::<String>::new());
+        assert_eq!(session_token_hashes(&[], None), Vec::<String>::new());
     }
 
     #[test]
     fn logout_hashes_cookie_and_bearer_tokens_for_revocation() {
         assert_eq!(
-            session_token_hashes(Some("cookie-token"), None),
+            session_token_hashes(&["cookie-token"], None),
             vec![hash_token("cookie-token")]
         );
         assert_eq!(
-            session_token_hashes(None, Some("bearer-token")),
+            session_token_hashes(&[], Some("bearer-token")),
             vec![hash_token("bearer-token")]
+        );
+    }
+
+    #[test]
+    fn logout_hashes_current_and_legacy_cookies() {
+        assert_eq!(
+            session_token_hashes(&["new", "legacy"], Some("new")),
+            vec![hash_token("new"), hash_token("legacy")]
         );
     }
 }

@@ -9,6 +9,7 @@ const workspace = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const project = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const issue = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const child = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const sprint = "99999999-9999-4999-8999-999999999999";
 const statusTodo = "11111111-1111-4111-8111-111111111111";
 const statusDoing = "22222222-2222-4222-8222-222222222222";
 const date = "2026-11-25T12:00:00Z";
@@ -17,6 +18,10 @@ const expectedTools = [
   "kanbrix_get_ticket",
   "kanbrix_list_projects",
   "kanbrix_get_project",
+  "kanbrix_search_issues",
+  "kanbrix_list_issues",
+  "kanbrix_list_sprints",
+  "kanbrix_get_report",
   "kanbrix_create_issue",
   "kanbrix_update_issue",
   "kanbrix_add_comment",
@@ -63,7 +68,7 @@ async function startApi(state) {
     if (path === "/api/v1/auth/login") {
       await readBody();
       state.loginCount++;
-      response.setHeader("Set-Cookie", `rusttrack_session=session-${state.loginCount}; HttpOnly; Path=/`);
+      response.setHeader("Set-Cookie", `kanbrix_session=session-${state.loginCount}; HttpOnly; Path=/`);
       return reply(200, {});
     }
     const authorized =
@@ -105,6 +110,29 @@ async function startApi(state) {
           { id: statusDoing, name: "In Progress", category: "in_progress", position: 2 },
         ],
       });
+    }
+    if (path === `/api/v1/projects/${project}/issues` && request.method === "GET") {
+      state.lastIssueQuery = Object.fromEntries(url.searchParams);
+      const rows = [
+        { ...issueBody(), project_key: "CORE", status_category: "todo", sprint_id: sprint, story_points: 3 },
+        { ...issueBody({ id: child, identifier: "CORE-13", title: "Child" }), status_category: "todo" },
+        { ...issueBody({ id: statusTodo, identifier: "CORE-14", title: "Third" }), status_category: "todo" },
+      ];
+      return reply(200, rows.slice(0, Number(url.searchParams.get("limit"))));
+    }
+    if (path === `/api/v1/projects/${project}/sprints`) {
+      return reply(200, [
+        { id: sprint, project_id: project, name: "Sprint 2", goal: null, start_date: date, end_date: null, status: "active", created_at: date },
+        { id: statusDoing, project_id: project, name: "Sprint 1", goal: "Ship", start_date: date, end_date: date, status: "completed", created_at: date },
+      ]);
+    }
+    if (path === `/api/v1/projects/${project}/report`) {
+      state.lastReportSprint = url.searchParams.get("sprint_id");
+      return reply(200, [
+        { day: "2026-11-24", backlog: 4, todo: 2, active: 1, review: 0, done: 1, lead_days: null, cycle_days: null },
+        { day: "2026-11-25", backlog: 3, todo: 2, active: 1, review: 1, done: 2, lead_days: 4, cycle_days: 2 },
+        { day: "2026-11-26", backlog: 3, todo: 1, active: 2, review: 1, done: 3, lead_days: 6, cycle_days: 3 },
+      ]);
     }
     if (path === `/api/v1/projects/${project}/issues` && request.method === "POST") {
       const payload = await readBody();
@@ -328,6 +356,73 @@ test("discovers projects and writes tickets with Member access", async t => {
   assert.ok(requests.some(([method, path]) => method === "PATCH" && path.endsWith(`/issues/${child}`)));
   assert.ok(requests.some(([method, path]) => method === "POST" && path.endsWith(`/issues/${issue}/comments`)));
   assert.ok(requests.some(([method, path]) => method === "POST" && path.endsWith(`/issues/${issue}/links`)));
+});
+
+test("searches, lists issues and sprints, and summarizes reports read-only", async t => {
+  const state = {
+    role: "Viewer",
+    projectWorkspace: workspace,
+    loginCount: 0,
+    forceExpiredSession: false,
+    lastSearch: undefined,
+    issue: issueBody(),
+    childIssue: issueBody({ id: child, identifier: "CORE-13", title: "Child" }),
+  };
+  const { api, requests } = await startApi(state);
+  t.after(() => new Promise(resolve => api.close(resolve)));
+  const origin = `http://127.0.0.1:${api.address().port}`;
+  const client = await connectClient(origin, t);
+
+  const { tools } = await client.listTools();
+  for (const name of ["kanbrix_search_issues", "kanbrix_list_issues", "kanbrix_list_sprints", "kanbrix_get_report"]) {
+    const tool = tools.find(item => item.name === name);
+    assert.equal(tool.annotations.readOnlyHint, true, name);
+    assert.ok(tool.outputSchema, name);
+  }
+
+  const found = await client.callTool({ name: "kanbrix_search_issues", arguments: { query: "release", limit: 2 } });
+  assert.equal(state.lastSearch, "release");
+  assert.deepEqual(found.structuredContent.results.map(hit => hit.identifier), ["CORE-120", "CORE-12"]);
+  assert.equal(found.structuredContent.results[0].url, `${origin}/issues/${issue}`);
+
+  const listed = await client.callTool({
+    name: "kanbrix_list_issues",
+    arguments: { project: "CORE", status: "Todo", priority: "Medium", sprintId: sprint, openOnly: true, limit: 2, offset: 4 },
+  });
+  assert.deepEqual(state.lastIssueQuery, {
+    limit: "3", offset: "4", status_id: statusTodo, priority: "Medium", sprint_id: sprint, open_only: "true",
+  });
+  assert.equal(listed.structuredContent.issues.length, 2);
+  assert.equal(listed.structuredContent.has_more, true);
+  assert.equal(listed.structuredContent.project.project_key, "CORE");
+  assert.deepEqual(listed.structuredContent.issues[0].labels, ["release"]);
+  assert.equal(listed.structuredContent.issues[0].description, undefined);
+  const lastPage = await client.callTool({ name: "kanbrix_list_issues", arguments: { project: "CORE", limit: 5 } });
+  assert.equal(lastPage.structuredContent.has_more, false);
+  assert.equal(lastPage.structuredContent.issues.length, 3);
+  assert.equal((await client.callTool({
+    name: "kanbrix_list_issues", arguments: { project: "CORE", status: "Nope" },
+  })).isError, true);
+
+  const sprints = await client.callTool({ name: "kanbrix_list_sprints", arguments: { project: "CORE" } });
+  assert.deepEqual(sprints.structuredContent.sprints.map(item => item.name), ["Sprint 2", "Sprint 1"]);
+  const active = await client.callTool({ name: "kanbrix_list_sprints", arguments: { project: project, status: "active" } });
+  assert.deepEqual(active.structuredContent.sprints.map(item => item.status), ["active"]);
+
+  const report = await client.callTool({ name: "kanbrix_get_report", arguments: { project: "CORE", dayLimit: 2 } });
+  assert.equal(state.lastReportSprint, null);
+  assert.equal(report.structuredContent.sprint_id, null);
+  assert.deepEqual(report.structuredContent.summary, {
+    total_days: 3, first_day: "2026-11-24", last_day: "2026-11-26",
+    latest: { backlog: 3, todo: 1, active: 2, review: 1, done: 3 },
+    avg_lead_days: 5, avg_cycle_days: 2.5,
+  });
+  assert.deepEqual(report.structuredContent.days.map(day => day.day), ["2026-11-25", "2026-11-26"]);
+  const scoped = await client.callTool({ name: "kanbrix_get_report", arguments: { project: "CORE", sprintId: sprint, dayLimit: 0 } });
+  assert.equal(state.lastReportSprint, sprint);
+  assert.deepEqual(scoped.structuredContent.days, []);
+
+  assert.ok(requests.every(([method, path]) => method === "GET" || path.endsWith("/auth/login")));
 });
 
 test("blocks write tools for Viewer accounts", async t => {

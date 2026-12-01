@@ -1,3 +1,4 @@
+pub mod automations;
 pub mod avatar;
 pub mod configuration;
 pub mod dto;
@@ -7,6 +8,7 @@ pub mod integrations;
 pub mod my_work;
 pub mod search;
 pub mod sync;
+pub mod webhooks;
 
 use crate::common::state::AppState;
 use axum::{
@@ -60,6 +62,22 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/{workspace_id}/integrations/events/{id}/retry",
             post(integrations::retry),
+        )
+        .route(
+            "/{workspace_id}/webhooks",
+            get(webhooks::list).post(webhooks::create),
+        )
+        .route(
+            "/{workspace_id}/webhooks/{id}",
+            axum::routing::patch(webhooks::update).delete(webhooks::delete),
+        )
+        .route(
+            "/{workspace_id}/automations",
+            get(automations::list).post(automations::create),
+        )
+        .route(
+            "/{workspace_id}/automations/{id}",
+            axum::routing::patch(automations::update).delete(automations::delete),
         )
         .route(
             "/{workspace_id}/integrations/git-webhook",

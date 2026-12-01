@@ -5,7 +5,7 @@ The API accepts and returns JSON with standard HTTP status codes.
 
 ## Authentication & Sessions
 
-Session authentication is cookie-based using `rusttrack_session` with `HttpOnly`, `SameSite=Lax`, and `Secure` (in production).
+Session authentication is cookie-based using `kanbrix_session` (the legacy `rusttrack_session` cookie is still accepted) with `HttpOnly`, `SameSite=Lax`, and `Secure` (in production).
 
 ### POST /api/v1/auth/register
 Creates a new user account and sets session cookie.

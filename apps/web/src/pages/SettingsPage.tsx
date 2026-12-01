@@ -1,13 +1,14 @@
 import { PersonalSettings } from "./PersonalSettings";
+import { ActiveSessions } from "../components/ActiveSessions";
 import { PersonalAccessTokens } from "../components/PersonalAccessTokens";
-import { version as appVersion } from "../../package.json";
 import { WorkflowSettings } from "./WorkflowSettings";
 import { IntegrationSettings } from "./IntegrationSettings";
 import { OrganizationSettings } from "./OrganizationSettings";
-import { BackupSettings } from "../components/system/BackupSettings";
+import { AccountProfilePanel } from "./settings/AccountProfilePanel";
+import { SettingsPanel } from "./settings/SettingsPanel";
+import { SystemSection } from "./settings/SystemSection";
 import React, { useEffect, useRef, useState } from "react";
 import { useWorkspace } from "../context/WorkspaceContext";
-import { useAuth } from "../context/AuthContext";
 import { useConfiguration } from "../context/useConfiguration";
 import { api } from "../lib/api";
 import { Button } from "../components/ui/Button";
@@ -21,7 +22,7 @@ import { Building2, SlidersHorizontal, Workflow, Cable, UserRound, Info, Trash2,
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { Project, Workspace } from "../types";
 import { Avatar } from "../components/ui/Avatar";
-import { cn, extractWorkspaceSlugCode, workspaceSlugCode, workspaceSlugFromName } from "../lib/utils";
+import { extractWorkspaceSlugCode, workspaceSlugCode, workspaceSlugFromName } from "../lib/utils";
 
 const sections = [
   { id: "workspace", label: "Workspace", icon: Building2 },
@@ -31,42 +32,6 @@ const sections = [
   { id: "personal", label: "Personal", icon: UserRound },
   { id: "system", label: "System", icon: Info },
 ];
-
-function SettingsPanel({
-  title,
-  description,
-  action,
-  children,
-  className,
-}: {
-  title?: string;
-  description?: string;
-  action?: React.ReactNode;
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <section
-      className={cn(
-        "rounded-xl border border-border/70 bg-card shadow-[var(--shadow-sm)]",
-        className,
-      )}
-    >
-      {(title || action) && (
-        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border/60 px-4 py-3">
-          <div className="min-w-0">
-            {title ? <h2 className="text-sm font-semibold text-foreground">{title}</h2> : null}
-            {description ? (
-              <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
-            ) : null}
-          </div>
-          {action}
-        </div>
-      )}
-      <div className="p-4">{children}</div>
-    </section>
-  );
-}
 
 export function SettingsPage({ onOpenMcpConnect }: { onOpenMcpConnect: () => void }) {
   const {
@@ -81,10 +46,6 @@ export function SettingsPage({ onOpenMcpConnect }: { onOpenMcpConnect: () => voi
   } = useWorkspace();
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { user, refreshUser } = useAuth();
-  const avatarInputRef = useRef<HTMLInputElement>(null);
-  const [avatarBusy, setAvatarBusy] = useState(false);
-  const [pendingProfileAvatar, setPendingProfileAvatar] = useState<File | null>(null);
   const workspaceAvatarInputRef = useRef<HTMLInputElement>(null);
   const [workspaceAvatarBusy, setWorkspaceAvatarBusy] = useState(false);
   const [pendingWorkspaceAvatar, setPendingWorkspaceAvatar] = useState<File | null>(null);
@@ -741,127 +702,17 @@ export function SettingsPage({ onOpenMcpConnect }: { onOpenMcpConnect: () => voi
           </div>
 
           <div hidden={active !== "personal"} className="space-y-3">
-            <SettingsPanel title="Your account">
-              <div className="flex flex-wrap items-center gap-3">
-                <Avatar
-                  name={user?.name || "You"}
-                  src={user?.avatar_url}
-                  size="lg"
-                  className="h-12 w-12 text-sm"
-                />
-                <div className="min-w-0 flex-1 space-y-2">
-                  <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
-                    <div className="min-w-0">
-                      <dt className="text-xs text-muted-foreground">Name</dt>
-                      <dd className="truncate font-medium">{user?.name}</dd>
-                    </div>
-                    <div className="min-w-0">
-                      <dt className="text-xs text-muted-foreground">Email</dt>
-                      <dd className="truncate">{user?.email}</dd>
-                    </div>
-                  </dl>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      ref={avatarInputRef}
-                      type="file"
-                      accept="image/png,image/jpeg,image/gif,image/webp"
-                      className="sr-only"
-                      onChange={e => {
-                        const file = e.target.files?.[0];
-                        e.target.value = "";
-                        if (!file) return;
-                        setPendingProfileAvatar(file);
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="secondary"
-                      isLoading={avatarBusy}
-                      onClick={() => avatarInputRef.current?.click()}
-                    >
-                      Change photo
-                    </Button>
-                    {user?.avatar_url ? (
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="outline"
-                        disabled={avatarBusy}
-                        onClick={async () => {
-                          setAvatarBusy(true);
-                          try {
-                            await api.auth.removeAvatar();
-                            await refreshUser();
-                            toast("Avatar removed", "success");
-                          } catch (err: any) {
-                            toast(err.message || "Could not remove avatar", "error");
-                          } finally {
-                            setAvatarBusy(false);
-                          }
-                        }}
-                      >
-                        Remove
-                      </Button>
-                    ) : null}
-                    <span className="text-[11px] text-muted-foreground">
-                      PNG, JPEG, GIF, or WebP · 2 MiB max
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </SettingsPanel>
+            <AccountProfilePanel />
             <PersonalSettings />
+            <ActiveSessions />
             <PersonalAccessTokens onOpenMcpConnect={onOpenMcpConnect} />
           </div>
 
           <div hidden={active !== "system"} className="space-y-3">
-            <SettingsPanel title="System information">
-              <dl className="grid gap-2 text-sm sm:grid-cols-2">
-                {[
-                  ["Application version", appVersion],
-                  ["Backend runtime", "Rust (Axum + Tokio + SQLx)"],
-                  ["Frontend stack", "React 18 + Vite + Tailwind CSS"],
-                  ["License", "MIT"],
-                ].map(([label, value]) => (
-                  <div
-                    key={label}
-                    className="rounded-lg border border-border/60 bg-secondary/20 px-3 py-2"
-                  >
-                    <dt className="text-xs text-muted-foreground">{label}</dt>
-                    <dd className="mt-0.5 font-medium">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            </SettingsPanel>
-            {active === "system" && user?.can_manage_instance_backups ? (
-              <SettingsPanel>
-                <BackupSettings userId={user.id} />
-              </SettingsPanel>
-            ) : null}
+            <SystemSection active={active === "system"} />
           </div>
         </div>
       </div>
-      <AvatarCropModal
-        file={pendingProfileAvatar}
-        shape="circle"
-        title="Crop profile photo"
-        busy={avatarBusy}
-        onClose={() => setPendingProfileAvatar(null)}
-        onConfirm={async (croppedFile) => {
-          setAvatarBusy(true);
-          try {
-            await api.auth.uploadAvatar(croppedFile);
-            await refreshUser();
-            setPendingProfileAvatar(null);
-            toast("Avatar updated", "success");
-          } catch (err: any) {
-            toast(err.message || "Could not update avatar", "error");
-          } finally {
-            setAvatarBusy(false);
-          }
-        }}
-      />
       <AvatarCropModal
         file={pendingWorkspaceAvatar}
         shape="rounded"

@@ -1,0 +1,149 @@
+use crate::{common::error::AppError, common::state::AppState};
+use axum::{
+    extract::{Request, State},
+    http::{header, Method},
+    middleware::Next,
+    response::Response,
+};
+use std::{
+    collections::{HashMap, VecDeque},
+    net::SocketAddr,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+
+#[derive(Default)]
+pub struct RateLimiter {
+    inner: Mutex<HashMap<String, VecDeque<Instant>>>,
+}
+
+impl RateLimiter {
+    pub fn check(&self, key: &str, limit: u32, window: Duration) -> bool {
+        let now = Instant::now();
+        let mut map = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let entries = map.entry(key.to_owned()).or_default();
+        while entries.front().is_some_and(|at| now.duration_since(*at) > window) {
+            entries.pop_front();
+        }
+        if entries.len() as u32 >= limit {
+            return false;
+        }
+        entries.push_back(now);
+        // Cap map growth for long-lived processes
+        if map.len() > 50_000 {
+            map.retain(|_, queue| !queue.is_empty());
+        }
+        true
+    }
+}
+
+fn client_ip(request: &Request) -> String {
+    request
+        .headers()
+        .get("x-forwarded-for")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(',').next())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+        .or_else(|| {
+            request
+                .extensions()
+                .get::<axum::extract::ConnectInfo<SocketAddr>>()
+                .map(|info| info.0.ip().to_string())
+        })
+        .unwrap_or_else(|| "unknown".into())
+}
+
+fn has_bearer(request: &Request) -> bool {
+    request
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| {
+            let (scheme, token) = value.split_once(' ').unwrap_or(("", ""));
+            scheme.eq_ignore_ascii_case("Bearer") && !token.is_empty()
+        })
+}
+
+fn origin_matches(request: &Request, client_origin: &str) -> bool {
+    if let Some(origin) = request
+        .headers()
+        .get(header::ORIGIN)
+        .and_then(|value| value.to_str().ok())
+    {
+        return origin == client_origin;
+    }
+    if let Some(referer) = request
+        .headers()
+        .get(header::REFERER)
+        .and_then(|value| value.to_str().ok())
+    {
+        return referer.starts_with(client_origin);
+    }
+    false
+}
+
+fn is_auth_path(path: &str) -> bool {
+    matches!(
+        path,
+        "/api/v1/auth/login" | "/api/v1/auth/register" | "/api/v1/auth/password-reset"
+            | "/api/v1/auth/password-reset/confirm"
+    ) || (path.starts_with("/api/v1/auth/oidc/") && path != "/api/v1/auth/oidc/config")
+}
+
+pub async fn protect(
+    State(state): State<AppState>,
+    request: Request,
+    next: Next,
+) -> Result<Response, AppError> {
+    let path = request.uri().path().to_owned();
+    let method = request.method().clone();
+    let ip = client_ip(&request);
+    let window = Duration::from_secs(60);
+
+    let auth_path = is_auth_path(&path);
+    let limit = if auth_path {
+        state.config.auth_rate_limit_per_minute
+    } else {
+        state.config.rate_limit_per_minute
+    };
+    let bucket = if auth_path {
+        format!("auth:{ip}")
+    } else {
+        format!("api:{ip}")
+    };
+    if !state.rate_limiter.check(&bucket, limit, window) {
+        return Err(AppError::AuthBusy);
+    }
+
+    let mutating = matches!(
+        method,
+        Method::POST | Method::PUT | Method::PATCH | Method::DELETE
+    );
+    if mutating
+        && !state.config.is_test()
+        && !has_bearer(&request)
+        && !origin_matches(&request, &state.config.client_origin)
+    {
+        return Err(AppError::Forbidden(
+            "Cross-site request blocked".into(),
+        ));
+    }
+
+    Ok(next.run(request).await)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::RateLimiter;
+    use std::time::Duration;
+
+    #[test]
+    fn rate_limiter_blocks_after_limit() {
+        let limiter = RateLimiter::default();
+        assert!(limiter.check("ip", 2, Duration::from_secs(60)));
+        assert!(limiter.check("ip", 2, Duration::from_secs(60)));
+        assert!(!limiter.check("ip", 2, Duration::from_secs(60)));
+    }
+}

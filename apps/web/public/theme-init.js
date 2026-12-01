@@ -2,7 +2,15 @@
 (() => {
   let preference;
   try {
-    preference = localStorage.getItem("rusttrack-theme");
+    preference = localStorage.getItem("kanbrix-theme");
+    if (preference === null) {
+      // Migrate the pre-rename key.
+      preference = localStorage.getItem("rusttrack-theme");
+      if (preference !== null) {
+        localStorage.setItem("kanbrix-theme", preference);
+        localStorage.removeItem("rusttrack-theme");
+      }
+    }
   } catch {
     // Storage can be unavailable in restricted browsing sessions.
   }

@@ -50,16 +50,26 @@ function resolveContentType(file: Attachment) {
   }
 }
 
+function isActiveContent(type: string) {
+  const base = type.split(";")[0]?.trim().toLowerCase() ?? "";
+  return (
+    base === "text/html"
+    || base === "application/xhtml+xml"
+    || base === "image/svg+xml"
+    || base === "application/xml"
+    || base === "text/xml"
+    || base.endsWith("+xml")
+  );
+}
+
 function previewKind(file: Attachment): PreviewKind {
   const type = resolveContentType(file);
+  // HTML/SVG/XML can execute in the app origin; never preview inline.
+  if (isActiveContent(type)) return "unsupported";
   if (type.startsWith("image/")) return "image";
   if (type.startsWith("video/")) return "video";
   if (type === "application/pdf") return "pdf";
-  if (
-    type.startsWith("text/")
-    || type === "application/json"
-    || type === "application/xml"
-  ) return "text";
+  if (type.startsWith("text/") || type === "application/json") return "text";
   return "unsupported";
 }
 
@@ -299,6 +309,7 @@ export function Attachments({ issue, readOnly = false }: { issue: string; readOn
                   <a
                     href={attachmentUrl(issue, file.id)}
                     download={file.filename}
+                    aria-label={`Download ${file.filename}`}
                     className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-primary hover:bg-secondary"
                   >
                     <Download className="h-3.5 w-3.5" aria-hidden="true" />

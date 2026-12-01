@@ -202,6 +202,32 @@ describe("Attachments component", () => {
     );
   });
 
+  it("does not offer preview for SVG or HTML attachments", async () => {
+    vi.spyOn(apiHooks, "useQuery").mockReturnValue({
+      data: [
+        { id: "svg-1", filename: "icon.svg", size: 120, content_type: "image/svg+xml" },
+        { id: "html-1", filename: "note.html", size: 80, content_type: "text/html" },
+      ],
+      isError: false,
+      isPending: false,
+      isFetching: false,
+      refetch: vi.fn(),
+    } as any);
+
+    render(<Attachments issue="test-issue-id" readOnly />, { wrapper });
+
+    expect(screen.queryByRole("button", { name: /preview icon\.svg/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /preview note\.html/i })).toBeNull();
+    expect(screen.getByRole("link", { name: /download icon\.svg/i })).toHaveAttribute(
+      "href",
+      "/api/v1/issues/test-issue-id/attachments/svg-1",
+    );
+    expect(screen.getByRole("link", { name: /download note\.html/i })).toHaveAttribute(
+      "href",
+      "/api/v1/issues/test-issue-id/attachments/html-1",
+    );
+  });
+
   it("removes an attachment after confirmation while editing", async () => {
     const refetch = vi.fn();
     vi.spyOn(apiHooks, "useQuery").mockReturnValue({

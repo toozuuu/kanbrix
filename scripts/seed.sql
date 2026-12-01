@@ -1,4 +1,4 @@
--- Seed data for RustTrack local development
+-- Seed data for Kanbrix local development
 -- Admin password is: Password123!
 -- Argon2id hash for 'Password123!'
 -- $argon2id$v=19$m=19456,t=2,p=1$ZGV2c2FsdDEyMzQ1Njc4OQ$9Jg8k41hI/f48c90rJ7YJ3g2W1VqYvXz8bY6bY8bY8Y

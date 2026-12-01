@@ -1,0 +1,11 @@
+# Used by docker-compose.caddy.yml. DOMAIN is required; EMAIL is optional
+# (Compose turns it into CADDY_EMAIL_OPTION, empty when EMAIL is unset).
+{
+	{$CADDY_EMAIL_OPTION}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+	# web (nginx) serves the SPA and forwards /api and WebSocket upgrades to the API.
+	reverse_proxy web:80
+}

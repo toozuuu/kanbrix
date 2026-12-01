@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Navigate, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Navigate, Routes, Route, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { domAnimation, LazyMotion } from "motion/react";
 import { ThemeProvider } from "./context/ThemeContext";
@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import { WorkspaceProvider } from "./context/WorkspaceContext";
 import { ToastProvider } from "./components/ui/Toast";
 import { ProjectSpinner } from "./components/ui/ProjectSpinner";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 
 import { ApiError } from "./lib/api";
 
@@ -15,6 +16,8 @@ import { LandingPage } from "./pages/LandingPage";
 
 const LoginPage = lazy(() => import("./pages/LoginPage").then(m => ({ default: m.LoginPage })));
 const RegisterPage = lazy(() => import("./pages/RegisterPage").then(m => ({ default: m.RegisterPage })));
+const ForgotPasswordPage = lazy(() => import("./pages/ForgotPasswordPage").then(m => ({ default: m.ForgotPasswordPage })));
+const ResetPasswordPage = lazy(() => import("./pages/ResetPasswordPage").then(m => ({ default: m.ResetPasswordPage })));
 const ProtectedLayout = lazy(() => import("./ProtectedLayout"));
 
 const queryClient = new QueryClient({
@@ -40,12 +43,7 @@ export function App() {
             <AuthProvider>
               <WorkspaceProvider>
                 <BrowserRouter>
-                  <Routes>
-                    <Route path="/" element={<HomeRoute />} />
-                    <Route path="/login" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading…" />}><LoginPage /></Suspense>} />
-                    <Route path="/register" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading…" />}><RegisterPage /></Suspense>} />
-                    <Route path="/*" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading Kanbrix…" />}><ProtectedLayout /></Suspense>} />
-                  </Routes>
+                  <AppRoutes />
                 </BrowserRouter>
               </WorkspaceProvider>
             </AuthProvider>
@@ -53,6 +51,22 @@ export function App() {
         </ThemeProvider>
       </LazyMotion>
     </QueryClientProvider>
+  );
+}
+
+function AppRoutes() {
+  const location = useLocation();
+  return (
+    <ErrorBoundary resetKey={location.pathname}>
+      <Routes>
+        <Route path="/" element={<HomeRoute />} />
+        <Route path="/login" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading…" />}><LoginPage /></Suspense>} />
+        <Route path="/register" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading…" />}><RegisterPage /></Suspense>} />
+        <Route path="/forgot-password" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading…" />}><ForgotPasswordPage /></Suspense>} />
+        <Route path="/reset-password" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading…" />}><ResetPasswordPage /></Suspense>} />
+        <Route path="/*" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading Kanbrix…" />}><ProtectedLayout /></Suspense>} />
+      </Routes>
+    </ErrorBoundary>
   );
 }
 

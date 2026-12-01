@@ -1,6 +1,6 @@
-# RustTrack Architecture & Design
+# Kanbrix Architecture & Design
 
-RustTrack is architected as a modular monolith balancing high developer velocity, extreme runtime efficiency, and clean domain isolation.
+Kanbrix is architected as a modular monolith balancing high developer velocity, extreme runtime efficiency, and clean domain isolation.
 
 ## Architectural Principles
 

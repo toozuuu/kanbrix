@@ -1,0 +1,25 @@
+# Override: add a Caddy container that terminates TLS for DOMAIN and proxies to web:80.
+# Use with: docker compose -f docker-compose.production.yml -f docker-compose.caddy.yml ...
+# Set SITE_URL=https://<DOMAIN> in the same env file. EMAIL is optional (ACME contact).
+name: kanbrix-production
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - web
+    environment:
+      DOMAIN: ${DOMAIN:?Set the public domain, e.g. board.example.com}
+      CADDY_EMAIL_OPTION: ${EMAIL:+email ${EMAIL}}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

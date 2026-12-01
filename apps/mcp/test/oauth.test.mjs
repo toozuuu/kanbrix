@@ -107,7 +107,11 @@ test("uses each user's Kanbrix credential and requires both OAuth write scope an
   const { token, connect, upstreamRequests } = await fixture(t);
   const readOnly = await connect(await token());
   const { tools } = await readOnly.listTools();
-  assert.equal(tools.length, 7);
+  assert.equal(tools.length, 11);
+  for (const name of ["kanbrix_search_issues", "kanbrix_list_issues", "kanbrix_list_sprints", "kanbrix_get_report"]) {
+    assert.deepEqual(tools.find(tool => tool.name === name)._meta.securitySchemes,
+      [{ type: "oauth2", scopes: ["kanbrix.read"] }]);
+  }
   assert.deepEqual(tools.find(tool => tool.name === "kanbrix_list_projects")._meta.securitySchemes,
     [{ type: "oauth2", scopes: ["kanbrix.read"] }]);
   assert.deepEqual(tools.find(tool => tool.name === "kanbrix_add_comment")._meta.securitySchemes,

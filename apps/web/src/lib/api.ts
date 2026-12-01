@@ -14,6 +14,27 @@ import {
 
 import type { Snapshot, Values } from "../types/configuration";
 
+export interface WebhookDestination {
+  id: string;
+  name: string;
+  url: string;
+  has_token: boolean;
+  enabled: boolean;
+  created_at: string;
+}
+
+export type AutomationTrigger = "issue.created" | "issue.status_changed";
+export type AutomationAction = "webhook" | "set_status";
+export interface AutomationRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  trigger: AutomationTrigger;
+  action_type: AutomationAction;
+  action_config: { destination?: string; status?: string; from_status?: string };
+  created_at: string;
+}
+
 export class ApiError extends Error {
   code: string;
   status: number;
@@ -88,12 +109,37 @@ export const api = {
         body: JSON.stringify(body),
       }),
     logout: () => request<void>("/auth/logout", { method: "POST" }),
+    oidcConfig: () => request<{ enabled: boolean; provider_name?: string }>("/auth/oidc/config"),
+    requestPasswordReset: (email: string) =>
+      request<{ ok: boolean }>("/auth/password-reset", {
+        method: "POST",
+        body: JSON.stringify({ email }),
+      }),
+    confirmPasswordReset: (body: { token: string; password: string }) =>
+      request<void>("/auth/password-reset/confirm", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
     uploadAvatar: (file: File) => {
       const body = new FormData();
       body.append("file", file);
       return request<User>("/auth/avatar", { method: "POST", body });
     },
     removeAvatar: () => request<User>("/auth/avatar", { method: "DELETE" }),
+    listSessions: () =>
+      request<
+        Array<{
+          id: string;
+          created_at: string;
+          expires_at: string;
+          user_agent: string | null;
+          ip_address: string | null;
+          current: boolean;
+        }>
+      >("/auth/sessions"),
+    revokeSession: (sessionId: string) =>
+      request<void>(`/auth/sessions/${sessionId}`, { method: "DELETE" }),
+    revokeOtherSessions: () => request<void>("/auth/sessions", { method: "DELETE" }),
     listTokens: () =>
       request<
         Array<{
@@ -102,15 +148,19 @@ export const api = {
           token_prefix: string;
           created_at: string;
           last_used_at: string | null;
+          expires_at: string | null;
+          scopes: string[];
         }>
       >("/auth/tokens"),
-    createToken: (body: { name: string }) =>
+    createToken: (body: { name: string; expires_in_days?: number; scopes?: string[] }) =>
       request<{
         id: string;
         name: string;
         token: string;
         token_prefix: string;
         created_at: string;
+        expires_at: string | null;
+        scopes: string[];
       }>("/auth/tokens", {
         method: "POST",
         body: JSON.stringify(body),
@@ -179,6 +229,38 @@ export const api = {
         items: (Pick<Issue, "id" | "identifier" | "title" | "status_name" | "due_date"> & { project_name: string })[];
         next_offset: number | null;
       }>(`/workspaces/${workspaceId}/my-work?offset=${offset}`),
+  },
+
+  // Workspace outbound webhooks + automation rules (admin only)
+  webhooks: {
+    list: (ws: string) => request<WebhookDestination[]>(`/workspaces/${ws}/webhooks`),
+    create: (ws: string, body: { name: string; url: string; bearer_token?: string; enabled?: boolean }) =>
+      request<WebhookDestination>(`/workspaces/${ws}/webhooks`, { method: "POST", body: JSON.stringify(body) }),
+    update: (
+      ws: string,
+      id: string,
+      body: { name?: string; url?: string; bearer_token?: string | null; enabled?: boolean },
+    ) =>
+      request<WebhookDestination>(`/workspaces/${ws}/webhooks/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+    delete: (ws: string, id: string) =>
+      request<boolean>(`/workspaces/${ws}/webhooks/${id}`, { method: "DELETE" }),
+  },
+  automations: {
+    list: (ws: string) => request<AutomationRule[]>(`/workspaces/${ws}/automations`),
+    create: (
+      ws: string,
+      body: {
+        name: string;
+        trigger: AutomationTrigger;
+        action_type: AutomationAction;
+        action_config: AutomationRule["action_config"];
+        enabled?: boolean;
+      },
+    ) => request<AutomationRule>(`/workspaces/${ws}/automations`, { method: "POST", body: JSON.stringify(body) }),
+    update: (ws: string, id: string, body: Partial<Pick<AutomationRule, "name" | "enabled" | "trigger" | "action_type" | "action_config">>) =>
+      request<AutomationRule>(`/workspaces/${ws}/automations/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+    delete: (ws: string, id: string) =>
+      request<boolean>(`/workspaces/${ws}/automations/${id}`, { method: "DELETE" }),
   },
 
   // Projects

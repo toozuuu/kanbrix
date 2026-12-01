@@ -1,7 +1,10 @@
 pub mod avatar;
 pub mod dto;
 pub mod handlers;
+pub mod oidc;
+pub mod password;
 pub mod preferences;
+pub mod sessions;
 pub mod tokens;
 
 use crate::common::state::AppState;
@@ -15,11 +18,21 @@ pub fn routes() -> Router<AppState> {
         .route("/register", post(handlers::register))
         .route("/login", post(handlers::login))
         .route("/logout", post(handlers::logout))
+        .route("/oidc/config", get(oidc::config))
+        .route("/oidc/start", get(oidc::start))
+        .route("/oidc/callback", get(oidc::callback))
+        .route("/password-reset", post(password::request_reset))
+        .route("/password-reset/confirm", post(password::confirm_reset))
         .route(
             "/preferences",
             get(preferences::read).put(preferences::save),
         )
         .route("/me", get(handlers::me))
+        .route(
+            "/sessions",
+            get(sessions::list_sessions).delete(sessions::revoke_other_sessions),
+        )
+        .route("/sessions/{session_id}", delete(sessions::revoke_session))
         .route(
             "/tokens",
             get(tokens::list_tokens).post(tokens::create_token),

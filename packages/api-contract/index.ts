@@ -1,5 +1,5 @@
 /**
- * RustTrack Generated API Contract Definitions
+ * Kanbrix Generated API Contract Definitions
  * Synchronized with backend Axum OpenAPI routes.
  */
 

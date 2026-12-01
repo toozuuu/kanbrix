@@ -7,7 +7,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
-use rusttrack_api::{common::state::AppState, config::AppConfig, routes::create_router};
+use kanbrix_api::{common::state::AppState, config::AppConfig, routes::create_router};
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -80,8 +80,14 @@ fn build_test_router() -> axum::Router {
         server_port: 0,
         client_origin: "http://localhost".into(),
         database_url: "postgres://localhost/kanbrix_test".into(),
+        database_max_connections: 4,
+        database_min_connections: 1,
         session_ttl_hours: 1,
         cookie_secure: false,
+        cookie_same_site: "lax".into(),
+        cookie_domain: None,
+        rate_limit_per_minute: 10_000,
+        auth_rate_limit_per_minute: 10_000,
         backup_admin_user_id: None,
     };
     create_router(AppState::new(pool, config))

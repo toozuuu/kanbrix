@@ -6,7 +6,53 @@ const uuid = z.string().regex(uuidPattern);
 const writeRoles = new Set(["Owner", "Admin", "Member"]);
 
 const workspaceList = z.array(z.object({ id: uuid, slug: z.string(), role: z.string() }));
-const searchHits = z.array(z.object({ id: uuid, identifier: z.string() }));
+const searchHits = z.array(z.object({
+  id: uuid,
+  identifier: z.string(),
+  project_id: uuid.optional(),
+  title: z.string().optional(),
+}));
+const issueListItem = z.object({
+  id: uuid,
+  project_id: uuid,
+  identifier: z.string(),
+  title: z.string(),
+  type: z.string(),
+  priority: z.string(),
+  status_id: uuid.optional(),
+  status_name: z.string(),
+  status_category: z.string().optional(),
+  assignee_name: z.string().nullish(),
+  reporter_name: z.string(),
+  sprint_id: uuid.nullish(),
+  story_points: z.number().nullish(),
+  due_date: z.string().nullish(),
+  created_at: z.string(),
+  updated_at: z.string(),
+  labels: z.array(z.object({ name: z.string() })),
+});
+const issueListResponse = z.array(issueListItem);
+const sprintResponse = z.object({
+  id: uuid,
+  project_id: uuid,
+  name: z.string(),
+  goal: z.string().nullish(),
+  start_date: z.string().nullish(),
+  end_date: z.string().nullish(),
+  status: z.string(),
+  created_at: z.string(),
+});
+const sprintListResponse = z.array(sprintResponse);
+const reportDayResponse = z.array(z.object({
+  day: z.string(),
+  backlog: z.number(),
+  todo: z.number(),
+  active: z.number(),
+  review: z.number(),
+  done: z.number(),
+  lead_days: z.number().nullable(),
+  cycle_days: z.number().nullable(),
+}));
 const statusSummary = z.object({
   id: uuid,
   name: z.string(),
@@ -113,6 +159,91 @@ export const linkOutput = {
   link_type: z.string(),
 };
 
+const projectIdentity = z.object({ id: uuid, name: z.string(), project_key: z.string() });
+
+const issueSummaryOutput = z.object({
+  url: z.url(),
+  id: uuid,
+  identifier: z.string(),
+  title: z.string(),
+  type: z.string(),
+  priority: z.string(),
+  status_name: z.string(),
+  status_category: z.string().nullish(),
+  assignee_name: z.string().nullish(),
+  reporter_name: z.string(),
+  sprint_id: uuid.nullish(),
+  story_points: z.number().nullish(),
+  due_date: z.string().nullish(),
+  created_at: z.string(),
+  updated_at: z.string(),
+  labels: z.array(z.string()),
+});
+
+export const searchIssuesOutput = {
+  query: z.string(),
+  results: z.array(z.object({
+    url: z.url(),
+    id: uuid,
+    identifier: z.string(),
+    title: z.string().nullish(),
+    project_id: uuid.nullish(),
+  })),
+};
+
+export const listIssuesOutput = {
+  project: projectIdentity,
+  issues: z.array(issueSummaryOutput),
+  limit: z.number().int().positive(),
+  offset: z.number().int().nonnegative(),
+  has_more: z.boolean(),
+};
+
+export const listSprintsOutput = {
+  project: projectIdentity,
+  sprints: z.array(z.object({
+    id: uuid,
+    name: z.string(),
+    goal: z.string().nullish(),
+    status: z.string(),
+    start_date: z.string().nullish(),
+    end_date: z.string().nullish(),
+    created_at: z.string(),
+  })),
+};
+
+const reportCounts = z.object({
+  backlog: z.number(),
+  todo: z.number(),
+  active: z.number(),
+  review: z.number(),
+  done: z.number(),
+});
+
+export const reportOutput = {
+  project: projectIdentity,
+  sprint_id: uuid.nullable(),
+  summary: z.object({
+    total_days: z.number().int().nonnegative(),
+    first_day: z.string().nullable(),
+    last_day: z.string().nullable(),
+    latest: reportCounts.nullable(),
+    avg_lead_days: z.number().nullable(),
+    avg_cycle_days: z.number().nullable(),
+  }),
+  days: z.array(reportCounts.extend({
+    day: z.string(),
+    lead_days: z.number().nullable(),
+    cycle_days: z.number().nullable(),
+  })),
+};
+
+function average(values: Array<number | null>) {
+  const present = values.filter((value): value is number => value !== null);
+  if (!present.length) return null;
+  return Math.round((present.reduce((sum, value) => sum + value, 0) / present.length) * 100) / 100;
+}
+
 class TicketError extends Error {}
 
 function instanceUrl(value: string) {
@@ -200,8 +331,11 @@ export function createKanbrixClient(settings: KanbrixSettings) {
     });
     await response.body?.cancel();
     if (!response.ok) throw new TicketError(`Kanbrix sign-in failed (HTTP ${response.status}). Check the account credentials.`);
-    const cookie = response.headers.getSetCookie().find(value => value.startsWith("rusttrack_session="));
-    const token = cookie?.split(";", 1)[0]?.slice("rusttrack_session=".length);
+    // Older servers still send the legacy rusttrack_session cookie.
+    const cookies = response.headers.getSetCookie();
+    const name = ["kanbrix_session=", "rusttrack_session="].find(prefix => cookies.some(value => value.startsWith(prefix)));
+    const cookie = name && cookies.find(value => value.startsWith(name));
+    const token = name && cookie?.split(";", 1)[0]?.slice(name.length);
     if (!token) throw new TicketError("Kanbrix sign-in did not return a session.");
     return token;
   }
@@ -384,6 +518,121 @@ export function createKanbrixClient(settings: KanbrixSettings) {
           category: status.category,
           position: status.position,
         })),
+      };
+    },
+
+    async searchIssues(query: string, limit: number) {
+      const workspace = await resolveWorkspace(false);
+      const search = new URLSearchParams({ q: query });
+      const hits = await request("GET", `/workspaces/${workspace.id}/search?${search}`, searchHits);
+      return {
+        query,
+        results: hits!.slice(0, limit).map(hit => ({
+          url: issueUrl(hit.id),
+          id: hit.id,
+          identifier: hit.identifier,
+          title: hit.title ?? null,
+          project_id: hit.project_id ?? null,
+        })),
+      };
+    },
+
+    async listIssues(input: {
+      project: string;
+      status?: string;
+      type?: string;
+      priority?: string;
+      sprintId?: string;
+      unassigned?: boolean;
+      openOnly?: boolean;
+      search?: string;
+      limit: number;
+      offset: number;
+    }) {
+      const workspace = await resolveWorkspace(false);
+      const project = await resolveProject(workspace.id, input.project);
+      const params = new URLSearchParams({
+        // Request one extra row so we can report whether another page exists.
+        limit: String(input.limit + 1),
+        offset: String(input.offset),
+      });
+      if (input.status !== undefined) params.set("status_id", resolveStatusId(project, input.status));
+      if (input.type !== undefined) params.set("type", input.type);
+      if (input.priority !== undefined) params.set("priority", input.priority);
+      if (input.sprintId !== undefined) params.set("sprint_id", input.sprintId.toLowerCase());
+      if (input.unassigned) params.set("unassigned", "true");
+      if (input.openOnly) params.set("open_only", "true");
+      if (input.search !== undefined) params.set("search", input.search);
+      const rows = await request("GET", `/projects/${project.id}/issues?${params}`, issueListResponse);
+      return {
+        project: { id: project.id, name: project.name, project_key: project.project_key },
+        issues: rows!.slice(0, input.limit).map(issue => ({
+          url: issueUrl(issue.id),
+          id: issue.id,
+          identifier: issue.identifier,
+          title: issue.title,
+          type: issue.type,
+          priority: issue.priority,
+          status_name: issue.status_name,
+          status_category: issue.status_category ?? null,
+          assignee_name: issue.assignee_name ?? null,
+          reporter_name: issue.reporter_name,
+          sprint_id: issue.sprint_id ?? null,
+          story_points: issue.story_points ?? null,
+          due_date: issue.due_date ?? null,
+          created_at: issue.created_at,
+          updated_at: issue.updated_at,
+          labels: issue.labels.map(label => label.name),
+        })),
+        limit: input.limit,
+        offset: input.offset,
+        has_more: rows!.length > input.limit,
+      };
+    },
+
+    async listSprints(projectRef: string, status?: string) {
+      const workspace = await resolveWorkspace(false);
+      const project = await resolveProject(workspace.id, projectRef);
+      const sprints = await request("GET", `/projects/${project.id}/sprints`, sprintListResponse);
+      return {
+        project: { id: project.id, name: project.name, project_key: project.project_key },
+        sprints: sprints!
+          .filter(sprint => status === undefined || sprint.status.toLowerCase() === status)
+          .map(sprint => ({
+            id: sprint.id,
+            name: sprint.name,
+            goal: sprint.goal ?? null,
+            status: sprint.status,
+            start_date: sprint.start_date ?? null,
+            end_date: sprint.end_date ?? null,
+            created_at: sprint.created_at,
+          })),
+      };
+    },
+
+    async getReport(projectRef: string, sprintId: string | undefined, dayLimit: number) {
+      const workspace = await resolveWorkspace(false);
+      const project = await resolveProject(workspace.id, projectRef);
+      const params = new URLSearchParams();
+      if (sprintId !== undefined) params.set("sprint_id", sprintId.toLowerCase());
+      const suffix = params.size ? `?${params}` : "";
+      const days = await request("GET", `/projects/${project.id}/report${suffix}`, reportDayResponse);
+      const all = days!;
+      const latest = all.at(-1);
+      return {
+        project: { id: project.id, name: project.name, project_key: project.project_key },
+        sprint_id: sprintId?.toLowerCase() ?? null,
+        summary: {
+          total_days: all.length,
+          first_day: all[0]?.day ?? null,
+          last_day: latest?.day ?? null,
+          latest: latest
+            ? { backlog: latest.backlog, todo: latest.todo, active: latest.active, review: latest.review, done: latest.done }
+            : null,
+          avg_lead_days: average(all.map(day => day.lead_days)),
+          avg_cycle_days: average(all.map(day => day.cycle_days)),
+        },
+        days: dayLimit === 0 ? [] : all.slice(-dayLimit),
       };
     },
 

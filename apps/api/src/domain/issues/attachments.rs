@@ -2,14 +2,16 @@ use crate::common::{auth::AuthenticatedUser, error::AppError, state::AppState};
 use axum::{
     body::Body,
     extract::{Multipart, Path, Query, State},
-    http::{header, StatusCode},
-    response::{IntoResponse, Response},
+    http::{header, HeaderName, HeaderValue, StatusCode},
+    response::Response,
     Json,
 };
 use serde::{Deserialize, Serialize};
+use crate::common::storage::{self, StorageError};
 use uuid::Uuid;
 
 pub const MAX_BYTES: usize = 100 * 1024 * 1024;
+
 #[derive(Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct Attachment {
     pub id: Uuid,
@@ -41,12 +43,7 @@ async fn access(s: &AppState, issue: Uuid, user: Uuid) -> Result<(Uuid, String),
     sqlx::query_as("SELECT p.workspace_id,m.role FROM issues i JOIN projects p ON p.id=i.project_id JOIN workspace_members m ON m.workspace_id=p.workspace_id AND m.user_id=$2 WHERE i.id=$1 AND i.archived_at IS NULL")
         .bind(issue).bind(user).fetch_optional(&s.pool).await?.ok_or_else(||AppError::NotFound("Issue unavailable".into()))
 }
-fn directory() -> std::path::PathBuf {
-    std::env::var_os("STORAGE_LOCAL_PATH")
-        .unwrap_or_else(|| "uploads".into())
-        .into()
-}
-fn storage_error(e: std::io::Error) -> AppError {
+fn storage_error(e: StorageError) -> AppError {
     tracing::error!("Attachment storage: {e}");
     AppError::Internal("Attachment storage unavailable".into())
 }
@@ -85,6 +82,28 @@ fn guess_content_type(filename: &str, declared: Option<&str>) -> String {
         _ => "application/octet-stream",
     }
     .into()
+}
+
+/// Active content that can execute script when served from the app origin.
+pub fn is_active_content(content_type: &str) -> bool {
+    let base = content_type
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    matches!(
+        base.as_str(),
+        "text/html"
+            | "application/xhtml+xml"
+            | "image/svg+xml"
+            | "application/xml"
+            | "text/xml"
+    ) || base.ends_with("+xml")
+}
+
+fn allows_inline(content_type: &str) -> bool {
+    !is_active_content(content_type)
 }
 
 #[utoipa::path(get,path="/api/v1/issues/{issue}/attachments",params(("issue"=Uuid,Path,description="Issue ID")),responses((status=200,body=[Attachment])))]
@@ -153,14 +172,11 @@ pub async fn upload(
         return Err(AppError::BadRequest("Upload one file per request".into()));
     }
     let id = Uuid::new_v4();
-    let root = directory();
+    let store = storage::from_env().map_err(storage_error)?;
     let key = id.to_string();
-    let path = root.join(&key);
-    tokio::fs::create_dir_all(&root)
-        .await
-        .map_err(storage_error)?;
-    if let Err(e) = tokio::fs::write(&path, &data).await {
-        let _ = tokio::fs::remove_file(&path).await;
+    let size = data.len() as i64;
+    if let Err(e) = store.put(&key, data).await {
+        let _ = store.delete(&key).await;
         return Err(storage_error(e));
     }
     let result = sqlx::query_as(
@@ -172,13 +188,13 @@ pub async fn upload(
     .bind(&key)
     .bind(&name)
     .bind(&content_type)
-    .bind(data.len() as i64)
+    .bind(size)
     .fetch_one(&s.pool)
     .await;
     match result {
         Ok(row) => Ok((StatusCode::CREATED, Json(row))),
         Err(e) => {
-            let _ = tokio::fs::remove_file(path).await;
+            let _ = store.delete(&key).await;
             Err(e.into())
         }
     }
@@ -202,11 +218,11 @@ pub async fn remove(
     .fetch_optional(&s.pool)
     .await?
     .ok_or_else(|| AppError::NotFound("Attachment unavailable".into()))?;
-    match tokio::fs::remove_file(directory().join(key)).await {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(storage_error(e)),
-    }
+    storage::from_env()
+        .map_err(storage_error)?
+        .delete(&key)
+        .await
+        .map_err(storage_error)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -217,7 +233,7 @@ pub async fn remove(
     params(
         ("issue" = Uuid, Path, description = "Issue ID"),
         ("id" = Uuid, Path, description = "Attachment ID"),
-        ("inline" = Option<bool>, Query, description = "Serve for in-browser preview when true/1")
+        ("inline" = Option<bool>, Query, description = "Serve for in-browser preview when true/1; ignored for HTML/SVG/XML")
     ),
     responses((status = 200, content_type = "application/octet-stream"))
 )]
@@ -238,23 +254,70 @@ pub async fn download(
     .ok_or_else(|| AppError::NotFound("Attachment unavailable".into()))?;
     let (name, stored_type) = row;
     let content_type = guess_content_type(&name, stored_type.as_deref());
-    let data = tokio::fs::read(directory().join(id.to_string()))
+    let object = storage::from_env()
+        .map_err(storage_error)?
+        .get_stream(&id.to_string())
         .await
-        .map_err(storage_error)?;
+        .map_err(|e| match e {
+            StorageError::NotFound => AppError::NotFound("Attachment unavailable".into()),
+            other => storage_error(other),
+        })?;
+    let stream = object.stream;
     let encoded: String = name.bytes().map(|b| format!("%{b:02X}")).collect();
-    let disposition = if query.inline {
+    let inline = query.inline && allows_inline(&content_type);
+    let disposition = if inline {
         format!("inline; filename*=UTF-8''{encoded}")
     } else {
         format!("attachment; filename*=UTF-8''{encoded}")
     };
-    Ok((
-        [
-            (header::CONTENT_TYPE, content_type),
-            (header::CONTENT_DISPOSITION, disposition),
-            (header::CACHE_CONTROL, "private, no-store".into()),
-            (header::X_CONTENT_TYPE_OPTIONS, "nosniff".into()),
-        ],
-        Body::from(data),
-    )
-        .into_response())
+
+    let mut response = Response::new(Body::from_stream(stream));
+    *response.status_mut() = StatusCode::OK;
+    let headers = response.headers_mut();
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_str(&content_type)
+            .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream")),
+    );
+    headers.insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_str(&disposition)
+            .unwrap_or_else(|_| HeaderValue::from_static("attachment")),
+    );
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    headers.insert(
+        HeaderName::from_static("content-security-policy"),
+        HeaderValue::from_static("sandbox"),
+    );
+    Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{allows_inline, is_active_content};
+
+    #[test]
+    fn active_content_types_are_detected() {
+        assert!(is_active_content("text/html"));
+        assert!(is_active_content("text/html; charset=utf-8"));
+        assert!(is_active_content("image/svg+xml"));
+        assert!(is_active_content("application/xhtml+xml"));
+        assert!(is_active_content("application/xml"));
+        assert!(is_active_content("text/xml"));
+        assert!(is_active_content("application/atom+xml"));
+        assert!(!is_active_content("image/png"));
+        assert!(!is_active_content("text/plain"));
+        assert!(!is_active_content("application/pdf"));
+        assert!(!is_active_content("application/json"));
+    }
+
+    #[test]
+    fn inline_preview_denied_for_active_content() {
+        assert!(!allows_inline("text/html"));
+        assert!(!allows_inline("image/svg+xml"));
+        assert!(allows_inline("image/png"));
+        assert!(allows_inline("application/pdf"));
+    }
 }

@@ -5,14 +5,51 @@ use argon2::{
     Argon2,
 };
 use axum::{extract::FromRequestParts, http::request::Parts};
-use axum_extra::extract::cookie::CookieJar;
+use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use chrono::Utc;
 use rand::RngCore;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-pub const SESSION_COOKIE_NAME: &str = "rusttrack_session";
+use crate::config::AppConfig;
+
+pub const SESSION_COOKIE_NAME: &str = "kanbrix_session";
+/// Pre-rename session cookie. Still accepted on read and cleared on logout so
+/// existing sessions survive the rusttrack -> kanbrix rename.
+pub const LEGACY_SESSION_COOKIE_NAME: &str = "rusttrack_session";
 pub const PERSONAL_ACCESS_TOKEN_PREFIX: &str = "kbx_pat_";
+
+/// Returns the session cookie value, preferring the current cookie name and
+/// falling back to the legacy one.
+pub fn session_cookie_value(jar: &CookieJar) -> Option<String> {
+    jar.get(SESSION_COOKIE_NAME)
+        .or_else(|| jar.get(LEGACY_SESSION_COOKIE_NAME))
+        .map(|c| c.value().to_string())
+}
+
+/// Returns every session cookie value presented (current and legacy).
+pub fn session_cookie_values(jar: &CookieJar) -> Vec<String> {
+    [SESSION_COOKIE_NAME, LEGACY_SESSION_COOKIE_NAME]
+        .into_iter()
+        .filter_map(|name| jar.get(name).map(|c| c.value().to_string()))
+        .collect()
+}
+
+pub fn configure_session_cookie(cookie: &mut Cookie<'_>, config: &AppConfig) {
+    cookie.set_path("/");
+    cookie.set_http_only(true);
+    cookie.set_same_site(match config.cookie_same_site.as_str() {
+        "strict" => SameSite::Strict,
+        "none" => SameSite::None,
+        _ => SameSite::Lax,
+    });
+    if config.cookie_secure || config.cookie_same_site == "none" {
+        cookie.set_secure(true);
+    }
+    if let Some(domain) = config.cookie_domain.as_deref() {
+        cookie.set_domain(domain.to_owned());
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct AuthenticatedUser {
@@ -122,9 +159,7 @@ impl FromRequestParts<AppState> for AuthenticatedUser {
             .await
             .map_err(|_| AppError::Unauthorized("Invalid cookie header".into()))?;
 
-        let token = jar
-            .get(SESSION_COOKIE_NAME)
-            .map(|c| c.value().to_string())
+        let token = session_cookie_value(&jar)
             .or_else(|| {
                 // Also support Bearer token for CLI/API clients
                 parts
@@ -150,6 +185,7 @@ impl FromRequestParts<AppState> for AuthenticatedUser {
                 JOIN users u ON pat.user_id = u.id
                 WHERE pat.token_hash = $1
                   AND pat.revoked_at IS NULL
+                  AND (pat.expires_at IS NULL OR pat.expires_at > NOW())
                 "#,
             )
             .bind(&token_hash)
@@ -157,7 +193,7 @@ impl FromRequestParts<AppState> for AuthenticatedUser {
             .await
             .map_err(AppError::DatabaseError)?
             .ok_or_else(|| {
-                AppError::Unauthorized("Personal access token is invalid or revoked".into())
+                AppError::Unauthorized("Personal access token is invalid, expired, or revoked".into())
             })?;
 
             let pool = state.pool.clone();

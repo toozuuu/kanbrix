@@ -218,6 +218,10 @@ Once the assistant lists the Kanbrix tools and you’ve approved the connection,
 | `kanbrix_get_ticket` | Viewer+ | Read one ticket by key, UUID, or URL, including recent comments |
 | `kanbrix_list_projects` | Viewer+ | List workspace projects |
 | `kanbrix_get_project` | Viewer+ | Read a project and its workflow status ids/names |
+| `kanbrix_search_issues` | Viewer+ | Search workspace tickets by key or text (up to 12 hits) |
+| `kanbrix_list_issues` | Viewer+ | List project tickets with optional status, type, priority, sprint, unassigned, open-only, and text filters (paginated) |
+| `kanbrix_list_sprints` | Viewer+ | List project sprints, optionally filtered by status |
+| `kanbrix_get_report` | Viewer+ | Summarize a project's daily status counts and average lead/cycle days, optionally for one sprint |
 | `kanbrix_create_issue` | Member+ | Create a ticket, optionally under a parent seed ticket |
 | `kanbrix_update_issue` | Member+ | Update title, description, type, priority, or status |
 | `kanbrix_add_comment` | Member+ | Post a progress comment |

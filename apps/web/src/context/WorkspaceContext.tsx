@@ -1,7 +1,17 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Project, Workspace } from "../types";
 import { api } from "../lib/api";
-import { activeProjectKey, activeWorkspaceKey, projectSelectionKey, workspaceSelectionKey } from "../lib/workspaceSelection";
+import {
+  activeProjectKey,
+  activeWorkspaceKey,
+  legacyActiveProjectKey,
+  legacyActiveWorkspaceKey,
+  legacyProjectSelectionKey,
+  legacyWorkspaceSelectionKey,
+  projectSelectionKey,
+  workspaceSelectionKey,
+} from "../lib/workspaceSelection";
+import { readMigratedItem } from "../lib/storageMigration";
 import { useAuth } from "./AuthContext";
 
 type LoadStatus = "loading" | "ready" | "error";
@@ -75,7 +85,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       const list = await api.workspaces.list();
       if (request !== workspaceRequest.current || currentUser.current !== userId) return;
       setWorkspaces(list);
-      const savedId = localStorage.getItem(workspaceSelectionKey(userId)) ?? localStorage.getItem(activeWorkspaceKey);
+      const savedId = readMigratedItem(workspaceSelectionKey(userId), legacyWorkspaceSelectionKey(userId))
+        ?? readMigratedItem(activeWorkspaceKey, legacyActiveWorkspaceKey);
       selectWorkspace(list.find(workspace => workspace.id === savedId) ?? list[0] ?? null);
       setWorkspaceStatus("ready");
     } catch {
@@ -97,7 +108,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       const list = await api.projects.list(workspaceId);
       if (!isCurrent()) return;
       setProjects(list);
-      const savedId = localStorage.getItem(projectSelectionKey(userId, workspaceId)) ?? localStorage.getItem(activeProjectKey);
+      const savedId = readMigratedItem(projectSelectionKey(userId, workspaceId), legacyProjectSelectionKey(userId, workspaceId))
+        ?? readMigratedItem(activeProjectKey, legacyActiveProjectKey);
       setCurrentProject(list.find(project => project.id === savedId) ?? list[0] ?? null);
       setProjectStatus("ready");
     } catch {

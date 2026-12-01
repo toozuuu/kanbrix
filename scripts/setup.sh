@@ -2,7 +2,7 @@
 set -e
 
 echo "=========================================="
-echo "  RustTrack Local Environment Setup (Unix)"
+echo "  Kanbrix Local Environment Setup (Unix)"
 echo "=========================================="
 
 if [ ! -f .env ]; then

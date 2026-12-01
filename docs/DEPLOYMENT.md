@@ -75,6 +75,32 @@ sudo systemctl reload caddy
 
 6. Visit your HTTPS domain and register an account. Registration is available through the public web UI. For an internal-only installation, restrict access at the network or proxy before sharing the address. Create an issue, open the same board in a second signed-in window, and move the issue. Check that both windows update. Upload and download a small attachment to verify file storage.
 
+### 2C. Optional: one-command start with bundled Caddy TLS
+
+Instead of a host-level Caddy (steps 2 and 5), run Caddy in Compose. It terminates TLS for `DOMAIN` and proxies to `web:80` using [`deploy/Caddyfile`](../deploy/Caddyfile). Point DNS at the server and open TCP 80, 443 and UDP 443 first. Stop any other service bound to those ports.
+
+```sh
+( set -C; umask 077
+  printf 'DOMAIN=board.example.com\nSITE_URL=https://board.example.com\nEMAIL=ops@example.com\nPOSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 32)" > .env.production
+)
+docker compose --env-file .env.production -f docker-compose.production.yml -f docker-compose.caddy.yml up -d --build
+```
+
+`DOMAIN` is required and `SITE_URL` must be `https://` plus the same domain. `EMAIL` is optional and is the ACME contact. Certificates persist in the `caddy_data` volume. Define `kb` with both `-f` files to use the other commands in this guide.
+
+### 2D. Optional: run prebuilt images from GHCR
+
+Pushing a `v*` tag (or running the **Publish images** workflow manually) publishes multi-arch (`linux/amd64`, `linux/arm64`) images to `ghcr.io/<owner>/kanbrix-api`, `kanbrix-web`, `kanbrix-postgres` and `kanbrix-redis`. Tags are the version (for example `1.2.3`) and `latest`. Images are private by default; make the packages public or run `docker login ghcr.io`. Use a lowercase owner name.
+
+```sh
+export KANBRIX_IMAGE_OWNER=toozuuu KANBRIX_VERSION=latest
+kb() { docker compose --env-file .env.production -f docker-compose.production.yml -f docker-compose.production.images.yml "$@"; }
+kb pull
+kb up -d
+```
+
+Add `-f docker-compose.caddy.yml` to combine this with 2C. Needs Docker Compose 2.24 or newer. The prebuilt web image is built without `SITE_URL`, so build from source if you need it baked into the web bundle.
+
 ## 3. Back up and restore
 
 To manage **Settings → System → Instance backups**, set `KANBRIX_BACKUP_ADMIN_USER_ID` to the trusted operator's account UUID and restart the API. The operator can obtain their account UUID from `GET /api/v1/auth/me` while signed in. Backup controls are disabled when the variable is empty. The archives contain the entire instance database and uploads, so keep a protected off-server copy and use the restore steps below on a fresh host.

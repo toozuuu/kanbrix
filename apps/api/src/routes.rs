@@ -1,6 +1,8 @@
 use axum::{
-    http::{header, HeaderValue, Method, StatusCode},
-    response::IntoResponse,
+    extract::Request,
+    http::{header, HeaderName, HeaderValue, Method, StatusCode},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
     routing::get,
     Json, Router,
 };
@@ -20,7 +22,7 @@ use crate::{
 #[derive(OpenApi)]
 #[openapi(
     info(title = "Kanbrix API"),
-    paths(issues::report::report,issues::deadlines::list,issues::attachments::list,issues::attachments::upload,issues::attachments::download,workspaces::search::search,workspaces::my_work::list,auth::handlers::register,auth::handlers::login,auth::handlers::logout,auth::handlers::me,auth::tokens::list_tokens,auth::tokens::create_token,auth::tokens::revoke_token,auth::avatar::upload,auth::avatar::remove,auth::avatar::download,issues::handlers::list_project_issues,issues::handlers::create_issue,issues::handlers::get_issue,issues::handlers::update_issue,issues::handlers::reorder_issue,issues::handlers::delete_issue,issues::handlers::issue_counts,projects::handlers::create_project,projects::handlers::list_workspace_projects,projects::handlers::get_project,projects::handlers::update_project,workspaces::handlers::list_workspaces,workspaces::handlers::create_workspace,workspaces::handlers::get_workspace,workspaces::handlers::update_workspace,workspaces::avatar::upload,workspaces::avatar::remove,workspaces::avatar::download,workspaces::handlers::list_members,workspaces::handlers::update_member_role,workspaces::handlers::transfer_ownership,workspaces::handlers::remove_member,workspaces::handlers::invite_member,workspaces::handlers::accept_invitation,workspaces::handlers::decline_invitation,sprints::handlers::list_project_sprints,sprints::handlers::create_sprint,sprints::handlers::start_sprint,sprints::handlers::complete_sprint,notifications::handlers::list_notifications,notifications::handlers::mark_read,audit::handlers::list_workspace_activity,comments::handlers::list_comments,comments::handlers::create_comment,issues::live::board,labels::handlers::list_labels,labels::handlers::create_label,labels::handlers::delete_label,labels::handlers::add_labels_to_issue,labels::handlers::get_issue_labels),
+    paths(issues::report::report,issues::deadlines::list,issues::attachments::list,issues::attachments::upload,issues::attachments::download,workspaces::search::search,workspaces::my_work::list,auth::handlers::register,auth::handlers::login,auth::handlers::logout,auth::handlers::me,auth::tokens::list_tokens,auth::tokens::create_token,auth::tokens::revoke_token,auth::password::request_reset,auth::password::confirm_reset,auth::sessions::list_sessions,auth::sessions::revoke_session,auth::sessions::revoke_other_sessions,auth::oidc::config,workspaces::webhooks::list,workspaces::webhooks::create,workspaces::webhooks::update,workspaces::webhooks::delete,workspaces::automations::list,workspaces::automations::create,workspaces::automations::update,workspaces::automations::delete,auth::avatar::upload,auth::avatar::remove,auth::avatar::download,issues::handlers::list_project_issues,issues::handlers::create_issue,issues::handlers::get_issue,issues::handlers::update_issue,issues::handlers::reorder_issue,issues::handlers::delete_issue,issues::handlers::issue_counts,projects::handlers::create_project,projects::handlers::list_workspace_projects,projects::handlers::get_project,projects::handlers::update_project,workspaces::handlers::list_workspaces,workspaces::handlers::create_workspace,workspaces::handlers::get_workspace,workspaces::handlers::update_workspace,workspaces::avatar::upload,workspaces::avatar::remove,workspaces::avatar::download,workspaces::handlers::list_members,workspaces::handlers::update_member_role,workspaces::handlers::transfer_ownership,workspaces::handlers::remove_member,workspaces::handlers::invite_member,workspaces::handlers::accept_invitation,workspaces::handlers::decline_invitation,sprints::handlers::list_project_sprints,sprints::handlers::create_sprint,sprints::handlers::start_sprint,sprints::handlers::complete_sprint,notifications::handlers::list_notifications,notifications::handlers::mark_read,audit::handlers::list_workspace_activity,comments::handlers::list_comments,comments::handlers::create_comment,issues::live::board,labels::handlers::list_labels,labels::handlers::create_label,labels::handlers::delete_label,labels::handlers::add_labels_to_issue,labels::handlers::get_issue_labels),
     components(
         schemas(
             issues::report::ReportDay,issues::attachments::Attachment,workspaces::search::Hit,issues::handlers::IssueCounts,
@@ -31,6 +33,17 @@ use crate::{
             auth::tokens::CreatePersonalAccessTokenRequest,
             auth::tokens::PersonalAccessTokenSummary,
             auth::tokens::CreatePersonalAccessTokenResponse,
+            auth::password::PasswordResetRequest,
+            auth::password::PasswordResetConfirmRequest,
+            auth::password::PasswordResetResponse,
+            auth::sessions::SessionSummary,
+            auth::oidc::OidcPublicConfig,
+            workspaces::webhooks::WebhookDestination,
+            workspaces::webhooks::CreateDestination,
+            workspaces::webhooks::UpdateDestination,
+            workspaces::automations::AutomationRule,
+            workspaces::automations::CreateRule,
+            workspaces::automations::UpdateRule,
             workspaces::dto::CreateWorkspaceRequest,
             workspaces::dto::UpdateWorkspaceRequest,
             workspaces::dto::WorkspaceResponse,
@@ -113,9 +126,29 @@ pub fn create_router(state: AppState) -> Router {
         .route("/ready", get(ready_check))
         .nest("/api/v1", api_v1)
         .merge(SwaggerUi::new("/swagger-ui").url("/api/v1/openapi.json", ApiDoc::openapi()))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            crate::common::security::protect,
+        ))
+        .layer(middleware::from_fn(security_headers))
         .layer(TraceLayer::new_for_http())
         .layer(cors)
         .with_state(state)
+}
+
+async fn security_headers(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    headers
+        .entry(header::X_CONTENT_TYPE_OPTIONS)
+        .or_insert(HeaderValue::from_static("nosniff"));
+    headers
+        .entry(header::X_FRAME_OPTIONS)
+        .or_insert(HeaderValue::from_static("DENY"));
+    headers
+        .entry(HeaderName::from_static("referrer-policy"))
+        .or_insert(HeaderValue::from_static("strict-origin-when-cross-origin"));
+    response
 }
 
 async fn health_check() -> impl IntoResponse {
@@ -123,7 +156,7 @@ async fn health_check() -> impl IntoResponse {
         StatusCode::OK,
         Json(json!({
             "status": "ok",
-            "service": "rusttrack-api",
+            "service": "kanbrix-api",
             "timestamp": chrono::Utc::now()
         })),
     )
@@ -185,6 +218,21 @@ mod http_tests {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get(header::X_CONTENT_TYPE_OPTIONS).unwrap(),
+            "nosniff"
+        );
+        assert_eq!(
+            response.headers().get(header::X_FRAME_OPTIONS).unwrap(),
+            "DENY"
+        );
+        assert_eq!(
+            response
+                .headers()
+                .get("referrer-policy")
+                .unwrap(),
+            "strict-origin-when-cross-origin"
+        );
     }
     #[tokio::test]
     async fn anonymous_feature_requests_require_authentication() {

@@ -51,11 +51,11 @@ it("restores the project for each workspace and account", async () => {
     { id: workspaceId + "-first", workspace_id: workspaceId, name: workspaceId + " first" },
     { id: workspaceId + "-second", workspace_id: workspaceId, name: workspaceId + " second" },
   ]));
-  localStorage.setItem("rusttrack-active-project", "a-second");
+  localStorage.setItem("kanbrix-active-project", "a-second");
   const app = () => <WorkspaceProvider><Switcher/></WorkspaceProvider>;
   const view = render(app());
   await screen.findByText("a second");
-  localStorage.removeItem("rusttrack-active-project");
+  localStorage.removeItem("kanbrix-active-project");
   fireEvent.click(screen.getByText("Switch workspace"));
   await screen.findByText("b first");
   fireEvent.click(screen.getByText("Second project"));
@@ -71,6 +71,22 @@ it("restores the project for each workspace and account", async () => {
   mocks.user = { id: "test-user" };
   view.rerender(app());
   await screen.findByText("b second");
+});
+
+it("migrates legacy rusttrack storage keys on read", async () => {
+  mocks.workspaces.mockResolvedValue([{ id: "a" }, { id: "b" }]);
+  mocks.projects.mockImplementation((workspaceId: string) => Promise.resolve([
+    { id: workspaceId + "-first", workspace_id: workspaceId, name: workspaceId + " first" },
+    { id: workspaceId + "-second", workspace_id: workspaceId, name: workspaceId + " second" },
+  ]));
+  localStorage.setItem("rusttrack-active-workspace.test-user", "b");
+  localStorage.setItem("rusttrack-active-project.test-user.b", "b-second");
+  render(<WorkspaceProvider><Switcher/></WorkspaceProvider>);
+  await screen.findByText("b second");
+  expect(localStorage.getItem("kanbrix-active-workspace.test-user")).toBe("b");
+  expect(localStorage.getItem("kanbrix-active-project.test-user.b")).toBe("b-second");
+  expect(localStorage.getItem("rusttrack-active-workspace.test-user")).toBeNull();
+  expect(localStorage.getItem("rusttrack-active-project.test-user.b")).toBeNull();
 });
 
 it("reports a workspace load failure and supports retrying", async () => {

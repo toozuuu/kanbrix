@@ -50,6 +50,19 @@ Then rebuild:
 docker compose build api web
 ```
 
+## OpenAPI and the generated web client
+
+The API publishes its OpenAPI document at `/api/v1/openapi.json` (see `ApiDoc` in `apps/api/src/routes.rs`). Every handler that should appear in the contract needs a `#[utoipa::path]` annotation (with a unique `operation_id` when the function name is not unique), plus an entry in the `paths(...)` list; request/response DTOs need `ToSchema` and an entry in `components(schemas(...))`.
+
+After any OpenAPI change, run the API locally and regenerate the frontend types:
+
+```bash
+cd apps/web
+npm run generate:api        # fetches the live spec and rewrites src/lib/api-schema.d.ts
+```
+
+`src/lib/generated-api.ts` (`typedFetch` / `apiHooks`) is the preferred client for new calls. It is typed from `api-schema.d.ts`, so endpoints added to the spec (auth password reset, sessions, OIDC config, workspace webhooks and automations) become available there only after regenerating. Until then the hand-written `src/lib/api.ts` wrappers (for example `api.auth.listSessions`) remain the source for those calls.
+
 ## Running Tests
 
 ```bash

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Input } from "../components/ui/Input";
 import { Button } from "../components/ui/Button";
@@ -6,6 +6,15 @@ import { useAuth } from "../context/AuthContext";
 import { useToast } from "../components/ui/Toast";
 import { useDocumentMeta } from "../lib/useDocumentMeta";
 import { issueReturnPath } from "../lib/issueLinks";
+import { api } from "../lib/api";
+
+const SSO_ERRORS: Record<string, string> = {
+  email_not_verified: "Your identity provider has not verified your email address.",
+  email_required: "Your identity provider did not share an email address.",
+  account_conflict: "This account is already linked to a different SSO identity.",
+  provider_denied: "Sign-in was cancelled or denied by the identity provider.",
+  provider_unavailable: "The identity provider is unavailable. Try again later.",
+};
 
 export function LoginPage() {
   useDocumentMeta({
@@ -20,6 +29,21 @@ export function LoginPage() {
   const { hash, state } = useLocation();
   const invitationToken = new URLSearchParams(hash.slice(1)).get("invite") ?? undefined;
   const { toast } = useToast();
+  const [sso, setSso] = useState<{ enabled: boolean; provider_name?: string }>({ enabled: false });
+  const ssoError = new URLSearchParams(useLocation().search).get("sso_error");
+
+  useEffect(() => {
+    let active = true;
+    api.auth.oidcConfig().then((config) => active && setSso(config)).catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (ssoError) toast(SSO_ERRORS[ssoError] ?? "SSO sign-in failed. Please try again.", "error");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ssoError]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -74,10 +98,25 @@ export function LoginPage() {
               required
             />
 
+            <div className="flex justify-end">
+              <Link to="/forgot-password" className="text-xs font-medium text-primary hover:underline">
+                Forgot password?
+              </Link>
+            </div>
+
             <Button type="submit" className="w-full" isLoading={isLoading}>
               {"Sign In"}
             </Button>
           </form>
+
+          {sso.enabled && (
+            <a
+              href="/api/v1/auth/oidc/start"
+              className="ui-button inline-flex h-[var(--control-height)] w-full items-center justify-center rounded-[var(--button-radius)] border border-border bg-card px-4 text-sm font-semibold text-foreground shadow-sm transition-all duration-150 hover:bg-accent"
+            >
+              {sso.provider_name ? `Continue with ${sso.provider_name}` : "Continue with SSO"}
+            </a>
+          )}
 
           <div className="pt-2 text-center text-xs text-muted-foreground">
             Don't have an account?{" "}

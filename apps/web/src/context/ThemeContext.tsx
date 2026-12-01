@@ -1,4 +1,8 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { readMigratedItem } from "../lib/storageMigration";
+
+// Pre-rename key, migrated to the kanbrix-theme key on first read.
+const LEGACY_THEME_STORAGE_KEY = "rusttrack-theme";
 
 type Theme = "dark" | "light" | "system";
 export type FontScale = "compact" | "default" | "comfortable" | "large";
@@ -22,7 +26,7 @@ const ThemeProviderContext = createContext<ThemeProviderState>(initialState);
 export function ThemeProvider({
   children,
   defaultTheme = "system",
-  storageKey = "rusttrack-theme",
+  storageKey = "kanbrix-theme",
 }: {
   children: React.ReactNode;
   defaultTheme?: Theme;
@@ -31,7 +35,7 @@ export function ThemeProvider({
   const [theme, setTheme] = useState<Theme>(
     () => {
       try {
-        const saved = localStorage.getItem(storageKey);
+        const saved = readMigratedItem(storageKey, LEGACY_THEME_STORAGE_KEY);
         if (saved === "light" || saved === "dark" || saved === "system") return saved;
       } catch { /* Use the default when storage is unavailable. */ }
       return defaultTheme;

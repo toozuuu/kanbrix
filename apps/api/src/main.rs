@@ -1,4 +1,4 @@
-use rusttrack_api::{common::state::AppState, config::AppConfig, domain, routes};
+use kanbrix_api::{common::state::AppState, config::AppConfig, domain, routes};
 use sqlx::postgres::PgPoolOptions;
 use std::net::SocketAddr;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
@@ -10,7 +10,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::registry()
         .with(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "rusttrack_api=debug,tower_http=debug".into()),
+                .unwrap_or_else(|_| "kanbrix_api=debug,tower_http=debug".into()),
         )
         .with(tracing_subscriber::fmt::layer())
         .init();
@@ -22,8 +22,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let pool = PgPoolOptions::new()
-        .max_connections(20)
-        .min_connections(2)
+        .max_connections(config.database_max_connections)
+        .min_connections(
+            config
+                .database_min_connections
+                .min(config.database_max_connections),
+        )
         .acquire_timeout(std::time::Duration::from_secs(5))
         .connect(&config.database_url)
         .await
@@ -46,12 +50,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing::info!("Database migrations applied successfully.");
 
     tokio::spawn(domain::workspaces::integrations::run(pool.clone()));
+    tokio::spawn(domain::workspaces::automations::run(pool.clone()));
     tokio::spawn(domain::system::backup::run(
         pool.clone(),
         config.database_url.clone(),
     ));
     let state = AppState::new(pool, config.clone());
-    tokio::spawn(rusttrack_api::common::live::listen(
+    tokio::spawn(kanbrix_api::common::live::listen(
         state.pool.clone(),
         state.events.clone(),
     ));
@@ -66,9 +71,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
 
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await?;
 
     Ok(())
 }

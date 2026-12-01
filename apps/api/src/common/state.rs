@@ -8,6 +8,7 @@ pub struct AppState {
     pub events: tokio::sync::broadcast::Sender<super::live::LiveEvent>,
     pub pool: PgPool,
     pub config: Arc<AppConfig>,
+    pub rate_limiter: Arc<super::security::RateLimiter>,
 }
 
 impl AppState {
@@ -17,6 +18,7 @@ impl AppState {
             events: tokio::sync::broadcast::channel(512).0,
             pool,
             config: Arc::new(config),
+            rate_limiter: Arc::new(super::security::RateLimiter::default()),
         }
     }
 }

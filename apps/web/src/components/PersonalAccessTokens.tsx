@@ -14,6 +14,8 @@ type TokenSummary = {
   token_prefix: string;
   created_at: string;
   last_used_at: string | null;
+  expires_at: string | null;
+  scopes: string[];
 };
 
 type CreatedToken = TokenSummary & { token: string };
@@ -32,6 +34,8 @@ export function PersonalAccessTokens({ onOpenMcpConnect }: { onOpenMcpConnect: (
   const client = useQueryClient();
   const { toast } = useToast();
   const [name, setName] = useState("");
+  const [expiresInDays, setExpiresInDays] = useState("90");
+  const [writeScope, setWriteScope] = useState(true);
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<CreatedToken | null>(null);
   const [revokeId, setRevokeId] = useState<string | null>(null);
@@ -50,7 +54,12 @@ export function PersonalAccessTokens({ onOpenMcpConnect }: { onOpenMcpConnect: (
     }
     setBusy(true);
     try {
-      const token = await api.auth.createToken({ name: trimmed });
+      const days = Number(expiresInDays);
+      const token = await api.auth.createToken({
+        name: trimmed,
+        expires_in_days: Number.isFinite(days) ? days : 90,
+        scopes: writeScope ? ["read", "write"] : ["read"],
+      });
       setCreated({
         id: token.id,
         name: token.name,
@@ -58,6 +67,8 @@ export function PersonalAccessTokens({ onOpenMcpConnect }: { onOpenMcpConnect: (
         token_prefix: token.token_prefix,
         created_at: token.created_at,
         last_used_at: null,
+        expires_at: token.expires_at,
+        scopes: token.scopes,
       });
       setName("");
       await client.invalidateQueries({ queryKey: ["personal-access-tokens", user?.id] });
@@ -114,6 +125,24 @@ export function PersonalAccessTokens({ onOpenMcpConnect }: { onOpenMcpConnect: (
               maxLength={100}
               disabled={busy}
             />
+          </label>
+          <label className="space-y-1 text-sm">
+            <span>Expires (days)</span>
+            <Input
+              value={expiresInDays}
+              onChange={e => setExpiresInDays(e.target.value)}
+              placeholder="90 (0 = never)"
+              disabled={busy}
+            />
+          </label>
+          <label className="flex items-center gap-2 pb-2 text-sm">
+            <input
+              type="checkbox"
+              checked={writeScope}
+              onChange={e => setWriteScope(e.target.checked)}
+              disabled={busy}
+            />
+            Write access
           </label>
           <Button type="button" size="sm" isLoading={busy} onClick={createToken}>
             Create token
@@ -194,6 +223,8 @@ export function PersonalAccessTokens({ onOpenMcpConnect }: { onOpenMcpConnect: (
                     <div className="font-medium">{token.name}</div>
                     <div className="text-xs text-muted-foreground">
                       <code>{token.token_prefix}…</code>
+                      {" · "}{(token.scopes ?? ["read", "write"]).join(", ")}
+                      {" · "}Expires {formatWhen(token.expires_at)}
                       {" · "}Created {formatWhen(token.created_at)}
                       {" · "}Last used {formatWhen(token.last_used_at)}
                     </div>

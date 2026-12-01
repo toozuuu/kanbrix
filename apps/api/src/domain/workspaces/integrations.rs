@@ -14,12 +14,12 @@ use std::{collections::HashMap, time::Duration};
 use uuid::Uuid;
 
 #[derive(Deserialize, Clone)]
-struct Destination {
-    url: String,
-    bearer: Option<String>,
+pub(super) struct Destination {
+    pub(super) url: String,
+    pub(super) bearer: Option<String>,
 }
-type Destinations = HashMap<Uuid, HashMap<String, Destination>>;
-fn destinations() -> Result<Destinations, AppError> {
+pub(super) type Destinations = HashMap<Uuid, HashMap<String, Destination>>;
+pub(super) fn destinations() -> Result<Destinations, AppError> {
     serde_json::from_str(
         &std::env::var("KANBRIX_WEBHOOK_DESTINATIONS")
             .ok()
@@ -28,7 +28,15 @@ fn destinations() -> Result<Destinations, AppError> {
     )
     .map_err(|_| AppError::Internal("Invalid webhook destination configuration".into()))
 }
-async fn admin(s: &AppState, ws: Uuid, user: Uuid) -> Result<(), AppError> {
+async fn db_destination_names(pool: &sqlx::PgPool, ws: Uuid) -> Result<Vec<String>, AppError> {
+    Ok(sqlx::query_scalar(
+        "SELECT name FROM workspace_webhook_destinations WHERE workspace_id=$1 AND enabled ORDER BY name",
+    )
+    .bind(ws)
+    .fetch_all(pool)
+    .await?)
+}
+pub(super) async fn admin(s: &AppState, ws: Uuid, user: Uuid) -> Result<(), AppError> {
     let role = verify_workspace_membership(&s.pool, ws, user).await?;
     super::configuration::permit(&s.pool, ws, role.to_str(), "manage_integrations").await?;
     if role.can_manage_workspace() {
@@ -45,9 +53,16 @@ pub async fn read(
     admin(&s, ws, u.id).await?;
     let settings:Option<Value>=sqlx::query_scalar("SELECT jsonb_build_object('events',events,'destination',destination,'notify_assignee',notify_assignee,'credential',token_hash IS NOT NULL,'jira_allowed_origins',jira_allowed_origins) FROM integration_settings WHERE workspace_id=$1").bind(ws).fetch_optional(&s.pool).await?;
     let history:Vec<Value>=sqlx::query_scalar("SELECT jsonb_build_object('id',id,'event',event,'attempts',attempts,'delivered',delivered,'destination',destination,'created_at',created_at) FROM integration_events WHERE workspace_id=$1 ORDER BY id DESC LIMIT 30").bind(ws).fetch_all(&s.pool).await?;
-    let known = destinations()?.remove(&ws).unwrap_or_default();
+    let mut known: Vec<String> = destinations()?
+        .remove(&ws)
+        .unwrap_or_default()
+        .into_keys()
+        .collect();
+    known.extend(db_destination_names(&s.pool, ws).await?);
+    known.sort();
+    known.dedup();
     Ok(Json(
-        json!({"settings":settings.unwrap_or(json!({"events":[],"destination":"","notify_assignee":false,"credential":false,"jira_allowed_origins":[]})), "destinations":known.keys().collect::<Vec<_>>(),"history":history}),
+        json!({"settings":settings.unwrap_or(json!({"events":[],"destination":"","notify_assignee":false,"credential":false,"jira_allowed_origins":[]})), "destinations":known,"history":history}),
     ))
 }
 #[derive(Deserialize)]
@@ -81,7 +96,10 @@ pub async fn save(
             && destinations()?
                 .get(&ws)
                 .and_then(|m| m.get(&r.destination))
-                .is_none())
+                .is_none()
+            && !db_destination_names(&s.pool, ws)
+                .await?
+                .contains(&r.destination))
     {
         return Err(AppError::BadRequest("Unknown event or destination".into()));
     }
@@ -210,22 +228,56 @@ pub async fn run(pool: sqlx::PgPool) {
     }
 }
 async fn deliver(pool: &sqlx::PgPool, client: &reqwest::Client) -> Result<(), AppError> {
+    use super::webhooks::{send, Resolved};
+    type Db = (String, String, Option<String>, chrono::DateTime<chrono::Utc>);
     let mut tx = pool.begin().await?;
-    let row:Option<(i64,Uuid,String,Value)>=sqlx::query_as("SELECT id,workspace_id,destination,payload FROM integration_events WHERE NOT delivered AND attempts<5 AND destination<>'' AND next_attempt<=now() ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED").fetch_optional(&mut *tx).await?;
-    if let Some((id, ws, name, payload)) = row {
-        let known = destinations()?;
-        let mut success = false;
-        if let Some(dest) = known.get(&ws).and_then(|m| m.get(&name)) {
-            let mut request = client
-                .post(&dest.url)
-                .header("X-Kanbrix-Event-Id", id.to_string())
-                .json(&payload);
-            if let Some(bearer) = &dest.bearer {
-                request = request.bearer_auth(bearer)
-            }
-            success = request.send().await.is_ok_and(|r| r.status().is_success());
+    // Events go to the named primary destination (DB or env) and to every enabled
+    // DB destination that existed when the event was created. `delivered_to` makes
+    // retries idempotent per destination.
+    let row:Option<(i64,Uuid,String,Value,Vec<String>,chrono::DateTime<chrono::Utc>)>=sqlx::query_as("SELECT e.id,e.workspace_id,e.destination,e.payload,e.delivered_to,e.created_at FROM integration_events e WHERE NOT e.delivered AND e.attempts<5 AND e.next_attempt<=now() AND (e.destination<>'' OR EXISTS(SELECT 1 FROM workspace_webhook_destinations d WHERE d.workspace_id=e.workspace_id AND d.enabled AND d.created_at<=e.created_at)) ORDER BY e.id LIMIT 1 FOR UPDATE OF e SKIP LOCKED").fetch_optional(&mut *tx).await?;
+    if let Some((id, ws, primary, payload, delivered_to, created_at)) = row {
+        let db: Vec<Db> = sqlx::query_as("SELECT name,url,bearer_token,created_at FROM workspace_webhook_destinations WHERE workspace_id=$1 AND enabled ORDER BY created_at,name").bind(ws).fetch_all(&mut *tx).await?;
+        let from_db = |d: &Db| Resolved {
+            url: d.1.clone(),
+            bearer: d.2.clone(),
+            trusted: false,
+        };
+        let mut targets: Vec<(String, Option<Resolved>)> = Vec::new();
+        if !primary.is_empty() {
+            let resolved = db
+                .iter()
+                .find(|d| d.0 == primary)
+                .map(from_db)
+                .or_else(|| {
+                    destinations()
+                        .ok()?
+                        .remove(&ws)?
+                        .remove(&primary)
+                        .map(|d| Resolved { url: d.url, bearer: d.bearer, trusted: true })
+                });
+            targets.push((primary.clone(), resolved));
         }
-        sqlx::query("UPDATE integration_events SET delivered=$2,attempts=attempts+1,next_attempt=now()+interval '30 seconds'*(attempts+1) WHERE id=$1").bind(id).bind(success).execute(&mut *tx).await?;
+        for d in db.iter().filter(|d| d.3 <= created_at && d.0 != primary) {
+            targets.push((d.0.clone(), Some(from_db(d))));
+        }
+        let headers = [("X-Kanbrix-Event-Id", id.to_string())];
+        let mut done = delivered_to;
+        let mut success = true;
+        for (name, dest) in targets {
+            if done.contains(&name) {
+                continue;
+            }
+            let ok = match dest {
+                Some(d) => send(client, &d, &headers, &payload).await,
+                None => false,
+            };
+            if ok {
+                done.push(name);
+            } else {
+                success = false;
+            }
+        }
+        sqlx::query("UPDATE integration_events SET delivered=$2,delivered_to=$3,attempts=attempts+1,next_attempt=now()+interval '30 seconds'*(attempts+1) WHERE id=$1").bind(id).bind(success).bind(done).execute(&mut *tx).await?;
     }
     tx.commit().await?;
     Ok(())

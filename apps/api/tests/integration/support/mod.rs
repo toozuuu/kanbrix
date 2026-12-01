@@ -3,7 +3,7 @@ use axum::{
     http::{header, Method, Request, StatusCode},
     Router,
 };
-use rusttrack_api::{common::state::AppState, config::AppConfig, routes::create_router};
+use kanbrix_api::{common::state::AppState, config::AppConfig, routes::create_router};
 use serde_json::Value;
 use sqlx::{postgres::PgPoolOptions, PgPool};
 use tower::ServiceExt;
@@ -43,8 +43,14 @@ pub fn test_router_with_backup_admin(pool: PgPool, backup_admin_user_id: Option<
         server_port: 0,
         client_origin: "http://localhost".into(),
         database_url,
+        database_max_connections: 4,
+        database_min_connections: 1,
         session_ttl_hours: 1,
         cookie_secure: false,
+        cookie_same_site: "lax".into(),
+        cookie_domain: None,
+        rate_limit_per_minute: 10_000,
+        auth_rate_limit_per_minute: 10_000,
         backup_admin_user_id,
     };
     create_router(AppState::new(pool, config))
@@ -159,7 +165,7 @@ pub async fn fixture(pool: &PgPool, role: &str) -> Fixture {
 pub async fn add_session(pool: &PgPool, user_id: Uuid, token: &str) {
     sqlx::query("INSERT INTO sessions(user_id,token_hash,expires_at) VALUES($1,$2,$3)")
         .bind(user_id)
-        .bind(rusttrack_api::common::auth::hash_token(token))
+        .bind(kanbrix_api::common::auth::hash_token(token))
         .bind(chrono::Utc::now() + chrono::Duration::hours(1))
         .execute(pool)
         .await

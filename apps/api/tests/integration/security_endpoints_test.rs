@@ -22,7 +22,7 @@ fn bearer_request(uri: String, token: &str) -> Request<Body> {
 fn cookie_request(uri: String, token: &str) -> Request<Body> {
     Request::builder()
         .uri(uri)
-        .header("cookie", format!("rusttrack_session={token}"))
+        .header("cookie", format!("kanbrix_session={token}"))
         .body(Body::empty())
         .unwrap()
 }
@@ -167,7 +167,7 @@ async fn logout_revokes_both_sessions_when_both_are_presented() {
     let logout = Request::builder()
         .method("POST")
         .uri("/api/v1/auth/logout")
-        .header("cookie", format!("rusttrack_session={}", account.token))
+        .header("cookie", format!("kanbrix_session={}", account.token))
         .header(header::AUTHORIZATION, format!("Bearer {bearer}"))
         .body(Body::empty())
         .unwrap();
@@ -221,8 +221,28 @@ fn attachment_upload_request(
     field_name: &str,
     data: &[u8],
 ) -> Request<Body> {
+    attachment_upload_request_with_type(
+        issue_id,
+        token,
+        boundary,
+        filename,
+        field_name,
+        "text/plain",
+        data,
+    )
+}
+
+fn attachment_upload_request_with_type(
+    issue_id: Uuid,
+    token: &str,
+    boundary: &str,
+    filename: &str,
+    field_name: &str,
+    content_type: &str,
+    data: &[u8],
+) -> Request<Body> {
     let mut body = format!(
-        "--{boundary}\r\nContent-Disposition: form-data; name=\"{field_name}\"; filename=\"{filename}\"\r\nContent-Type: text/plain\r\n\r\n"
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"{field_name}\"; filename=\"{filename}\"\r\nContent-Type: {content_type}\r\n\r\n"
     )
     .into_bytes();
     body.extend_from_slice(data);
@@ -365,7 +385,7 @@ async fn attachment_upload_download_and_validation_are_enforced() {
         .unwrap();
     assert_eq!(empty_upload.status(), StatusCode::BAD_REQUEST);
 
-    let oversized = vec![b'x'; rusttrack_api::domain::issues::attachments::MAX_BYTES + 1];
+    let oversized = vec![b'x'; kanbrix_api::domain::issues::attachments::MAX_BYTES + 1];
     let oversized_upload = app
         .clone()
         .oneshot(attachment_upload_request(
@@ -401,6 +421,92 @@ async fn attachment_upload_download_and_validation_are_enforced() {
     assert_eq!(multiple_upload.status(), StatusCode::BAD_REQUEST);
 
     cleanup(&pool, &[member, viewer, outsider]).await;
+    let _ = tokio::fs::remove_dir_all(&storage_root).await;
+    if let Some(previous) = previous_storage_root {
+        std::env::set_var("STORAGE_LOCAL_PATH", previous);
+    } else {
+        std::env::remove_var("STORAGE_LOCAL_PATH");
+    }
+}
+
+#[tokio::test]
+async fn active_content_attachments_force_download_even_with_inline() {
+    let _storage_lock = ATTACHMENT_STORAGE_LOCK.lock().await;
+    let storage_root = std::env::temp_dir().join(format!("kanbrix-attachments-{}", Uuid::new_v4()));
+    let previous_storage_root = std::env::var_os("STORAGE_LOCAL_PATH");
+    std::env::set_var("STORAGE_LOCAL_PATH", &storage_root);
+
+    let pool = test_pool().await;
+    let member = fixture(&pool, "Member").await;
+    let app = test_router(pool.clone());
+    let boundary = "----KanbrixBoundary";
+
+    for (filename, content_type, payload) in [
+        ("payload.html", "text/html", b"<script>alert(1)</script>" as &[u8]),
+        (
+            "icon.svg",
+            "image/svg+xml",
+            b"<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"alert(1)\"></svg>",
+        ),
+    ] {
+        let uploaded = app
+            .clone()
+            .oneshot(attachment_upload_request_with_type(
+                member.issue_id,
+                &member.token,
+                boundary,
+                filename,
+                "file",
+                content_type,
+                payload,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(uploaded.status(), StatusCode::CREATED, "{filename}");
+        let attachment: serde_json::Value = serde_json::from_slice(
+            &axum::body::to_bytes(uploaded.into_body(), usize::MAX)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        let attachment_id = attachment["id"].as_str().unwrap();
+
+        let downloaded = app
+            .clone()
+            .oneshot(bearer_request(
+                format!(
+                    "/api/v1/issues/{}/attachments/{attachment_id}?inline=true",
+                    member.issue_id
+                ),
+                &member.token,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(downloaded.status(), StatusCode::OK, "{filename}");
+        let disposition = downloaded.headers()[header::CONTENT_DISPOSITION]
+            .to_str()
+            .unwrap();
+        assert!(
+            disposition.starts_with("attachment;"),
+            "{filename}: {disposition}"
+        );
+        assert_eq!(
+            downloaded.headers()[header::X_FRAME_OPTIONS],
+            "DENY",
+            "{filename}"
+        );
+        assert_eq!(
+            downloaded.headers()["content-security-policy"],
+            "sandbox",
+            "{filename}"
+        );
+        let body = axum::body::to_bytes(downloaded.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert_eq!(body.as_ref(), payload, "{filename}");
+    }
+
+    cleanup(&pool, &[member]).await;
     let _ = tokio::fs::remove_dir_all(&storage_root).await;
     if let Some(previous) = previous_storage_root {
         std::env::set_var("STORAGE_LOCAL_PATH", previous);

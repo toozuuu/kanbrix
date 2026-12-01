@@ -1,6 +1,6 @@
-# RustTrack Local Development Setup Script (PowerShell)
+# Kanbrix Local Development Setup Script (PowerShell)
 Write-Host "==========================================" -ForegroundColor Cyan
-Write-Host "  RustTrack Local Environment Setup" -ForegroundColor Cyan
+Write-Host "  Kanbrix Local Environment Setup" -ForegroundColor Cyan
 Write-Host "==========================================" -ForegroundColor Cyan
 
 # 1. Environment file check

@@ -486,7 +486,7 @@ with sync_playwright() as playwright:
     member_page = signed_out.new_page()
     member_workspace = next(workspace["id"] for workspace in member.request.get("/api/v1/workspaces").json()
                             if workspace["id"] != ws)
-    member_page.add_init_script(f"localStorage.setItem('rusttrack-active-workspace', {json.dumps(member_workspace)});")
+    member_page.add_init_script(f"localStorage.setItem('kanbrix-active-workspace', {json.dumps(member_workspace)});")
     member_page.goto(issue_url)
     expect(member_page).to_have_url(ORIGIN + "/login")
     member_page.get_by_label("Email").fill(email)

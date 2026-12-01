@@ -3,7 +3,7 @@ use axum::{
     http::StatusCode,
     Json,
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -23,6 +23,11 @@ pub struct CreatePersonalAccessTokenRequest {
         message = "Name must be between 1 and 100 characters"
     ))]
     pub name: String,
+    /// Days until expiry. Omit for 90 days. Use 0 for no expiry.
+    #[serde(default)]
+    pub expires_in_days: Option<i64>,
+    #[serde(default)]
+    pub scopes: Option<Vec<String>>,
 }
 
 #[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
@@ -32,6 +37,8 @@ pub struct PersonalAccessTokenSummary {
     pub token_prefix: String,
     pub created_at: DateTime<Utc>,
     pub last_used_at: Option<DateTime<Utc>>,
+    pub expires_at: Option<DateTime<Utc>>,
+    pub scopes: Vec<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -41,6 +48,30 @@ pub struct CreatePersonalAccessTokenResponse {
     pub token: String,
     pub token_prefix: String,
     pub created_at: DateTime<Utc>,
+    pub expires_at: Option<DateTime<Utc>>,
+    pub scopes: Vec<String>,
+}
+
+fn normalize_scopes(scopes: Option<Vec<String>>) -> Result<Vec<String>, AppError> {
+    let mut normalized = scopes
+        .unwrap_or_else(|| vec!["read".into(), "write".into()])
+        .into_iter()
+        .map(|scope| scope.trim().to_ascii_lowercase())
+        .filter(|scope| !scope.is_empty())
+        .collect::<Vec<_>>();
+    normalized.sort();
+    normalized.dedup();
+    if normalized.is_empty() {
+        normalized = vec!["read".into(), "write".into()];
+    }
+    for scope in &normalized {
+        if scope != "read" && scope != "write" {
+            return Err(AppError::ValidationError(
+                "Scopes must be read and/or write".into(),
+            ));
+        }
+    }
+    Ok(normalized)
 }
 
 #[utoipa::path(
@@ -55,7 +86,7 @@ pub async fn list_tokens(
 ) -> Result<Json<Vec<PersonalAccessTokenSummary>>, AppError> {
     let rows = sqlx::query_as::<_, PersonalAccessTokenSummary>(
         r#"
-        SELECT id, name, token_prefix, created_at, last_used_at
+        SELECT id, name, token_prefix, created_at, last_used_at, expires_at, scopes
         FROM personal_access_tokens
         WHERE user_id = $1 AND revoked_at IS NULL
         ORDER BY created_at DESC
@@ -92,18 +123,32 @@ pub async fn create_token(
         ));
     }
 
+    let scopes = normalize_scopes(payload.scopes)?;
+    let expires_at = match payload.expires_in_days {
+        Some(0) => None,
+        Some(days) if days > 0 && days <= 3650 => Some(Utc::now() + Duration::days(days)),
+        Some(_) => {
+            return Err(AppError::ValidationError(
+                "expires_in_days must be 0 (never) or 1-3650".into(),
+            ))
+        }
+        None => Some(Utc::now() + Duration::days(90)),
+    };
+
     let (token, hash, prefix) = generate_personal_access_token();
     let row = sqlx::query_as::<_, CreatedTokenRow>(
         r#"
-        INSERT INTO personal_access_tokens (user_id, name, token_hash, token_prefix)
-        VALUES ($1, $2, $3, $4)
-        RETURNING id, name, token_prefix, created_at
+        INSERT INTO personal_access_tokens (user_id, name, token_hash, token_prefix, expires_at, scopes)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        RETURNING id, name, token_prefix, created_at, expires_at, scopes
         "#,
     )
     .bind(user.id)
     .bind(&name)
     .bind(&hash)
     .bind(&prefix)
+    .bind(expires_at)
+    .bind(&scopes)
     .fetch_one(&state.pool)
     .await
     .map_err(AppError::DatabaseError)?;
@@ -116,6 +161,8 @@ pub async fn create_token(
             token,
             token_prefix: row.token_prefix,
             created_at: row.created_at,
+            expires_at: row.expires_at,
+            scopes: row.scopes,
         }),
     ))
 }
@@ -158,4 +205,6 @@ struct CreatedTokenRow {
     name: String,
     token_prefix: String,
     created_at: DateTime<Utc>,
+    expires_at: Option<DateTime<Utc>>,
+    scopes: Vec<String>,
 }
