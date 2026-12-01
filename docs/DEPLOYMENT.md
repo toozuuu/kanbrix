@@ -130,6 +130,8 @@ kb ps
 kb logs --tail=100 api
 ```
 
+Image builds require the OpenSSL package fixes for CVE-2026-107493 and CVE-2026-124709. If the base image's Alpine branch lacks the fixed revision, the build uses Alpine 3.22's signed OpenSSL packages for that step.
+
 The API applies database migrations at startup. If an upgrade requires rollback after migrating, restore the pre-upgrade backup with its matching code revision. Use `kb stop` for a temporary shutdown. The `down -v` option deletes the installation's named data volumes.
 
 ## Troubleshooting

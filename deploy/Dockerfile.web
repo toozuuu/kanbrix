@@ -1,6 +1,9 @@
 # syntax=docker/dockerfile:1.7
 
-FROM node:24-alpine AS builder
+FROM alpine:3.24 AS builder
+
+RUN --mount=type=bind,source=deploy/upgrade-alpine-openssl.sh,target=/tmp/upgrade-openssl.sh \
+    apk add --no-cache 'nodejs~24' npm && sh /tmp/upgrade-openssl.sh
 
 WORKDIR /app
 
@@ -16,7 +19,8 @@ RUN --mount=type=cache,id=kanbrix-npm-cache,target=/root/.npm,sharing=locked \
 
 FROM nginx:alpine
 
-RUN apk upgrade --no-cache
+RUN --mount=type=bind,source=deploy/upgrade-alpine-openssl.sh,target=/tmp/upgrade-openssl.sh \
+    sh /tmp/upgrade-openssl.sh
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf

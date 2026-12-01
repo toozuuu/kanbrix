@@ -5,7 +5,8 @@
 
 FROM rust:1.94.0-alpine AS builder
 
-RUN apk upgrade --no-cache && apk add --no-cache musl-dev pkgconfig openssl-dev openssl-libs-static
+RUN --mount=type=bind,source=deploy/upgrade-alpine-openssl.sh,target=/tmp/upgrade-openssl.sh \
+    apk add --no-cache musl-dev pkgconfig && sh /tmp/upgrade-openssl.sh openssl-dev openssl-libs-static
 
 WORKDIR /app
 ENV CARGO_TERM_COLOR=never \
@@ -20,6 +21,7 @@ COPY apps/api/Cargo.toml ./apps/api/Cargo.toml
 RUN --mount=type=cache,id=kanbrix-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=kanbrix-cargo-git,target=/usr/local/cargo/git,sharing=locked \
     --mount=type=cache,id=kanbrix-api-target,target=/app/target,sharing=locked \
+    export CARGO_TARGET_DIR="/app/target/$(apk list --installed openssl-libs-static | cut -d ' ' -f 1)" && \
     mkdir -p apps/api/src apps/api/.sqlx && \
     echo 'fn main() {}' > apps/api/src/main.rs && \
     cargo build --locked --release -p rusttrack-api && \
@@ -34,14 +36,16 @@ COPY .sqlx ./apps/api/.sqlx
 RUN --mount=type=cache,id=kanbrix-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=kanbrix-cargo-git,target=/usr/local/cargo/git,sharing=locked \
     --mount=type=cache,id=kanbrix-api-target,target=/app/target,sharing=locked \
+    export CARGO_TARGET_DIR="/app/target/$(apk list --installed openssl-libs-static | cut -d ' ' -f 1)" && \
     test -n "$(ls -A apps/api/.sqlx)" || (echo "Missing .sqlx offline cache. Run: .\\scripts\\sqlx-prepare.ps1" && exit 1) && \
     touch apps/api/src/main.rs && \
     cargo build --locked --release -p rusttrack-api && \
-    cp /app/target/release/rusttrack-api /app/rusttrack-api
+    cp "$CARGO_TARGET_DIR/release/rusttrack-api" /app/rusttrack-api
 
 FROM alpine:3.24
 
-RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata postgresql16-client tar
+RUN --mount=type=bind,source=deploy/upgrade-alpine-openssl.sh,target=/tmp/upgrade-openssl.sh \
+    apk add --no-cache ca-certificates tzdata postgresql16-client tar && sh /tmp/upgrade-openssl.sh
 
 WORKDIR /app
 

@@ -30,7 +30,7 @@ if ($Clean) {
 
 Write-Host ""
 Write-Host "1. Building sqlx-prepare Docker image..." -ForegroundColor Yellow
-docker compose -f "$ProjectRoot\docker-compose.prepare.yml" build sqlx-prepare
+docker compose -f "$ProjectRoot\docker-compose.prepare.yml" build postgres-prepare sqlx-prepare
 if ($LASTEXITCODE -ne 0) { throw "Docker build failed" }
 
 Write-Host ""

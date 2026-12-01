@@ -35,7 +35,7 @@ logs:
 ## Generate SQLx offline cache (.sqlx/ directory).
 ## Run this whenever you change a sqlx::query!() macro, then commit the result.
 sqlx-prepare:
-	docker compose -f docker-compose.prepare.yml build sqlx-prepare
+	docker compose -f docker-compose.prepare.yml build postgres-prepare sqlx-prepare
 	docker compose -f docker-compose.prepare.yml run --rm sqlx-prepare
 	docker compose -f docker-compose.prepare.yml down -v
 

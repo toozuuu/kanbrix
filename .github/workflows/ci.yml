@@ -19,23 +19,16 @@ jobs:
     runs-on: ubuntu-latest
     env:
       DATABASE_URL: postgres://postgres:postgrespassword@localhost:5432/rusttrack_test
-    services:
-      postgres:
-        image: postgres:16.16-alpine
-        env:
-          POSTGRES_DB: rusttrack_test
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgrespassword
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 5
-
     steps:
       - uses: actions/checkout@v4
+
+      - name: Start patched PostgreSQL
+        run: |
+          docker build --pull --tag kanbrix-ci-postgres -f deploy/Dockerfile.service .
+          docker run --detach --name kanbrix-ci-postgres -p 127.0.0.1:5432:5432 \
+            -e POSTGRES_DB=rusttrack_test -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgrespassword \
+            kanbrix-ci-postgres
+          timeout 60s sh -c 'until pg_isready -h 127.0.0.1 -U postgres -d rusttrack_test; do sleep 1; done'
 
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@master

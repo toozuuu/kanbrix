@@ -1,10 +1,11 @@
 # syntax=docker/dockerfile:1.7
 # Generates apps/api/.sqlx for SQLX_OFFLINE Docker builds.
-# docker compose -f docker-compose.prepare.yml run --rm sqlx-prepare
+# docker compose -f docker-compose.prepare.yml run --build --rm sqlx-prepare
 
 FROM rust:1.94.0-alpine
 
-RUN apk add --no-cache musl-dev pkgconfig openssl-dev openssl-libs-static
+RUN --mount=type=bind,source=deploy/upgrade-alpine-openssl.sh,target=/tmp/upgrade-openssl.sh \
+    apk add --no-cache musl-dev pkgconfig && sh /tmp/upgrade-openssl.sh openssl-dev openssl-libs-static
 
 RUN --mount=type=cache,id=kanbrix-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=kanbrix-cargo-git,target=/usr/local/cargo/git,sharing=locked \
