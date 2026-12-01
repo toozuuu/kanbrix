@@ -49,7 +49,10 @@ pub fn routes() -> Router<AppState> {
             "/{issue_id}/links/{link_id}",
             delete(relations::remove_link),
         )
-        .route("/{issue_id}/interactions", get(interactions::get_interactions))
+        .route(
+            "/{issue_id}/interactions",
+            get(interactions::get_interactions),
+        )
         .route(
             "/{issue_id}/watch",
             post(interactions::watch).delete(interactions::unwatch),

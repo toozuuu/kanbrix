@@ -250,10 +250,12 @@ async fn deliver(pool: &sqlx::PgPool, client: &reqwest::Client) -> Result<(), Ap
         tx.commit().await?;
         return Ok(());
     };
-    sqlx::query("UPDATE integration_events SET next_attempt=now()+interval '2 minutes' WHERE id=$1")
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "UPDATE integration_events SET next_attempt=now()+interval '2 minutes' WHERE id=$1",
+    )
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
     let db: Vec<Db> = sqlx::query_as("SELECT name,url,bearer_token,created_at FROM workspace_webhook_destinations WHERE workspace_id=$1 AND enabled ORDER BY created_at,name").bind(ws).fetch_all(&mut *tx).await?;
     tx.commit().await?;
 

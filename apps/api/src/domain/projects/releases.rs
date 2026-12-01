@@ -121,9 +121,7 @@ pub async fn create_release(
 ) -> Result<(StatusCode, Json<ReleaseResponse>), AppError> {
     let (_, role) = project_access(&state.pool, project_id, user.id).await?;
     if role == WorkspaceRole::Viewer {
-        return Err(AppError::Forbidden(
-            "Viewers cannot create releases".into(),
-        ));
+        return Err(AppError::Forbidden("Viewers cannot create releases".into()));
     }
     let name = req.name.trim();
     if name.is_empty() || name.len() > 120 {
@@ -172,9 +170,7 @@ pub async fn update_release(
 ) -> Result<Json<ReleaseResponse>, AppError> {
     let (_, role) = project_access(&state.pool, project_id, user.id).await?;
     if role == WorkspaceRole::Viewer {
-        return Err(AppError::Forbidden(
-            "Viewers cannot update releases".into(),
-        ));
+        return Err(AppError::Forbidden("Viewers cannot update releases".into()));
     }
 
     if let Some(ref status) = req.status {

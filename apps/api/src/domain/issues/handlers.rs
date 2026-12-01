@@ -103,7 +103,10 @@ pub async fn list_project_issues(
         updated_at: chrono::DateTime<chrono::Utc>,
     }
 
-    let limit = filters.limit.map(|limit| limit.clamp(1, 101)).unwrap_or(500);
+    let limit = filters
+        .limit
+        .map(|limit| limit.clamp(1, 101))
+        .unwrap_or(500);
     let rows = sqlx::query_as::<_, ProjectIssueRow>(
         r#"
         SELECT i.id, i.project_id, p.project_key, i.issue_number, i.title, i.description,
@@ -592,9 +595,7 @@ async fn create_issue_in_transaction(
         release_id: payload.release_id,
         component_id: payload.component_id,
         resolution: payload.resolution,
-        security_level: payload
-            .security_level
-            .unwrap_or_else(|| "workspace".into()),
+        security_level: payload.security_level.unwrap_or_else(|| "workspace".into()),
         story_points: issue.story_points,
         position: issue.position,
         custom_values: issue.custom_values,
@@ -666,7 +667,9 @@ pub async fn get_issue(
     if (security_level == "admins" && !matches!(viewer_role.as_str(), "Owner" | "Admin"))
         || (security_level == "members" && viewer_role == "Viewer")
     {
-        return Err(AppError::NotFound("Issue not found or access denied".into()));
+        return Err(AppError::NotFound(
+            "Issue not found or access denied".into(),
+        ));
     }
 
     let (subtask_count, subtask_done_count): (i64, i64) = sqlx::query_as(

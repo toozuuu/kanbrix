@@ -96,7 +96,10 @@ pub fn routes() -> Router<AppState> {
 pub fn public_form_routes() -> Router<AppState> {
     Router::new()
         .route("/{slug}", get(intake::get_public_form))
-        .route("/{slug}/submit", axum::routing::post(intake::submit_public_form))
+        .route(
+            "/{slug}/submit",
+            axum::routing::post(intake::submit_public_form),
+        )
 }
 
 pub fn workspace_routes() -> Router<AppState> {

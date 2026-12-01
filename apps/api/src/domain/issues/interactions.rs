@@ -379,8 +379,8 @@ pub async fn move_issue(
     .fetch_optional(&mut *tx)
     .await
     .map_err(AppError::DatabaseError)?;
-    let (target_key, new_number) =
-        target_ok.ok_or_else(|| AppError::NotFound("Target project not found in workspace".into()))?;
+    let (target_key, new_number) = target_ok
+        .ok_or_else(|| AppError::NotFound("Target project not found in workspace".into()))?;
 
     let status_valid: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM issue_statuses WHERE id = $1 AND project_id = $2)",

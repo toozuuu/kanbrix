@@ -228,8 +228,7 @@ pub async fn remove_link(
     State(state): State<AppState>,
 ) -> Result<StatusCode, AppError> {
     let (ws, role) = ensure_issue_access(&state.pool, issue_id, user.id).await?;
-    crate::domain::workspaces::configuration::permit(&state.pool, ws, &role, "edit_issues")
-        .await?;
+    crate::domain::workspaces::configuration::permit(&state.pool, ws, &role, "edit_issues").await?;
     if role == "Viewer" {
         return Err(AppError::Forbidden("Viewers cannot unlink issues".into()));
     }

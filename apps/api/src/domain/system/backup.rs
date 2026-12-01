@@ -398,14 +398,11 @@ async fn build_backup_archive(
     } else {
         pg_dump.arg("--dbname").arg(database_url);
     }
-    let dump_status = pg_dump
-        .status()
-        .await
-        .map_err(|e| {
-            AppError::Internal(format!(
-                "pg_dump is unavailable. Install PostgreSQL client tools: {e}"
-            ))
-        })?;
+    let dump_status = pg_dump.status().await.map_err(|e| {
+        AppError::Internal(format!(
+            "pg_dump is unavailable. Install PostgreSQL client tools: {e}"
+        ))
+    })?;
     if !dump_status.success() {
         let _ = tokio::fs::remove_dir_all(&work).await;
         return Err(AppError::Internal(

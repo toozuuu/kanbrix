@@ -253,14 +253,12 @@ pub async fn delete_component(
             "Only workspace owners and admins can delete components".into(),
         ));
     }
-    let deleted = sqlx::query(
-        "DELETE FROM project_components WHERE id = $1 AND project_id = $2",
-    )
-    .bind(component_id)
-    .bind(project_id)
-    .execute(&state.pool)
-    .await
-    .map_err(AppError::DatabaseError)?;
+    let deleted = sqlx::query("DELETE FROM project_components WHERE id = $1 AND project_id = $2")
+        .bind(component_id)
+        .bind(project_id)
+        .execute(&state.pool)
+        .await
+        .map_err(AppError::DatabaseError)?;
     if deleted.rows_affected() == 0 {
         return Err(AppError::NotFound("Component not found".into()));
     }

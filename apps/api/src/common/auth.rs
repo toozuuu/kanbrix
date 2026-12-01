@@ -203,9 +203,10 @@ impl FromRequestParts<AppState> for AuthenticatedUser {
                 axum::http::Method::GET | axum::http::Method::HEAD | axum::http::Method::OPTIONS
             );
             let required_scope = if is_safe_method { "read" } else { "write" };
-            let has_scope = row.scopes.iter().any(|s| {
-                s == required_scope || (is_safe_method && s == "write")
-            });
+            let has_scope = row
+                .scopes
+                .iter()
+                .any(|s| s == required_scope || (is_safe_method && s == "write"));
             if !has_scope {
                 return Err(AppError::Forbidden(format!(
                     "Personal access token lacks required '{required_scope}' scope"

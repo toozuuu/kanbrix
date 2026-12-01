@@ -189,7 +189,12 @@ pub async fn create_form(
     .bind(project_id)
     .bind(&slug)
     .bind(title)
-    .bind(req.description.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(
+        req.description
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
     .bind(req.default_status_id)
     .bind(req.default_type.as_deref().unwrap_or("Task"))
     .bind(req.default_priority.as_deref().unwrap_or("Medium"))
@@ -237,7 +242,12 @@ pub async fn update_form(
     )
     .bind(form_id)
     .bind(project_id)
-    .bind(req.title.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(
+        req.title
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
     .bind(req.description.as_deref().map(str::trim))
     .bind(req.default_status_id)
     .bind(req.default_type.as_deref())
@@ -262,14 +272,12 @@ pub async fn delete_form(
             "Only workspace owners and admins can delete intake forms".into(),
         ));
     }
-    let deleted = sqlx::query(
-        "DELETE FROM project_intake_forms WHERE id = $1 AND project_id = $2",
-    )
-    .bind(form_id)
-    .bind(project_id)
-    .execute(&state.pool)
-    .await
-    .map_err(AppError::DatabaseError)?;
+    let deleted = sqlx::query("DELETE FROM project_intake_forms WHERE id = $1 AND project_id = $2")
+        .bind(form_id)
+        .bind(project_id)
+        .execute(&state.pool)
+        .await
+        .map_err(AppError::DatabaseError)?;
     if deleted.rows_affected() == 0 {
         return Err(AppError::NotFound("Intake form not found".into()));
     }

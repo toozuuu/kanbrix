@@ -700,8 +700,9 @@ async fn process_one(pool: &sqlx::PgPool, client: &reqwest::Client) -> Result<bo
             }
             "notify_user" => {
                 if let Some(uid) = cfg_str("user_id").and_then(|s| Uuid::parse_str(&s).ok()) {
-                    let message = cfg_str("message")
-                        .unwrap_or_else(|| format!("Automation '{rule_name}' triggered on {issue_title}"));
+                    let message = cfg_str("message").unwrap_or_else(|| {
+                        format!("Automation '{rule_name}' triggered on {issue_title}")
+                    });
                     let res = sqlx::query(
                         "INSERT INTO notifications (user_id, workspace_id, project_id, issue_id, type, title, body) \
                          VALUES ($1, $2, $3, $4, 'automation', $5, $6)",

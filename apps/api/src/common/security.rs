@@ -146,9 +146,7 @@ fn origin_matches_host(request: &Request, candidate: &str) -> bool {
             _ => None,
         };
         let normalized_host = match default_port {
-            Some(p) => host
-                .strip_suffix(&format!(":{p}"))
-                .unwrap_or(host),
+            Some(p) => host.strip_suffix(&format!(":{p}")).unwrap_or(host),
             None => host,
         };
         if !origin_host.eq_ignore_ascii_case(normalized_host) {

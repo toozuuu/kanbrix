@@ -4,14 +4,14 @@ use axum::{
     http::{header, HeaderMap},
     response::Response,
 };
+use serde::Serialize;
 use sqlx::{postgres::PgListener, PgPool};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use tokio::{
     sync::broadcast,
     time::{interval_at, sleep, Duration, Instant},
 };
-use serde::Serialize;
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
 #[derive(Clone, Debug, Serialize)]

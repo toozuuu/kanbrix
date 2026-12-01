@@ -218,14 +218,13 @@ pub async fn delete_template(
             "Viewers cannot delete issue templates".into(),
         ));
     }
-    let deleted = sqlx::query(
-        "DELETE FROM project_issue_templates WHERE id = $1 AND project_id = $2",
-    )
-    .bind(template_id)
-    .bind(project_id)
-    .execute(&state.pool)
-    .await
-    .map_err(AppError::DatabaseError)?;
+    let deleted =
+        sqlx::query("DELETE FROM project_issue_templates WHERE id = $1 AND project_id = $2")
+            .bind(template_id)
+            .bind(project_id)
+            .execute(&state.pool)
+            .await
+            .map_err(AppError::DatabaseError)?;
     if deleted.rows_affected() == 0 {
         return Err(AppError::NotFound("Template not found".into()));
     }

@@ -213,13 +213,12 @@ pub async fn status(
     user: AuthenticatedUser,
     State(state): State<AppState>,
 ) -> Result<Json<MfaStatusResponse>, AppError> {
-    let (enabled, recovery_hashes): (bool, Vec<String>) = sqlx::query_as(
-        "SELECT totp_enabled, totp_recovery_hashes FROM users WHERE id = $1",
-    )
-    .bind(user.id)
-    .fetch_one(&state.pool)
-    .await
-    .map_err(AppError::DatabaseError)?;
+    let (enabled, recovery_hashes): (bool, Vec<String>) =
+        sqlx::query_as("SELECT totp_enabled, totp_recovery_hashes FROM users WHERE id = $1")
+            .bind(user.id)
+            .fetch_one(&state.pool)
+            .await
+            .map_err(AppError::DatabaseError)?;
     Ok(Json(MfaStatusResponse {
         enabled,
         recovery_codes_remaining: recovery_hashes.len(),
@@ -263,8 +262,9 @@ pub async fn setup(
             }
         })
         .collect();
-    let otpauth_uri =
-        format!("otpauth://totp/Kanbrix:{encoded_email}?secret={secret}&issuer=Kanbrix&digits=6&period=30");
+    let otpauth_uri = format!(
+        "otpauth://totp/Kanbrix:{encoded_email}?secret={secret}&issuer=Kanbrix&digits=6&period=30"
+    );
 
     Ok(Json(MfaSetupResponse {
         secret,
@@ -277,12 +277,11 @@ pub async fn confirm(
     State(state): State<AppState>,
     Json(req): Json<MfaCodeRequest>,
 ) -> Result<Json<MfaConfirmResponse>, AppError> {
-    let secret: Option<String> =
-        sqlx::query_scalar("SELECT totp_secret FROM users WHERE id = $1")
-            .bind(user.id)
-            .fetch_one(&state.pool)
-            .await
-            .map_err(AppError::DatabaseError)?;
+    let secret: Option<String> = sqlx::query_scalar("SELECT totp_secret FROM users WHERE id = $1")
+        .bind(user.id)
+        .fetch_one(&state.pool)
+        .await
+        .map_err(AppError::DatabaseError)?;
     let Some(secret) = secret.filter(|s| !s.is_empty()) else {
         return Err(AppError::BadRequest(
             "Start two-factor setup before confirming".into(),

@@ -77,7 +77,9 @@ pub async fn bulk_update_issues(
     )
     .await?;
     if role == "Viewer" {
-        return Err(AppError::Forbidden("Viewers cannot bulk edit issues".into()));
+        return Err(AppError::Forbidden(
+            "Viewers cannot bulk edit issues".into(),
+        ));
     }
 
     if let Some(ref priority) = req.priority {
@@ -101,7 +103,9 @@ pub async fn bulk_update_issues(
         .await
         .map_err(AppError::DatabaseError)?;
         if !valid {
-            return Err(AppError::BadRequest("Invalid status for this project".into()));
+            return Err(AppError::BadRequest(
+                "Invalid status for this project".into(),
+            ));
         }
     }
 
@@ -115,7 +119,9 @@ pub async fn bulk_update_issues(
         .await
         .map_err(AppError::DatabaseError)?;
         if !valid {
-            return Err(AppError::BadRequest("Invalid sprint for this project".into()));
+            return Err(AppError::BadRequest(
+                "Invalid sprint for this project".into(),
+            ));
         }
     }
 
@@ -202,14 +208,12 @@ pub async fn bulk_update_issues(
     }
 
     if !affected_ids.is_empty() && !req.remove_label_ids.is_empty() {
-        sqlx::query(
-            "DELETE FROM issue_labels WHERE issue_id = ANY($1) AND label_id = ANY($2)",
-        )
-        .bind(&affected_ids)
-        .bind(&req.remove_label_ids)
-        .execute(&mut *tx)
-        .await
-        .map_err(AppError::DatabaseError)?;
+        sqlx::query("DELETE FROM issue_labels WHERE issue_id = ANY($1) AND label_id = ANY($2)")
+            .bind(&affected_ids)
+            .bind(&req.remove_label_ids)
+            .execute(&mut *tx)
+            .await
+            .map_err(AppError::DatabaseError)?;
     }
 
     tx.commit().await.map_err(AppError::DatabaseError)?;
