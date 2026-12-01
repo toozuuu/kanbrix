@@ -239,7 +239,7 @@ export function IssueRelationsPanel({
             ))}
           </ul>
         )}
-        {!readOnly && openComposer === "link" && <fieldset aria-label="New issue link" disabled={addingLink} className="flex min-w-0 flex-wrap items-end gap-2 rounded-lg border border-border p-3"
+        {!readOnly && openComposer === "link" && <fieldset aria-label="New issue link" disabled={addingLink} className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-border p-3"
           onKeyDown={event => submitOnEnter(event, () => void handleAddLink())}>
           <SelectBox
             aria-label="Link type"
@@ -251,15 +251,17 @@ export function IssueRelationsPanel({
             <option value="is_blocked_by">is blocked by</option>
             <option value="duplicates">duplicates</option>
           </SelectBox>
-          <Input
-            aria-label="Target issue key"
-            placeholder="e.g. CORE-12"
-            value={linkTarget}
-            onChange={(e) => setLinkTarget(e.target.value.toUpperCase())}
-            className="min-w-[7rem] flex-1 font-mono"
-          />
-          <Button type="button" size="sm" isLoading={addingLink} disabled={!linkTarget.trim()} onClick={() => void handleAddLink()}>
-            Add link
+          <div className="min-w-[7rem] flex-1">
+            <Input
+              aria-label="Target issue key"
+              placeholder="e.g. CORE-12"
+              value={linkTarget}
+              onChange={(e) => setLinkTarget(e.target.value.toUpperCase())}
+              className="font-mono"
+            />
+          </div>
+          <Button type="button" size="sm" variant="secondary" className="shrink-0" isLoading={addingLink} disabled={!linkTarget.trim()} onClick={() => void handleAddLink()}>
+            Link
           </Button>
         </fieldset>}
       </div>

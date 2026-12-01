@@ -70,7 +70,6 @@ export function NewIssueModal({
   const [draftSubtaskValues, setDraftSubtaskValues] = useState<Values>({});
   const [draftLinkTarget, setDraftLinkTarget] = useState("");
   const [draftLinkType, setDraftLinkType] = useState<string>("relates_to");
-  const [openComposer, setOpenComposer] = useState<"subtask" | "link">();
   const draftId = useId();
   const workflow = useQuery({
     queryKey: ["project-workflow", currentProject?.id],
@@ -124,7 +123,6 @@ export function NewIssueModal({
     setDraftSubtaskValues({});
     setDraftLinkTarget("");
     setDraftLinkType("relates_to");
-    setOpenComposer(undefined);
   }, [isOpen, currentProject?.id, initialStatusId]);
 
   const handleToggleLabel = (labelId: string) => {
@@ -148,7 +146,6 @@ export function NewIssueModal({
     setDraftSubtaskValues({});
     setDraftLinkTarget("");
     setDraftLinkType("relates_to");
-    setOpenComposer(undefined);
   }
 
   function queueSubtask() {
@@ -166,7 +163,6 @@ export function NewIssueModal({
     ]);
     setDraftSubtaskTitle("");
     setDraftSubtaskValues({});
-    setOpenComposer(undefined);
   }
 
   function queueLink() {
@@ -185,7 +181,6 @@ export function NewIssueModal({
       },
     ]);
     setDraftLinkTarget("");
-    setOpenComposer(undefined);
   }
 
   function submitOnEnter(event: KeyboardEvent, submit: () => void) {
@@ -363,18 +358,7 @@ export function NewIssueModal({
           <div className="space-y-2">
             <div className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
               <GitBranch className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              <h3>Subtasks{subtasks.length ? ` (${subtasks.length})` : ""}</h3>
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                className="ml-auto gap-1"
-                disabled={isLoading}
-                aria-expanded={openComposer === "subtask"}
-                onClick={() => setOpenComposer(openComposer === "subtask" ? undefined : "subtask")}
-              >
-                <Plus className="size-3" aria-hidden="true" /> Add subtask
-              </Button>
+              <h3>Subtasks ({subtasks.length})</h3>
             </div>
             {subtasks.length > 0 && (
               <ul className="space-y-1">
@@ -402,27 +386,35 @@ export function NewIssueModal({
                 ))}
               </ul>
             )}
-            {openComposer === "subtask" && (
-              <fieldset
-                aria-label="New subtask"
-                disabled={isLoading}
-                className="min-w-0 space-y-2 rounded-lg border border-border bg-background/70 p-3"
-                onKeyDown={event => submitOnEnter(event, queueSubtask)}
-              >
-                <Input
-                  label="Subtask title"
-                  value={draftSubtaskTitle}
-                  maxLength={255}
-                  onChange={event => setDraftSubtaskTitle(event.target.value)}
-                />
-                {types.length > 1 && (
-                  <label className="block space-y-1 text-sm">
-                    <span>Subtask type</span>
-                    <SelectBox fullWidth value={subtaskType} onChange={event => setDraftSubtaskType(event.target.value)}>
-                      {types.map(value => <option key={value} value={value}>{value}</option>)}
-                    </SelectBox>
-                  </label>
-                )}
+            <fieldset
+              aria-label="New subtask"
+              disabled={isLoading}
+              className="min-w-0 space-y-2"
+              onKeyDown={event => submitOnEnter(event, queueSubtask)}
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <Input
+                    aria-label="Subtask title"
+                    placeholder="Add subtask..."
+                    value={draftSubtaskTitle}
+                    maxLength={255}
+                    onChange={event => setDraftSubtaskTitle(event.target.value)}
+                  />
+                </div>
+                <Button type="button" size="sm" variant="secondary" className="shrink-0 gap-1" disabled={!canQueueSubtask} onClick={queueSubtask}>
+                  <Plus className="size-3" aria-hidden="true" /> Add
+                </Button>
+              </div>
+              {types.length > 1 && (
+                <label className="block space-y-1 text-sm">
+                  <span>Subtask type</span>
+                  <SelectBox fullWidth value={subtaskType} onChange={event => setDraftSubtaskType(event.target.value)}>
+                    {types.map(value => <option key={value} value={value}>{value}</option>)}
+                  </SelectBox>
+                </label>
+              )}
+              {requiredSubtaskFields.length > 0 && (
                 <CustomFields
                   fields={requiredSubtaskFields}
                   kind={subtaskType}
@@ -430,29 +422,14 @@ export function NewIssueModal({
                   change={setDraftSubtaskValues}
                   nativeValidation={false}
                 />
-                {!cfg && <p className="text-sm text-muted-foreground">Issue configuration is unavailable.</p>}
-                <Button type="button" size="sm" disabled={!canQueueSubtask} onClick={queueSubtask}>
-                  Add subtask
-                </Button>
-              </fieldset>
-            )}
+              )}
+            </fieldset>
           </div>
 
           <div className="space-y-2 border-t border-border/60 pt-3">
             <div className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
               <Link2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              <h3>Linked issues{links.length ? ` (${links.length})` : ""}</h3>
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                className="ml-auto gap-1"
-                disabled={isLoading}
-                aria-expanded={openComposer === "link"}
-                onClick={() => setOpenComposer(openComposer === "link" ? undefined : "link")}
-              >
-                <Plus className="size-3" aria-hidden="true" /> Link issue
-              </Button>
+              <h3>Linked Issues ({links.length})</h3>
             </div>
             {links.length > 0 && (
               <ul className="space-y-1">
@@ -482,34 +459,34 @@ export function NewIssueModal({
                 ))}
               </ul>
             )}
-            {openComposer === "link" && (
-              <fieldset
-                aria-label="New issue link"
-                disabled={isLoading}
-                className="flex min-w-0 flex-wrap items-end gap-2 rounded-lg border border-border bg-background/70 p-3"
-                onKeyDown={event => submitOnEnter(event, queueLink)}
+            <fieldset
+              aria-label="New issue link"
+              disabled={isLoading}
+              className="flex min-w-0 items-center gap-2"
+              onKeyDown={event => submitOnEnter(event, queueLink)}
+            >
+              <SelectBox
+                aria-label="Link type"
+                value={draftLinkType}
+                onChange={event => setDraftLinkType(event.target.value)}
               >
-                <SelectBox
-                  aria-label="Link type"
-                  value={draftLinkType}
-                  onChange={event => setDraftLinkType(event.target.value)}
-                >
-                  {LINK_TYPES.map(option => (
-                    <option key={option.value} value={option.value}>{option.label}</option>
-                  ))}
-                </SelectBox>
+                {LINK_TYPES.map(option => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </SelectBox>
+              <div className="min-w-[7rem] flex-1">
                 <Input
                   aria-label="Target issue key"
                   placeholder="e.g. CORE-12"
                   value={draftLinkTarget}
                   onChange={event => setDraftLinkTarget(event.target.value.toUpperCase())}
-                  className="min-w-[7rem] flex-1 font-mono"
+                  className="font-mono"
                 />
-                <Button type="button" size="sm" disabled={!canQueueLink} onClick={queueLink}>
-                  Add link
-                </Button>
-              </fieldset>
-            )}
+              </div>
+              <Button type="button" size="sm" variant="secondary" className="shrink-0" disabled={!canQueueLink} onClick={queueLink}>
+                Link
+              </Button>
+            </fieldset>
           </div>
         </div>
 
