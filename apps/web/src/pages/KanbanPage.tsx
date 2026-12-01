@@ -18,10 +18,12 @@ import { IssueList } from "../components/kanban/IssueList";
 import { FilterBar } from "../components/issues/FilterBar";
 import { MemberAvatarFilter } from "../components/issues/MemberAvatarFilter";
 import { Button } from "../components/ui/Button";
+import { Avatar } from "../components/ui/Avatar";
 import { ProjectSpinner } from "../components/ui/ProjectSpinner";
 import { useToast } from "../components/ui/Toast";
-import { Plus, Kanban as KanbanIcon, List, ListTree, LayoutDashboard, Bookmark, X, BarChart3, FileText } from "lucide-react";
+import { Plus, Kanban as KanbanIcon, List, ListTree, LayoutDashboard, Bookmark, X, BarChart3, FileText, CheckSquare, Archive } from "lucide-react";
 import { editBoardColumn } from "../lib/publishProjectWorkflow";
+import { matchesIssueQuery, parseIssueQuery, removeQueryToken } from "../lib/queryFilter";
 
 interface KanbanPageProps {
   onIssueClick: (issue: Issue) => void;
@@ -90,12 +92,16 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
         ? "list"
         : "board";
   const group = params.get("group");
-  const groupBy = group === "assignee" || group === "priority" ? group : "none";
+  const groupBy = group === "assignee" || group === "priority" || group === "type" ? group : "none";
   const useSwimlanes = view === "board" && groupBy !== "none";
   const [movingIssueIds, setMovingIssueIds] = useState<Set<string>>(new Set());
   const [columnBusy, setColumnBusy] = useState(false);
+  const [bulkMode, setBulkMode] = useState(false);
+  const [selectedIssueIds, setSelectedIssueIds] = useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
   const client = useQueryClient();
   const { toast } = useToast();
+  const parsedQuery = useMemo(() => parseIssueQuery(search), [search]);
   const savedFilters = useQuery({
     queryKey: ["saved-filters", projectId],
     queryFn: () => api.projects.filters.list(projectId!),
@@ -111,7 +117,12 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
     queryFn: () => api.sprints.list(projectId!),
     enabled: !!projectId,
   });
-  useLiveBoard(projectId,user?.id);
+  const workspaceMembers = useQuery({
+    queryKey: ["workspace-members", currentWorkspace?.id],
+    queryFn: () => api.workspaces.members(currentWorkspace!.id),
+    enabled: bulkMode && !!currentWorkspace?.id,
+  });
+  const presenceUsers = useLiveBoard(projectId, user?.id) ?? [];
   const workflow = useQuery({
     queryKey: ["project-workflow", projectId],
     queryFn: () => api.projects.get(projectId!),
@@ -176,7 +187,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
     recently_updated: recentlyUpdated || undefined,
     field_id: fieldId || undefined,
     field_value: fieldValue || undefined,
-    search,
+    search: parsedQuery.freeText,
     priority,
     type,
     assignee_id: !needsClientAssigneeFilter
@@ -213,12 +224,16 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
     const rawIssues = Array.from(
       new Map(stableQueryData.flatMap(data => (data ?? []).slice(0, pageSize)).map(i => [i.id, i])).values(),
     );
-    return needsClientAssigneeFilter
+    const assigneeFiltered = needsClientAssigneeFilter
       ? rawIssues.filter((issue) =>
           issue.assignee_id ? selectedAssignees.includes(issue.assignee_id) : includeUnassigned,
         )
       : rawIssues;
-  }, [stableQueryData, needsClientAssigneeFilter, assigneesParam, includeUnassigned]);
+    if (!parsedQuery.hasStructuredTokens) return assigneeFiltered;
+    return assigneeFiltered.filter((issue) =>
+      matchesIssueQuery(issue, parsedQuery, { currentUserId: user?.id }),
+    );
+  }, [stableQueryData, needsClientAssigneeFilter, assigneesParam, includeUnassigned, parsedQuery, user?.id]);
   const nextPositions = new Map<string, number>();
   const loadingMore = new Set<string>();
   pages.forEach(({ statusId, page }, index) => {
@@ -307,6 +322,38 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
     updateFilter("assignment", includeUnassigned ? undefined : "unassigned");
   };
 
+  const toggleSelectIssue = (issueId: string) => {
+    setSelectedIssueIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(issueId)) next.delete(issueId);
+      else next.add(issueId);
+      return next;
+    });
+  };
+
+  async function runBulkAction(patch: {
+    status_id?: string;
+    priority?: string;
+    assignee_id?: string | null;
+    archive?: boolean;
+  }, label: string) {
+    if (!projectId || selectedIssueIds.size === 0 || bulkBusy) return;
+    setBulkBusy(true);
+    try {
+      const res = await api.issues.bulkUpdate(projectId, {
+        issue_ids: Array.from(selectedIssueIds),
+        ...patch,
+      });
+      await client.invalidateQueries({ queryKey: ["board-issues", user?.id, projectId] });
+      toast(`${label} (${res.updated_count ?? selectedIssueIds.size} updated)`, "success");
+      setSelectedIssueIds(new Set());
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Bulk update failed.", "error");
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
   if (!currentProject) return <ProjectEmptyState/>;
 
   return (
@@ -319,6 +366,29 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {presenceUsers.length > 0 && (
+            <div
+              className="flex items-center gap-1.5 rounded-full border border-border/75 bg-card px-2.5 py-1 text-xs text-muted-foreground"
+              aria-label={`${presenceUsers.length} active on board`}
+              title={presenceUsers.map((u) => u.name).join(", ")}
+            >
+              <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
+              <div className="flex -space-x-1.5">
+                {presenceUsers.slice(0, 4).map((u) => (
+                  <Avatar
+                    key={u.id}
+                    name={u.name}
+                    src={u.avatar_url}
+                    size="sm"
+                    className="h-5 w-5 text-[10px] ring-2 ring-card"
+                  />
+                ))}
+              </div>
+              {presenceUsers.length > 4 && (
+                <span className="font-medium">+{presenceUsers.length - 4}</span>
+              )}
+            </div>
+          )}
           {boardsQuery.isError ? (
             <button type="button" className="text-sm text-primary underline" onClick={() => void boardsQuery.refetch()}>
               Retry boards
@@ -333,6 +403,24 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
               onSelectBoard={selectBoard}
             />
           ) : null}
+          {canEdit && view === "board" && (
+            <Button
+              type="button"
+              size="sm"
+              variant={bulkMode ? "secondary" : "outline"}
+              onClick={() => {
+                setBulkMode((active) => {
+                  if (active) setSelectedIssueIds(new Set());
+                  return !active;
+                });
+              }}
+              className="gap-1.5"
+              aria-pressed={bulkMode}
+            >
+              <CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{bulkMode ? "Done selecting" : "Select"}</span>
+            </Button>
+          )}
           {canEdit && <Button size="sm" onClick={() => onAddIssueToStatus()} className="gap-1.5">
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{"New Issue"}</span>
@@ -368,6 +456,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
             <option value="none">No swimlanes</option>
             <option value="assignee">Swimlanes: Assignee</option>
             <option value="priority">Swimlanes: Priority</option>
+            <option value="type">Swimlanes: Type</option>
           </SelectBox>
         </div>}
       </nav>
@@ -423,6 +512,32 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
             placeholder="Exact value" value={fieldValue} onChange={event => updateFilter("value", event.target.value)} />}
         </>}
       />
+
+      {/* Structured query token chips */}
+      {parsedQuery.hasStructuredTokens && (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs" aria-label="Active query filters">
+          <span className="text-muted-foreground">Query:</span>
+          {parsedQuery.tokens.map((token, idx) => (
+            <span
+              key={`${token.raw}-${idx}`}
+              className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 font-mono text-primary"
+            >
+              <span>
+                {token.key}:{token.negated ? "!" : ""}
+                {token.value}
+              </span>
+              <button
+                type="button"
+                aria-label={`Remove filter ${token.raw}`}
+                onClick={() => updateFilter("q", removeQueryToken(search, token.raw) || undefined)}
+                className="rounded-full p-0.5 hover:bg-primary/20"
+              >
+                <X className="h-3 w-3" aria-hidden="true" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
 
       {/* Saved Quick Filters */}
       {(!!savedFilters.data?.length || savedFilters.isError) && <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -512,13 +627,18 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
           canManageWorkflow={canManageWorkflow}
           onEditColumn={canManageWorkflow ? handleEditColumn : undefined}
           columnBusy={columnBusy}
+          selectable={bulkMode}
+          selectedIssueIds={selectedIssueIds}
+          onToggleSelect={toggleSelectIssue}
         /> : (
           <div className="space-y-6 pr-1">
             {Array.from(
               issues.reduce((acc, issue) => {
                 const key = groupBy === "assignee"
                   ? (issue.assignee_name || "Unassigned")
-                  : (issue.priority || "medium");
+                  : groupBy === "type"
+                    ? (issue.type || "Task")
+                    : (issue.priority || "Medium");
                 const list = acc.get(key) ?? [];
                 list.push(issue);
                 acc.set(key, list);
@@ -547,6 +667,9 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
                   canManageWorkflow={canManageWorkflow}
                   onEditColumn={canManageWorkflow ? handleEditColumn : undefined}
                   columnBusy={columnBusy}
+                  selectable={bulkMode}
+                  selectedIssueIds={selectedIssueIds}
+                  onToggleSelect={toggleSelectIssue}
                 />
               </div>
             ))}
@@ -565,6 +688,81 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
           </div>
         )}
       </div>
+
+      {/* Floating Bulk Actions Toolbar */}
+      {bulkMode && selectedIssueIds.size > 0 && (
+        <div
+          role="region"
+          aria-label="Bulk actions"
+          className="sticky bottom-4 z-30 mx-auto flex w-fit max-w-full flex-wrap items-center gap-2 rounded-xl border border-primary/40 bg-card/95 px-4 py-2.5 shadow-xl backdrop-blur-md"
+        >
+          <span className="text-xs font-semibold text-foreground">
+            {selectedIssueIds.size} selected
+          </span>
+          <SelectBox
+            aria-label="Bulk set status"
+            value=""
+            disabled={bulkBusy}
+            onChange={(e) => {
+              if (e.target.value) void runBulkAction({ status_id: e.target.value }, "Status updated");
+            }}
+          >
+            <option value="">Status…</option>
+            {statuses.map((s) => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
+          </SelectBox>
+          <SelectBox
+            aria-label="Bulk set priority"
+            value=""
+            disabled={bulkBusy}
+            onChange={(e) => {
+              if (e.target.value) void runBulkAction({ priority: e.target.value }, "Priority updated");
+            }}
+          >
+            <option value="">Priority…</option>
+            {(cfg?.priorities.length ? cfg.priorities : ["Lowest", "Low", "Medium", "High", "Urgent"]).map((p) => (
+              <option key={p} value={p}>{p}</option>
+            ))}
+          </SelectBox>
+          <SelectBox
+            aria-label="Bulk set assignee"
+            value=""
+            disabled={bulkBusy}
+            onChange={(e) => {
+              if (!e.target.value) return;
+              const assigneeId = e.target.value === "__unassigned__" ? null : e.target.value;
+              void runBulkAction({ assignee_id: assigneeId }, "Assignee updated");
+            }}
+          >
+            <option value="">Assignee…</option>
+            <option value="__unassigned__">Unassigned</option>
+            {workspaceMembers.data?.map((m) => (
+              <option key={m.user_id} value={m.user_id}>{m.name}</option>
+            ))}
+          </SelectBox>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={bulkBusy}
+            onClick={() => void runBulkAction({ archive: true }, "Issues archived")}
+            className="gap-1.5 text-destructive hover:text-destructive"
+          >
+            <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+            Archive
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={bulkBusy}
+            onClick={() => setSelectedIssueIds(new Set())}
+          >
+            Clear
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

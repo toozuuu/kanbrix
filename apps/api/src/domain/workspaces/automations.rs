@@ -25,7 +25,14 @@ const MAX_RULES: i64 = 50;
 const MAX_DEPTH: i32 = 3;
 
 const TRIGGERS: [&str; 2] = ["issue.created", "issue.status_changed"];
-const ACTIONS: [&str; 2] = ["webhook", "set_status"];
+const ACTIONS: [&str; 6] = [
+    "webhook",
+    "set_status",
+    "assign_user",
+    "add_label",
+    "post_comment",
+    "notify_user",
+];
 
 #[derive(Serialize, FromRow, ToSchema)]
 pub struct AutomationRule {
@@ -35,7 +42,21 @@ pub struct AutomationRule {
     trigger: String,
     action_type: String,
     action_config: Value,
+    conditions: Value,
     created_at: DateTime<Utc>,
+}
+
+#[derive(Serialize, FromRow, ToSchema)]
+pub struct AutomationExecution {
+    pub id: i64,
+    pub rule_id: Option<Uuid>,
+    pub rule_name: String,
+    pub issue_id: Option<Uuid>,
+    pub trigger: String,
+    pub action_type: String,
+    pub status: String,
+    pub message: Option<String>,
+    pub created_at: DateTime<Utc>,
 }
 
 fn bad(m: &str) -> AppError {
@@ -98,7 +119,7 @@ async fn validate(
             }
             out.insert("destination".into(), json!(dest));
         }
-        _ => {
+        "set_status" => {
             let status =
                 short_str(config, "status")?.ok_or_else(|| bad("Enter a target status name"))?;
             out.insert("status".into(), json!(status));
@@ -109,8 +130,83 @@ async fn validate(
                 out.insert("from_status".into(), json!(from));
             }
         }
+        "assign_user" => {
+            let user_id_str = short_str(config, "user_id")?
+                .ok_or_else(|| bad("Choose a workspace member to assign"))?;
+            let user_id = Uuid::parse_str(&user_id_str)
+                .map_err(|_| bad("Invalid user_id for assign_user"))?;
+            let is_member: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=$1 AND user_id=$2)",
+            )
+            .bind(ws)
+            .bind(user_id)
+            .fetch_one(&s.pool)
+            .await?;
+            if !is_member {
+                return Err(bad("Selected user is not a member of this workspace"));
+            }
+            out.insert("user_id".into(), json!(user_id.to_string()));
+        }
+        "add_label" => {
+            let label = short_str(config, "label")?.ok_or_else(|| bad("Enter a label name"))?;
+            out.insert("label".into(), json!(label));
+        }
+        "post_comment" => {
+            let body = config
+                .get("body")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty() && s.chars().count() <= 2000)
+                .ok_or_else(|| bad("Comment body must be 1-2000 characters"))?;
+            out.insert("body".into(), json!(body));
+        }
+        "notify_user" => {
+            let user_id_str = short_str(config, "user_id")?
+                .ok_or_else(|| bad("Choose a workspace member to notify"))?;
+            let user_id = Uuid::parse_str(&user_id_str)
+                .map_err(|_| bad("Invalid user_id for notify_user"))?;
+            let message = config
+                .get("message")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty() && s.chars().count() <= 500)
+                .unwrap_or("Automation rule triggered on an issue");
+            out.insert("user_id".into(), json!(user_id.to_string()));
+            out.insert("message".into(), json!(message));
+        }
+        _ => return Err(bad("Unknown action")),
     }
     Ok((name.to_owned(), Value::Object(out)))
+}
+
+fn normalize_conditions(raw: Option<&Value>) -> Result<Value, AppError> {
+    let mut out = Map::new();
+    let Some(Value::Object(map)) = raw else {
+        return Ok(Value::Object(out));
+    };
+    for key in ["priority", "type", "label"] {
+        if let Some(val) = map
+            .get(key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            if val.chars().count() > 64 {
+                return Err(bad("Condition values must be at most 64 characters"));
+            }
+            out.insert(key.into(), json!(val));
+        }
+    }
+    if let Some(assignee) = map
+        .get("assignee_id")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let parsed = Uuid::parse_str(assignee).map_err(|_| bad("Invalid assignee_id condition"))?;
+        out.insert("assignee_id".into(), json!(parsed.to_string()));
+    }
+    Ok(Value::Object(out))
 }
 
 #[utoipa::path(
@@ -129,8 +225,25 @@ pub async fn list(
     admin(&s, ws, u.id).await?;
     Ok(Json(
         sqlx::query_as::<_, AutomationRule>(
-            "SELECT id, name, enabled, trigger, action_type, action_config, created_at \
+            "SELECT id, name, enabled, trigger, action_type, action_config, conditions, created_at \
              FROM workspace_automation_rules WHERE workspace_id = $1 ORDER BY created_at, id",
+        )
+        .bind(ws)
+        .fetch_all(&s.pool)
+        .await?,
+    ))
+}
+
+pub async fn list_executions(
+    u: AuthenticatedUser,
+    State(s): State<AppState>,
+    Path(ws): Path<Uuid>,
+) -> Result<Json<Vec<AutomationExecution>>, AppError> {
+    admin(&s, ws, u.id).await?;
+    Ok(Json(
+        sqlx::query_as::<_, AutomationExecution>(
+            "SELECT id, rule_id, rule_name, issue_id, trigger, action_type, status, message, created_at \
+             FROM automation_executions WHERE workspace_id = $1 ORDER BY created_at DESC, id DESC LIMIT 100",
         )
         .bind(ws)
         .fetch_all(&s.pool)
@@ -147,6 +260,8 @@ pub struct CreateRule {
     action_type: String,
     #[serde(default)]
     action_config: Value,
+    #[serde(default)]
+    conditions: Value,
 }
 fn enabled_default() -> bool {
     true
@@ -177,6 +292,7 @@ pub async fn create(
         &r.action_config,
     )
     .await?;
+    let conditions = normalize_conditions(Some(&r.conditions))?;
     let count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM workspace_automation_rules WHERE workspace_id = $1",
     )
@@ -190,9 +306,9 @@ pub async fn create(
     }
     Ok(Json(
         sqlx::query_as::<_, AutomationRule>(
-            "INSERT INTO workspace_automation_rules(workspace_id, name, enabled, trigger, action_type, action_config) \
-             VALUES($1,$2,$3,$4,$5,$6) \
-             RETURNING id, name, enabled, trigger, action_type, action_config, created_at",
+            "INSERT INTO workspace_automation_rules(workspace_id, name, enabled, trigger, action_type, action_config, conditions) \
+             VALUES($1,$2,$3,$4,$5,$6,$7) \
+             RETURNING id, name, enabled, trigger, action_type, action_config, conditions, created_at",
         )
         .bind(ws)
         .bind(name)
@@ -200,6 +316,7 @@ pub async fn create(
         .bind(r.trigger)
         .bind(r.action_type)
         .bind(config)
+        .bind(conditions)
         .fetch_one(&s.pool)
         .await?,
     ))
@@ -212,6 +329,7 @@ pub struct UpdateRule {
     trigger: Option<String>,
     action_type: Option<String>,
     action_config: Option<Value>,
+    conditions: Option<Value>,
 }
 
 #[utoipa::path(
@@ -234,7 +352,7 @@ pub async fn update(
 ) -> Result<Json<AutomationRule>, AppError> {
     admin(&s, ws, u.id).await?;
     let current: AutomationRule = sqlx::query_as::<_, AutomationRule>(
-        "SELECT id, name, enabled, trigger, action_type, action_config, created_at \
+        "SELECT id, name, enabled, trigger, action_type, action_config, conditions, created_at \
          FROM workspace_automation_rules WHERE workspace_id = $1 AND id = $2",
     )
     .bind(ws)
@@ -245,6 +363,10 @@ pub async fn update(
     let trigger = r.trigger.unwrap_or(current.trigger);
     let action = r.action_type.unwrap_or(current.action_type);
     let config = r.action_config.unwrap_or(current.action_config);
+    let conditions = match r.conditions {
+        Some(c) => normalize_conditions(Some(&c))?,
+        None => current.conditions,
+    };
     let (name, config) = validate(
         &s,
         ws,
@@ -256,9 +378,9 @@ pub async fn update(
     .await?;
     Ok(Json(
         sqlx::query_as::<_, AutomationRule>(
-            "UPDATE workspace_automation_rules SET name=$3, enabled=$4, trigger=$5, action_type=$6, action_config=$7 \
+            "UPDATE workspace_automation_rules SET name=$3, enabled=$4, trigger=$5, action_type=$6, action_config=$7, conditions=$8 \
              WHERE workspace_id=$1 AND id=$2 \
-             RETURNING id, name, enabled, trigger, action_type, action_config, created_at",
+             RETURNING id, name, enabled, trigger, action_type, action_config, conditions, created_at",
         )
         .bind(ws)
         .bind(id)
@@ -267,6 +389,7 @@ pub async fn update(
         .bind(trigger)
         .bind(action)
         .bind(config)
+        .bind(conditions)
         .fetch_one(&s.pool)
         .await?,
     ))
@@ -350,17 +473,27 @@ async fn process_one(pool: &sqlx::PgPool, client: &reqwest::Client) -> Result<bo
         tx.commit().await?;
         return Ok(true);
     }
-    let issue: Option<(Uuid,)> =
-        sqlx::query_as("SELECT project_id FROM issues WHERE id = $1 AND archived_at IS NULL")
-            .bind(issue_id)
-            .fetch_optional(&mut *tx)
-            .await?;
-    let Some((project_id,)) = issue else {
+    let issue: Option<(Uuid, String, String, Option<Uuid>, Uuid, String)> = sqlx::query_as(
+        "SELECT project_id, priority, type, assignee_id, reporter_id, title \
+         FROM issues WHERE id = $1 AND archived_at IS NULL",
+    )
+    .bind(issue_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((project_id, issue_priority, issue_type, issue_assignee, issue_reporter, issue_title)) =
+        issue
+    else {
         tx.commit().await?;
         return Ok(true);
     };
-    let rules: Vec<(Uuid, String, String, Value)> = sqlx::query_as(
-        "SELECT id, name, action_type, action_config FROM workspace_automation_rules \
+    let issue_labels: Vec<String> = sqlx::query_scalar(
+        "SELECT l.name FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = $1",
+    )
+    .bind(issue_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let rules: Vec<(Uuid, String, String, Value, Value)> = sqlx::query_as(
+        "SELECT id, name, action_type, action_config, conditions FROM workspace_automation_rules \
          WHERE workspace_id = $1 AND enabled AND trigger = $2 ORDER BY created_at, id",
     )
     .bind(ws)
@@ -374,8 +507,31 @@ async fn process_one(pool: &sqlx::PgPool, client: &reqwest::Client) -> Result<bo
         .await?;
     // Collect outbound webhooks and deliver them only after committing the DB transaction
     // so slow HTTP/DNS I/O never holds a connection or deadlocks the pool.
-    let mut pending_webhooks: Vec<(Uuid, String, Value)> = Vec::new();
-    for (rule_id, rule_name, action, config) in rules {
+    let mut pending_webhooks: Vec<(Uuid, String, String, Value)> = Vec::new();
+    for (rule_id, rule_name, action, config, conditions) in rules {
+        // Evaluate optional rule conditions
+        if let Some(cond_obj) = conditions.as_object() {
+            if let Some(p) = cond_obj.get("priority").and_then(Value::as_str) {
+                if !p.eq_ignore_ascii_case(&issue_priority) {
+                    continue;
+                }
+            }
+            if let Some(t) = cond_obj.get("type").and_then(Value::as_str) {
+                if !t.eq_ignore_ascii_case(&issue_type) {
+                    continue;
+                }
+            }
+            if let Some(lbl) = cond_obj.get("label").and_then(Value::as_str) {
+                if !issue_labels.iter().any(|l| l.eq_ignore_ascii_case(lbl)) {
+                    continue;
+                }
+            }
+            if let Some(a) = cond_obj.get("assignee_id").and_then(Value::as_str) {
+                if issue_assignee.map(|id| id.to_string()).as_deref() != Some(a) {
+                    continue;
+                }
+            }
+        }
         let cfg_str = |k: &str| config.get(k).and_then(Value::as_str).map(str::to_owned);
         match action.as_str() {
             "webhook" => {
@@ -391,7 +547,7 @@ async fn process_one(pool: &sqlx::PgPool, client: &reqwest::Client) -> Result<bo
                     "status_id": to_status,
                     "from_status_id": from_status,
                 });
-                pending_webhooks.push((rule_id, name, payload));
+                pending_webhooks.push((rule_id, rule_name, name, payload));
             }
             "set_status" => {
                 let Some(target) = cfg_str("status") else {
@@ -425,12 +581,157 @@ async fn process_one(pool: &sqlx::PgPool, client: &reqwest::Client) -> Result<bo
                 .bind(&target)
                 .execute(&mut *sp)
                 .await;
-                match moved {
-                    Ok(_) => sp.commit().await?,
+                let (exec_status, exec_msg) = match moved {
+                    Ok(_) => {
+                        sp.commit().await?;
+                        ("succeeded", format!("Moved to {target}"))
+                    }
                     Err(e) => {
                         tracing::warn!("Automation rule {rule_id}: set_status failed: {e}");
                         sp.rollback().await?;
+                        ("failed", e.to_string())
                     }
+                };
+                let _ = sqlx::query(
+                    "INSERT INTO automation_executions (workspace_id, rule_id, rule_name, issue_id, trigger, action_type, status, message) \
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                )
+                .bind(ws)
+                .bind(rule_id)
+                .bind(&rule_name)
+                .bind(issue_id)
+                .bind(&trigger)
+                .bind(&action)
+                .bind(exec_status)
+                .bind(exec_msg)
+                .execute(&mut *tx)
+                .await;
+            }
+            "assign_user" => {
+                if let Some(uid) = cfg_str("user_id").and_then(|s| Uuid::parse_str(&s).ok()) {
+                    let res = sqlx::query(
+                        "UPDATE issues SET assignee_id = $1, updated_at = now() WHERE id = $2 AND archived_at IS NULL",
+                    )
+                    .bind(uid)
+                    .bind(issue_id)
+                    .execute(&mut *tx)
+                    .await;
+                    let (st, msg) = match res {
+                        Ok(_) => ("succeeded", format!("Assigned user {uid}")),
+                        Err(e) => ("failed", e.to_string()),
+                    };
+                    let _ = sqlx::query(
+                        "INSERT INTO automation_executions (workspace_id, rule_id, rule_name, issue_id, trigger, action_type, status, message) \
+                         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                    )
+                    .bind(ws)
+                    .bind(rule_id)
+                    .bind(&rule_name)
+                    .bind(issue_id)
+                    .bind(&trigger)
+                    .bind(&action)
+                    .bind(st)
+                    .bind(msg)
+                    .execute(&mut *tx)
+                    .await;
+                }
+            }
+            "add_label" => {
+                if let Some(label_name) = cfg_str("label") {
+                    let res = sqlx::query(
+                        "INSERT INTO issue_labels (issue_id, label_id) \
+                         SELECT $1, id FROM labels WHERE workspace_id = $2 AND lower(name) = lower($3) \
+                         ON CONFLICT DO NOTHING",
+                    )
+                    .bind(issue_id)
+                    .bind(ws)
+                    .bind(&label_name)
+                    .execute(&mut *tx)
+                    .await;
+                    let (st, msg) = match res {
+                        Ok(_) => ("succeeded", format!("Added label {label_name}")),
+                        Err(e) => ("failed", e.to_string()),
+                    };
+                    let _ = sqlx::query(
+                        "INSERT INTO automation_executions (workspace_id, rule_id, rule_name, issue_id, trigger, action_type, status, message) \
+                         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                    )
+                    .bind(ws)
+                    .bind(rule_id)
+                    .bind(&rule_name)
+                    .bind(issue_id)
+                    .bind(&trigger)
+                    .bind(&action)
+                    .bind(st)
+                    .bind(msg)
+                    .execute(&mut *tx)
+                    .await;
+                }
+            }
+            "post_comment" => {
+                if let Some(body) = cfg_str("body") {
+                    let res = sqlx::query(
+                        "INSERT INTO comments (issue_id, author_id, body) VALUES ($1, $2, $3)",
+                    )
+                    .bind(issue_id)
+                    .bind(issue_reporter)
+                    .bind(&body)
+                    .execute(&mut *tx)
+                    .await;
+                    let (st, msg) = match res {
+                        Ok(_) => ("succeeded", "Posted automated comment".to_string()),
+                        Err(e) => ("failed", e.to_string()),
+                    };
+                    let _ = sqlx::query(
+                        "INSERT INTO automation_executions (workspace_id, rule_id, rule_name, issue_id, trigger, action_type, status, message) \
+                         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                    )
+                    .bind(ws)
+                    .bind(rule_id)
+                    .bind(&rule_name)
+                    .bind(issue_id)
+                    .bind(&trigger)
+                    .bind(&action)
+                    .bind(st)
+                    .bind(msg)
+                    .execute(&mut *tx)
+                    .await;
+                }
+            }
+            "notify_user" => {
+                if let Some(uid) = cfg_str("user_id").and_then(|s| Uuid::parse_str(&s).ok()) {
+                    let message = cfg_str("message")
+                        .unwrap_or_else(|| format!("Automation '{rule_name}' triggered on {issue_title}"));
+                    let res = sqlx::query(
+                        "INSERT INTO notifications (user_id, workspace_id, project_id, issue_id, type, title, body) \
+                         VALUES ($1, $2, $3, $4, 'automation', $5, $6)",
+                    )
+                    .bind(uid)
+                    .bind(ws)
+                    .bind(project_id)
+                    .bind(issue_id)
+                    .bind(&rule_name)
+                    .bind(&message)
+                    .execute(&mut *tx)
+                    .await;
+                    let (st, msg) = match res {
+                        Ok(_) => ("succeeded", format!("Notified user {uid}")),
+                        Err(e) => ("failed", e.to_string()),
+                    };
+                    let _ = sqlx::query(
+                        "INSERT INTO automation_executions (workspace_id, rule_id, rule_name, issue_id, trigger, action_type, status, message) \
+                         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                    )
+                    .bind(ws)
+                    .bind(rule_id)
+                    .bind(&rule_name)
+                    .bind(issue_id)
+                    .bind(&trigger)
+                    .bind(&action)
+                    .bind(st)
+                    .bind(msg)
+                    .execute(&mut *tx)
+                    .await;
                 }
             }
             _ => {}
@@ -438,15 +739,41 @@ async fn process_one(pool: &sqlx::PgPool, client: &reqwest::Client) -> Result<bo
     }
     tx.commit().await?;
 
-    for (rule_id, name, payload) in pending_webhooks {
+    for (rule_id, rule_name, name, payload) in pending_webhooks {
         let Some(dest) = webhooks::resolve(pool, ws, &name).await? else {
             tracing::warn!("Automation rule {rule_id}: destination '{name}' unavailable");
+            let _ = sqlx::query(
+                "INSERT INTO automation_executions (workspace_id, rule_id, rule_name, issue_id, trigger, action_type, status, message) \
+                 VALUES ($1, $2, $3, $4, $5, 'webhook', 'failed', $6)",
+            )
+            .bind(ws)
+            .bind(rule_id)
+            .bind(&rule_name)
+            .bind(issue_id)
+            .bind(&trigger)
+            .bind(format!("Destination '{name}' unavailable"))
+            .execute(pool)
+            .await;
             continue;
         };
         let headers = [("X-Kanbrix-Automation-Rule", rule_id.to_string())];
-        if !webhooks::send(client, &dest, &headers, &payload).await {
+        let ok = webhooks::send(client, &dest, &headers, &payload).await;
+        if !ok {
             tracing::warn!("Automation rule {rule_id}: webhook delivery failed");
         }
+        let _ = sqlx::query(
+            "INSERT INTO automation_executions (workspace_id, rule_id, rule_name, issue_id, trigger, action_type, status, message) \
+             VALUES ($1, $2, $3, $4, $5, 'webhook', $6, $7)",
+        )
+        .bind(ws)
+        .bind(rule_id)
+        .bind(&rule_name)
+        .bind(issue_id)
+        .bind(&trigger)
+        .bind(if ok { "succeeded" } else { "failed" })
+        .bind(format!("Destination '{name}'"))
+        .execute(pool)
+        .await;
     }
     Ok(true)
 }

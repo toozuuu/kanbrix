@@ -1,11 +1,19 @@
 import {
     ActivityLog,
+    AutomationExecution,
     Comment,
     Issue,
+    IssueTemplate,
     Label,
+    MfaConfirmResult,
+    MfaSetup,
+    MfaStatus,
     Notification,
     Project,
+    Release,
+    ReleaseNotes,
     Sprint,
+    SprintVelocity,
     TicketTime,
     User,
     Workspace,
@@ -24,14 +32,31 @@ export interface WebhookDestination {
 }
 
 export type AutomationTrigger = "issue.created" | "issue.status_changed";
-export type AutomationAction = "webhook" | "set_status";
+export type AutomationAction =
+  | "webhook"
+  | "set_status"
+  | "assign_user"
+  | "add_label"
+  | "post_comment"
+  | "notify_user";
 export interface AutomationRule {
   id: string;
   name: string;
   enabled: boolean;
   trigger: AutomationTrigger;
+  conditions?: Record<string, string>;
   action_type: AutomationAction;
-  action_config: { destination?: string; status?: string; from_status?: string };
+  action_config: {
+    destination?: string;
+    status?: string;
+    from_status?: string;
+    assignee_id?: string;
+    user_id?: string;
+    label_id?: string;
+    label?: string;
+    comment?: string;
+    message?: string;
+  };
   created_at: string;
 }
 
@@ -125,11 +150,25 @@ export const api = {
         method: "POST",
         body: JSON.stringify(body),
       }),
-    login: (body: { email: string; password: string; invitation_token?: string }) =>
+    login: (body: { email: string; password: string; invitation_token?: string; totp_code?: string }) =>
       request<{ user: User; joined_workspace_id?: string }>("/auth/login", {
         method: "POST",
         body: JSON.stringify(body),
       }),
+    mfa: {
+      status: () => request<MfaStatus>("/auth/mfa/status"),
+      setup: () => request<MfaSetup>("/auth/mfa/setup", { method: "POST" }),
+      confirm: (code: string) =>
+        request<MfaConfirmResult>("/auth/mfa/confirm", {
+          method: "POST",
+          body: JSON.stringify({ code }),
+        }),
+      disable: (body: { password: string; code: string }) =>
+        request<void>("/auth/mfa/disable", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+    },
     logout: () => request<void>("/auth/logout", { method: "POST" }),
     oidcConfig: () => request<{ enabled: boolean; provider_name?: string }>("/auth/oidc/config"),
     requestPasswordReset: (email: string) =>
@@ -274,15 +313,18 @@ export const api = {
       body: {
         name: string;
         trigger: AutomationTrigger;
+        conditions?: Record<string, string>;
         action_type: AutomationAction;
         action_config: AutomationRule["action_config"];
         enabled?: boolean;
       },
     ) => request<AutomationRule>(`/workspaces/${ws}/automations`, { method: "POST", body: JSON.stringify(body) }),
-    update: (ws: string, id: string, body: Partial<Pick<AutomationRule, "name" | "enabled" | "trigger" | "action_type" | "action_config">>) =>
+    update: (ws: string, id: string, body: Partial<Pick<AutomationRule, "name" | "enabled" | "trigger" | "conditions" | "action_type" | "action_config">>) =>
       request<AutomationRule>(`/workspaces/${ws}/automations/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
     delete: (ws: string, id: string) =>
       request<boolean>(`/workspaces/${ws}/automations/${id}`, { method: "DELETE" }),
+    executions: (ws: string) =>
+      request<AutomationExecution[]>(`/workspaces/${ws}/automations/executions`),
   },
 
   // Projects
@@ -518,6 +560,93 @@ export const api = {
       request<void>(`/issues/${issueId}/links/${linkId}`, {
         method: "DELETE",
       }),
+    bulkUpdate: (
+      projectId: string,
+      body: {
+        issue_ids: string[];
+        status_id?: string;
+        priority?: string;
+        assignee_id?: string | null;
+        sprint_id?: string | null;
+        release_id?: string | null;
+        add_label_ids?: string[];
+        remove_label_ids?: string[];
+        archive?: boolean;
+      },
+    ) =>
+      request<{ updated_count: number }>(`/projects/${projectId}/issues/bulk`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+  },
+
+  // Releases
+  releases: {
+    list: (projectId: string) => request<Release[]>(`/projects/${projectId}/releases`),
+    create: (
+      projectId: string,
+      body: { name: string; description?: string; start_date?: string; release_date?: string },
+    ) =>
+      request<Release>(`/projects/${projectId}/releases`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    update: (
+      projectId: string,
+      releaseId: string,
+      body: { name?: string; description?: string; status?: string; start_date?: string; release_date?: string },
+    ) =>
+      request<Release>(`/projects/${projectId}/releases/${releaseId}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+    delete: (projectId: string, releaseId: string) =>
+      request<void>(`/projects/${projectId}/releases/${releaseId}`, { method: "DELETE" }),
+    notes: (projectId: string, releaseId: string) =>
+      request<ReleaseNotes>(`/projects/${projectId}/releases/${releaseId}/notes`),
+  },
+
+  // Issue Templates
+  templates: {
+    list: (projectId: string) => request<IssueTemplate[]>(`/projects/${projectId}/templates`),
+    create: (
+      projectId: string,
+      body: {
+        name: string;
+        description?: string;
+        issue_type?: string;
+        priority?: string;
+        default_title?: string;
+        default_description?: string;
+      },
+    ) =>
+      request<IssueTemplate>(`/projects/${projectId}/templates`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    update: (
+      projectId: string,
+      templateId: string,
+      body: {
+        name?: string;
+        description?: string;
+        issue_type?: string;
+        priority?: string;
+        default_title?: string;
+        default_description?: string;
+      },
+    ) =>
+      request<IssueTemplate>(`/projects/${projectId}/templates/${templateId}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+    delete: (projectId: string, templateId: string) =>
+      request<void>(`/projects/${projectId}/templates/${templateId}`, { method: "DELETE" }),
+  },
+
+  // Reports
+  reports: {
+    velocity: (projectId: string) => request<SprintVelocity[]>(`/projects/${projectId}/reports/velocity`),
   },
 
   // Comments

@@ -2,6 +2,8 @@ pub mod boards;
 pub mod docs;
 pub mod dto;
 pub mod handlers;
+pub mod releases;
+pub mod templates;
 pub mod workflow;
 
 use crate::common::state::AppState;
@@ -44,6 +46,26 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/{project_id}/boards/{board_id}",
             axum::routing::patch(boards::update_board).delete(boards::delete_board),
+        )
+        .route(
+            "/{project_id}/releases",
+            get(releases::list_releases).post(releases::create_release),
+        )
+        .route(
+            "/{project_id}/releases/{release_id}",
+            axum::routing::patch(releases::update_release).delete(releases::delete_release),
+        )
+        .route(
+            "/{project_id}/releases/{release_id}/notes",
+            get(releases::release_notes),
+        )
+        .route(
+            "/{project_id}/templates",
+            get(templates::list_templates).post(templates::create_template),
+        )
+        .route(
+            "/{project_id}/templates/{template_id}",
+            axum::routing::patch(templates::update_template).delete(templates::delete_template),
         )
         .route(
             "/{project_id}",

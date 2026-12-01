@@ -56,7 +56,8 @@ export function FilterBar({
           <input
             type="search"
             aria-label="Filter issues by text"
-            placeholder="Filter issues…"
+            placeholder="Filter… e.g. assignee:me priority:high status:!done"
+            title="Supports structured tokens: assignee:me, priority:high, type:bug, status:!done, label:backend, updated:>24h"
             value={search}
             onChange={event => onSearchChange(event.target.value)}
             className="w-full rounded-md border border-input bg-background pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground"

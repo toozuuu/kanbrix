@@ -1,6 +1,7 @@
 pub mod avatar;
 pub mod dto;
 pub mod handlers;
+pub mod mfa;
 pub mod oidc;
 pub mod password;
 pub mod preferences;
@@ -23,6 +24,10 @@ pub fn routes() -> Router<AppState> {
         .route("/oidc/callback", get(oidc::callback))
         .route("/password-reset", post(password::request_reset))
         .route("/password-reset/confirm", post(password::confirm_reset))
+        .route("/mfa/status", get(mfa::status))
+        .route("/mfa/setup", post(mfa::setup))
+        .route("/mfa/confirm", post(mfa::confirm))
+        .route("/mfa/disable", post(mfa::disable))
         .route(
             "/preferences",
             get(preferences::read).put(preferences::save),

@@ -19,6 +19,11 @@ pub struct AppConfig {
     pub trust_proxy: bool,
     pub backup_admin_user_id: Option<Uuid>,
     pub password_reset_workspace_id: Option<Uuid>,
+    pub system_email_provider: Option<String>,
+    pub system_email_api_key: Option<String>,
+    pub system_email_from: Option<String>,
+    pub system_email_api_url: Option<String>,
+    pub system_email_domain: Option<String>,
 }
 
 impl AppConfig {
@@ -105,6 +110,26 @@ impl AppConfig {
                         .parse()
                         .expect("KANBRIX_PASSWORD_RESET_WORKSPACE_ID must be a workspace UUID")
                 }),
+            system_email_provider: env::var("SYSTEM_EMAIL_PROVIDER")
+                .ok()
+                .map(|v| v.trim().to_ascii_lowercase())
+                .filter(|v| !v.is_empty()),
+            system_email_api_key: env::var("SYSTEM_EMAIL_API_KEY")
+                .ok()
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty()),
+            system_email_from: env::var("SYSTEM_EMAIL_FROM")
+                .ok()
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty()),
+            system_email_api_url: env::var("SYSTEM_EMAIL_API_URL")
+                .ok()
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty()),
+            system_email_domain: env::var("SYSTEM_EMAIL_DOMAIN")
+                .ok()
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty()),
         }
     }
 }

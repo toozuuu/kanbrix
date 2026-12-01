@@ -83,7 +83,10 @@ export type Issue = {
   reporter_avatar_url?: string | null;
   parent_issue_id?: string | null;
   sprint_id?: string | null;
+  release_id?: string | null;
   story_points?: number | null;
+  subtask_count?: number;
+  subtask_done_count?: number;
   position: number;
   due_date?: string | null;
   created_at: string;
@@ -217,4 +220,80 @@ export type ProjectDocVersion = {
   created_by?: string | null;
   created_by_name?: string | null;
   created_at: string;
+};
+
+export type Release = {
+  id: string;
+  project_id: string;
+  name: string;
+  description?: string | null;
+  status: string;
+  start_date?: string | null;
+  release_date?: string | null;
+  released_at?: string | null;
+  total_issues: number;
+  completed_issues: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ReleaseNotes = {
+  release_id: string;
+  release_name: string;
+  markdown: string;
+  issue_count: number;
+};
+
+export type IssueTemplate = {
+  id: string;
+  project_id: string;
+  name: string;
+  description?: string | null;
+  issue_type: string;
+  priority: string;
+  default_title?: string | null;
+  default_description?: string | null;
+};
+
+export type SprintVelocity = {
+  sprint_id: string;
+  sprint_name: string;
+  status: string;
+  committed_points: number;
+  completed_points: number;
+  total_issues: number;
+  completed_issues: number;
+};
+
+export type PresenceUser = {
+  id: string;
+  name: string;
+  avatar_url?: string | null;
+};
+
+export type AutomationExecution = {
+  id: string;
+  rule_id: string;
+  rule_name: string;
+  issue_id?: string | null;
+  trigger: string;
+  action_type: string;
+  status: string;
+  message?: string | null;
+  created_at: string;
+};
+
+export type MfaStatus = {
+  enabled: boolean;
+  recovery_codes_remaining: number;
+};
+
+export type MfaSetup = {
+  secret: string;
+  otpauth_uri: string;
+};
+
+export type MfaConfirmResult = {
+  enabled: boolean;
+  recovery_codes: string[];
 };

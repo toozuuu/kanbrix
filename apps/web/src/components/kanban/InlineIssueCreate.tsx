@@ -11,7 +11,7 @@ import { SelectBox } from "../ui/SelectBox";
 export function InlineIssueCreate({ issue, dragging, groupBy, onCreated }: {
   issue: Issue;
   dragging: boolean;
-  groupBy?: "assignee" | "priority";
+  groupBy?: "assignee" | "priority" | "type";
   onCreated: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -46,13 +46,13 @@ export function InlineIssueCreate({ issue, dragging, groupBy, onCreated }: {
 
 function IssueComposer({ issue, groupBy, onClose, onCreated }: {
   issue: Issue;
-  groupBy?: "assignee" | "priority";
+  groupBy?: "assignee" | "priority" | "type";
   onClose: () => void;
   onCreated: () => void;
 }) {
   const config = useIssueForm();
   const [title, setTitle] = useState("");
-  const [selectedType, setType] = useState("Task");
+  const [selectedType, setType] = useState<string>(groupBy === "type" ? issue.type : "Task");
   const [values, setValues] = useState<Values>({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string>();

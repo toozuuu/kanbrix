@@ -6,7 +6,7 @@ import { LabelBadge } from "../ui/LabelBadge";
 import { SelectBox } from "../ui/SelectBox";
 import { cn, formatDate, getPriorityColor } from "../../lib/utils";
 import { IssueTypeBadge } from "../issues/IssueTypeIcon";
-import { Calendar, GripVertical, UserRound } from "lucide-react";
+import { Calendar, GripVertical, ListChecks, UserRound } from "lucide-react";
 
 interface IssueCardProps {
   issue: Issue;
@@ -15,6 +15,9 @@ interface IssueCardProps {
   onMove?: (issue: Issue, statusId: string) => void;
   moving?: boolean;
   isOverlay?: boolean;
+  selectable?: boolean;
+  selected?: boolean;
+  onToggleSelect?: (issueId: string) => void;
 }
 
 export function IssueStatusSelect({ issue, statuses, onMove, moving, compact = false }: {
@@ -39,7 +42,17 @@ export function IssueStatusSelect({ issue, statuses, onMove, moving, compact = f
   );
 }
 
-export function IssueCard({ issue, onClick, statuses, onMove, moving, isOverlay = false }: IssueCardProps) {
+export function IssueCard({
+  issue,
+  onClick,
+  statuses,
+  onMove,
+  moving,
+  isOverlay = false,
+  selectable = false,
+  selected = false,
+  onToggleSelect,
+}: IssueCardProps) {
   const {
     attributes,
     listeners,
@@ -73,11 +86,22 @@ export function IssueCard({ issue, onClick, statuses, onMove, moving, isOverlay 
       aria-hidden={isOverlay || undefined}
       className={cn(
         "board-card relative flex flex-col gap-2 p-3 transition-colors hover:border-primary/45",
+        selected && "border-primary ring-2 ring-primary/30 bg-primary/[0.03]",
         isDragging && "opacity-30 border-dashed border-primary",
         isOverlay && "rotate-2 scale-105 shadow-2xl border-primary ring-2 ring-primary/20 z-50"
       )}
     >
       <div className="flex items-start gap-1.5">
+        {selectable && !isOverlay && onToggleSelect && (
+          <input
+            type="checkbox"
+            aria-label={`Select ${issue.identifier}`}
+            checked={selected}
+            onChange={() => onToggleSelect(issue.id)}
+            onClick={(e) => e.stopPropagation()}
+            className="mt-1 h-4 w-4 shrink-0 cursor-pointer accent-primary"
+          />
+        )}
         {onClick && !isOverlay ? (
           <button
             type="button"
@@ -122,6 +146,20 @@ export function IssueCard({ issue, onClick, statuses, onMove, moving, isOverlay 
       <div className="flex flex-wrap items-center gap-1.5 border-t border-border/40 pt-2 text-xs">
         <IssueTypeBadge type={issue.type} className="py-0" />
         <div className="ml-auto flex items-center gap-1.5">
+          {(issue.subtask_count ?? 0) > 0 && (
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px] font-medium",
+                (issue.subtask_done_count ?? 0) === issue.subtask_count
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : "text-muted-foreground",
+              )}
+              title={`Subtasks: ${issue.subtask_done_count ?? 0} of ${issue.subtask_count} done`}
+            >
+              <ListChecks size={12} aria-hidden="true" />
+              {issue.subtask_done_count ?? 0}/{issue.subtask_count}
+            </span>
+          )}
           {issue.story_points != null && (
             <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground" title="Story points">
               {issue.story_points} pts

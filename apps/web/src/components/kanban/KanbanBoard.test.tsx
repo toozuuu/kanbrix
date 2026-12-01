@@ -103,4 +103,29 @@ describe("KanbanBoard drag-to-scroll", () => {
       window.dispatchEvent(new MouseEvent("pointerup"));
     });
   });
+
+  it("highlights WIP limit overflow and renders subtask progress badge on issue cards", () => {
+    const wipStatuses: IssueStatus[] = [
+      { id: "st-1", name: "In Progress", category: "Active", position: 0, wip_limit: 1 },
+    ];
+    const wipIssues: Issue[] = [
+      { ...issues[0], subtask_count: 5, subtask_done_count: 3 },
+      { ...issues[0], id: "iss-2", issue_number: 2, identifier: "RVLB-2", title: "Second task", position: 2000 },
+    ];
+
+    const { container } = render(
+      <KanbanBoard
+        statuses={wipStatuses}
+        issues={wipIssues}
+        nextPositions={new Map()}
+        onIssueClick={vi.fn()}
+        onIssueCreated={vi.fn()}
+        onRefresh={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("2 / 1 WIP")).toBeInTheDocument();
+    expect(container.querySelector("[data-wip-overflow='true']")).toBeInTheDocument();
+    expect(screen.getByText("3/5")).toBeInTheDocument();
+  });
 });

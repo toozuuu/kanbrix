@@ -3,10 +3,13 @@ import { SelectBox } from "../components/ui/SelectBox";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../context/AuthContext";
 import { useConfiguration } from "../context/useConfiguration";
-import { request } from "../lib/api";
+import { api, request } from "../lib/api";
 import { useMemo, useState } from "react";
+import { Copy, ShieldCheck } from "lucide-react";
 import { Button } from "../components/ui/Button";
+import { Input } from "../components/ui/Input";
 import { useToast } from "../components/ui/Toast";
+import type { MfaSetup } from "../types";
 
 interface Preferences {
   timezone: string;
@@ -104,7 +107,10 @@ export function PersonalSettings() {
   const q = usePreferences();
   const { user } = useAuth();
   return q.data && user ? (
-    <Editor key={user.id} userId={user.id} initial={q.data} />
+    <div className="space-y-4">
+      <Editor key={user.id} userId={user.id} initial={q.data} />
+      <TwoFactorCard userId={user.id} />
+    </div>
   ) : null;
 }
 
@@ -204,5 +210,259 @@ function Editor({ userId, initial }: { userId: string; initial: Preferences }) {
         </div>
       </div>
     </form>
+  );
+}
+
+function TwoFactorCard({ userId }: { userId: string }) {
+  const client = useQueryClient();
+  const { toast } = useToast();
+  const mfaKey = ["auth-mfa-status", userId];
+  const statusQuery = useQuery({
+    queryKey: mfaKey,
+    queryFn: () => api.auth.mfa.status(),
+    enabled: Boolean(api.auth?.mfa?.status),
+  });
+
+  const [setupData, setSetupData] = useState<MfaSetup | null>(null);
+  const [confirmCode, setConfirmCode] = useState("");
+  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
+  const [showDisable, setShowDisable] = useState(false);
+  const [disablePassword, setDisablePassword] = useState("");
+  const [disableCode, setDisableCode] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  if (!api.auth?.mfa?.status) return null;
+
+  const enabled = statusQuery.data?.enabled ?? false;
+  const remaining = statusQuery.data?.recovery_codes_remaining ?? 0;
+
+  async function copyText(value: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast(`${label} copied`, "success");
+    } catch {
+      toast("Could not copy to clipboard", "error");
+    }
+  }
+
+  async function startSetup() {
+    setBusy(true);
+    try {
+      const data = await api.auth.mfa.setup();
+      setSetupData(data);
+      setRecoveryCodes(null);
+      setConfirmCode("");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not start 2FA setup", "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmSetup(e: React.FormEvent) {
+    e.preventDefault();
+    if (!confirmCode.trim() || busy) return;
+    setBusy(true);
+    try {
+      const res = await api.auth.mfa.confirm(confirmCode.trim());
+      setRecoveryCodes(res.recovery_codes);
+      setSetupData(null);
+      setConfirmCode("");
+      await client.invalidateQueries({ queryKey: mfaKey });
+      toast("Two-factor authentication enabled", "success");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Invalid verification code", "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function disableMfa(e: React.FormEvent) {
+    e.preventDefault();
+    if (!disablePassword || !disableCode.trim() || busy) return;
+    setBusy(true);
+    try {
+      await api.auth.mfa.disable({ password: disablePassword, code: disableCode.trim() });
+      setShowDisable(false);
+      setDisablePassword("");
+      setDisableCode("");
+      setRecoveryCodes(null);
+      await client.invalidateQueries({ queryKey: mfaKey });
+      toast("Two-factor authentication disabled", "success");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not disable 2FA", "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="rounded-xl border border-border/70 bg-card shadow-[var(--shadow-sm)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
+        <div>
+          <h2 className="flex items-center gap-2 text-sm font-semibold">
+            <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
+            Two-Factor Authentication (TOTP)
+          </h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Protect your account with an authenticator app and one-time recovery codes.
+          </p>
+        </div>
+        {statusQuery.data && (
+          <span
+            className={
+              enabled
+                ? "rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400"
+                : "rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-muted-foreground"
+            }
+          >
+            {enabled ? "Enabled" : "Disabled"}
+          </span>
+        )}
+      </div>
+
+      <div className="space-y-4 p-4 text-sm">
+        {statusQuery.isPending && <p className="text-xs text-muted-foreground">Checking 2FA status…</p>}
+        {statusQuery.isError && (
+          <p className="text-xs text-destructive">
+            Could not load 2FA status.{" "}
+            <button type="button" className="underline" onClick={() => void statusQuery.refetch()}>
+              Retry
+            </button>
+          </p>
+        )}
+
+        {recoveryCodes && recoveryCodes.length > 0 && (
+          <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-foreground">
+                Save these one-time recovery codes now — they won’t be shown again.
+              </p>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={() => void copyText(recoveryCodes.join("\n"), "Recovery codes")}
+                className="gap-1"
+              >
+                <Copy className="h-3 w-3" aria-hidden="true" />
+                Copy
+              </Button>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 font-mono text-xs sm:grid-cols-4">
+              {recoveryCodes.map((code) => (
+                <code key={code} className="rounded bg-card px-2 py-1 text-center border border-border">
+                  {code}
+                </code>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {!enabled && !setupData && statusQuery.isSuccess && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">
+              Use Google Authenticator, 1Password, Authy, or any TOTP app.
+            </p>
+            <Button type="button" size="sm" isLoading={busy} onClick={() => void startSetup()}>
+              Enable 2FA
+            </Button>
+          </div>
+        )}
+
+        {setupData && (
+          <form onSubmit={(e) => void confirmSetup(e)} className="space-y-3 rounded-lg border border-border bg-secondary/30 p-3">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold">1. Add this secret key or otpauth URI to your authenticator app</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <code className="break-all rounded border border-border bg-card px-2 py-1 font-mono text-xs">
+                  {setupData.secret}
+                </code>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => void copyText(setupData.secret, "Secret key")}
+                  className="gap-1"
+                >
+                  <Copy className="h-3 w-3" aria-hidden="true" />
+                  Copy secret
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => void copyText(setupData.otpauth_uri, "otpauth URI")}
+                  className="gap-1"
+                >
+                  <Copy className="h-3 w-3" aria-hidden="true" />
+                  Copy otpauth URI
+                </Button>
+              </div>
+              <p className="break-all font-mono text-[11px] text-muted-foreground">{setupData.otpauth_uri}</p>
+            </div>
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="min-w-[12rem] flex-1">
+                <Input
+                  label="2. Enter 6-digit verification code"
+                  inputMode="numeric"
+                  placeholder="123456"
+                  value={confirmCode}
+                  onChange={(e) => setConfirmCode(e.target.value)}
+                  required
+                />
+              </div>
+              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setSetupData(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" isLoading={busy} disabled={!confirmCode.trim()}>
+                Confirm & Enable
+              </Button>
+            </div>
+          </form>
+        )}
+
+        {enabled && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-muted-foreground">
+                Recovery codes remaining: <strong className="text-foreground">{remaining}</strong>
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setShowDisable((v) => !v)}
+              >
+                {showDisable ? "Cancel" : "Disable 2FA"}
+              </Button>
+            </div>
+            {showDisable && (
+              <form onSubmit={(e) => void disableMfa(e)} className="grid gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 sm:grid-cols-2">
+                <Input
+                  type="password"
+                  label="Current password"
+                  value={disablePassword}
+                  onChange={(e) => setDisablePassword(e.target.value)}
+                  required
+                />
+                <Input
+                  label="Authenticator or recovery code"
+                  placeholder="123456"
+                  value={disableCode}
+                  onChange={(e) => setDisableCode(e.target.value)}
+                  required
+                />
+                <div className="flex justify-end sm:col-span-2">
+                  <Button type="submit" size="sm" variant="destructive" isLoading={busy}>
+                    Disable 2FA
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
+      </div>
+    </section>
   );
 }

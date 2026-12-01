@@ -81,9 +81,30 @@ pub async fn request_reset(
             "Reset your Kanbrix password using this link (expires in 1 hour):\n\n{reset_url}\n\nIf you did not request this, you can ignore this email."
         );
 
-        // Only send password reset emails through an operator-configured workspace mailer
-        // so tenant/workspace admins cannot intercept reset tokens for shared users.
-        if let Some(ws) = state.config.password_reset_workspace_id {
+        // Only send password reset emails through operator-configured system email settings
+        // (or an explicitly designated trusted workspace) so tenant admins cannot intercept tokens.
+        if let (Some(provider), Some(from_email)) = (
+            state.config.system_email_provider.as_deref(),
+            state.config.system_email_from.as_deref(),
+        ) {
+            match crate::domain::workspaces::email::send_direct_email(
+                provider,
+                from_email,
+                "Kanbrix",
+                None,
+                state.config.system_email_api_url.as_deref(),
+                state.config.system_email_domain.as_deref(),
+                state.config.system_email_api_key.as_deref(),
+                &user.1,
+                "Reset your Kanbrix password",
+                &body,
+            )
+            .await
+            {
+                Ok(_) => {}
+                Err(e) => tracing::warn!("system password reset email failed: {e}"),
+            }
+        } else if let Some(ws) = state.config.password_reset_workspace_id {
             match send_workspace_email(
                 &state.pool,
                 ws,
@@ -101,7 +122,7 @@ pub async fn request_reset(
             tracing::info!("password reset link for {}: {reset_url}", user.1);
         } else {
             tracing::warn!(
-                "password reset requested but KANBRIX_PASSWORD_RESET_WORKSPACE_ID is not configured"
+                "password reset requested but SYSTEM_EMAIL_PROVIDER/SYSTEM_EMAIL_FROM or KANBRIX_PASSWORD_RESET_WORKSPACE_ID is not configured"
             );
         }
     }

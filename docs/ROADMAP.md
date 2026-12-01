@@ -52,10 +52,11 @@ Board filter acceptance checks cover a project with issues assigned to different
 - [x] Docker multi-stage builds and Nginx deployment templates
 
 ## Phase 7: Future Extensions
-- [ ] Live cursor and presence indicators
+- [x] Live cursor and presence indicators
 - [x] Git webhook issue linking and project-specific pull request transitions
 - [ ] GitHub / GitLab OAuth setup
-- [ ] S3-compatible attachment storage
+- [x] S3-compatible attachment storage
 - [x] Sprint burndown, lead time and cycle time
-- [ ] Historical sprint velocity comparison
-- [ ] Custom workflow automation triggers
+- [x] Historical sprint velocity comparison
+- [x] Custom workflow automation triggers
+- [x] Swimlanes, WIP limits, bulk issue actions, releases, issue templates, and TOTP MFA

@@ -130,7 +130,7 @@ pub async fn upload(
         return Err(AppError::Forbidden("Edit access required".into()));
     }
     crate::domain::workspaces::configuration::permit(&s.pool, ws, &role, "edit_issues").await?;
-    let field = form
+    let mut field = form
         .next_field()
         .await
         .map_err(|_| AppError::BadRequest("Invalid multipart upload".into()))?
@@ -150,15 +150,25 @@ pub async fn upload(
         return Err(AppError::BadRequest("Invalid filename".into()));
     }
     let content_type = guess_content_type(&name, field.content_type());
-    let data = field
-        .bytes()
+    let mut buf = Vec::new();
+    while let Some(chunk) = field
+        .chunk()
         .await
-        .map_err(|_| AppError::BadRequest("Upload exceeds 100 MiB or is incomplete".into()))?;
-    if data.len() > MAX_BYTES || data.is_empty() {
+        .map_err(|_| AppError::BadRequest("Upload exceeds 100 MiB or is incomplete".into()))?
+    {
+        if buf.len().saturating_add(chunk.len()) > MAX_BYTES {
+            return Err(AppError::BadRequest(
+                "Select a nonempty file up to 100 MiB".into(),
+            ));
+        }
+        buf.extend_from_slice(&chunk);
+    }
+    if buf.is_empty() {
         return Err(AppError::BadRequest(
             "Select a nonempty file up to 100 MiB".into(),
         ));
     }
+    let data = bytes::Bytes::from(buf);
     if form
         .next_field()
         .await

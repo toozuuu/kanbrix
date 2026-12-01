@@ -163,10 +163,13 @@ pub struct IssueResponse {
     pub reporter_avatar_url: Option<String>,
     pub parent_issue_id: Option<Uuid>,
     pub sprint_id: Option<Uuid>,
+    pub release_id: Option<Uuid>,
     pub story_points: Option<i32>,
     pub position: f64,
     pub due_date: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub labels: Vec<Label>,
+    pub subtask_count: i64,
+    pub subtask_done_count: i64,
 }

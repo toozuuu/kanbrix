@@ -23,6 +23,8 @@ export function LoginPage() {
   });
     const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [mfaRequired, setMfaRequired] = useState(false);
+  const [totpCode, setTotpCode] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -48,14 +50,20 @@ export function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email || !password) return;
+    if (mfaRequired && !totpCode.trim()) return;
 
     try {
       setIsLoading(true);
-      await login(email, password, invitationToken);
+      await login(email, password, invitationToken, mfaRequired ? totpCode.trim() : undefined);
       toast(invitationToken ? "Open Notifications to respond to the invitation." : "Welcome back!", "success");
       navigate(issueReturnPath(state), { replace: true });
     } catch (err: any) {
-      toast(err.message || "Invalid email or password", "error");
+      if (err?.message === "MFA_REQUIRED" || err?.code === "MFA_REQUIRED") {
+        setMfaRequired(true);
+        toast("Two-factor authentication code required.", "info");
+      } else {
+        toast(err.message || "Invalid email or password", "error");
+      }
     } finally {
       setIsLoading(false);
     }
@@ -97,6 +105,20 @@ export function LoginPage() {
               onChange={(e) => setPassword(e.target.value)}
               required
             />
+
+            {mfaRequired && (
+              <Input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                label="Authenticator or recovery code"
+                placeholder="123456"
+                value={totpCode}
+                onChange={(e) => setTotpCode(e.target.value)}
+                required
+                autoFocus
+              />
+            )}
 
             <div className="flex justify-end">
               <Link to="/forgot-password" className="text-xs font-medium text-primary hover:underline">

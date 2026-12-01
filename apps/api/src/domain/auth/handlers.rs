@@ -213,7 +213,51 @@ pub async fn login(
         return Err(AppError::Unauthorized("Invalid email or password".into()));
     }
 
+    let (totp_enabled, totp_secret, recovery_hashes): (bool, Option<String>, Vec<String>) =
+        sqlx::query_as(
+            "SELECT totp_enabled, totp_secret, totp_recovery_hashes FROM users WHERE id = $1",
+        )
+        .bind(user.id)
+        .fetch_one(&state.pool)
+        .await
+        .map_err(AppError::DatabaseError)?;
+
+    let mut consumed_recovery_hash: Option<String> = None;
+    if totp_enabled {
+        let Some(code) = payload
+            .totp_code
+            .as_deref()
+            .map(str::trim)
+            .filter(|c| !c.is_empty())
+        else {
+            return Err(AppError::Unauthorized("MFA_REQUIRED".into()));
+        };
+        let totp_ok = totp_secret
+            .as_deref()
+            .is_some_and(|s| super::mfa::verify_totp(s, code, Utc::now().timestamp()));
+        if !totp_ok {
+            let candidate_hash = crate::common::auth::hash_token(&code.to_ascii_uppercase());
+            if recovery_hashes.contains(&candidate_hash) {
+                consumed_recovery_hash = Some(candidate_hash);
+            } else {
+                return Err(AppError::Unauthorized(
+                    "Invalid two-factor authentication code".into(),
+                ));
+            }
+        }
+    }
+
     let mut tx = state.pool.begin().await?;
+    if let Some(used_hash) = consumed_recovery_hash {
+        sqlx::query(
+            "UPDATE users SET totp_recovery_hashes = array_remove(totp_recovery_hashes, $1) WHERE id = $2",
+        )
+        .bind(used_hash)
+        .bind(user.id)
+        .execute(&mut *tx)
+        .await
+        .map_err(AppError::DatabaseError)?;
+    }
 
     let (token, token_hash) = generate_session_token();
     let expires_at = Utc::now() + Duration::hours(state.config.session_ttl_hours);

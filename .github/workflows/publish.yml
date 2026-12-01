@@ -29,6 +29,9 @@ jobs:
           - name: kanbrix-web
             dockerfile: deploy/Dockerfile.web
             build_args: ""
+          - name: kanbrix-mcp
+            dockerfile: deploy/Dockerfile.mcp
+            build_args: ""
           - name: kanbrix-postgres
             dockerfile: deploy/Dockerfile.service
             build_args: |

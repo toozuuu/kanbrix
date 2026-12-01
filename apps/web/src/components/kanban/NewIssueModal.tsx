@@ -5,9 +5,9 @@ import { useConfiguration } from "../../context/useConfiguration";
 import { CustomFields } from "../CustomFields";
 import type { Values } from "../../types/configuration";
 import { DateField } from "../ui/DateField";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { FolderKanban, GitBranch, Link2, Plus, SlidersHorizontal, X } from "lucide-react";
+import { FileCode2, FolderKanban, GitBranch, Link2, Plus, SlidersHorizontal, Trash2, X } from "lucide-react";
 import React, { useId, useState, type KeyboardEvent } from "react";
 import { Modal } from "../ui/Modal";
 import { Input } from "../ui/Input";
@@ -70,11 +70,21 @@ export function NewIssueModal({
   const [draftSubtaskValues, setDraftSubtaskValues] = useState<Values>({});
   const [draftLinkTarget, setDraftLinkTarget] = useState("");
   const [draftLinkType, setDraftLinkType] = useState<string>("relates_to");
+  const [selectedTemplateId, setSelectedTemplateId] = useState("");
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const [newTemplateName, setNewTemplateName] = useState("");
+  const [templateBusy, setTemplateBusy] = useState(false);
+  const queryClient = useQueryClient();
   const draftId = useId();
   const workflow = useQuery({
     queryKey: ["project-workflow", currentProject?.id],
     queryFn: () => api.projects.get(currentProject!.id),
     enabled: isOpen && !!currentProject && !suppliedStatuses.length,
+  });
+  const templates = useQuery({
+    queryKey: ["project-templates", currentProject?.id],
+    queryFn: () => api.templates.list(currentProject!.id),
+    enabled: isOpen && !!currentProject,
   });
   const workspaceId = currentProject?.workspace_id;
   const members = useQuery({
@@ -128,7 +138,60 @@ export function NewIssueModal({
     setDraftSubtaskValues({});
     setDraftLinkTarget("");
     setDraftLinkType("relates_to");
+    setSelectedTemplateId("");
+    setSavingTemplate(false);
+    setNewTemplateName("");
   }, [isOpen, currentProject?.id, initialStatusId]);
+
+  const applyTemplate = (templateId: string) => {
+    setSelectedTemplateId(templateId);
+    if (!templateId) return;
+    const tpl = templates.data?.find((t) => t.id === templateId);
+    if (!tpl) return;
+    if (tpl.issue_type) setType(tpl.issue_type);
+    if (tpl.priority) setPriority(tpl.priority as IssuePriority);
+    if (tpl.default_title != null) setTitle(tpl.default_title);
+    if (tpl.default_description != null) setDescription(tpl.default_description);
+  };
+
+  const handleSaveTemplate = async () => {
+    const name = newTemplateName.trim();
+    if (!currentProject || !name || templateBusy) return;
+    setTemplateBusy(true);
+    try {
+      const created = await api.templates.create(currentProject.id, {
+        name,
+        issue_type: issueType || "Task",
+        priority: issuePriority || "Medium",
+        default_title: title.trim() || undefined,
+        default_description: description.trim() || undefined,
+      });
+      await queryClient.invalidateQueries({ queryKey: ["project-templates", currentProject.id] });
+      setSelectedTemplateId(created.id);
+      setNewTemplateName("");
+      setSavingTemplate(false);
+      toast("Template saved", "success");
+    } catch (err: any) {
+      toast(err.message || "Could not save template", "error");
+    } finally {
+      setTemplateBusy(false);
+    }
+  };
+
+  const handleDeleteTemplate = async (templateId: string) => {
+    if (!currentProject || !templateId || templateBusy) return;
+    setTemplateBusy(true);
+    try {
+      await api.templates.delete(currentProject.id, templateId);
+      await queryClient.invalidateQueries({ queryKey: ["project-templates", currentProject.id] });
+      if (selectedTemplateId === templateId) setSelectedTemplateId("");
+      toast("Template deleted", "success");
+    } catch (err: any) {
+      toast(err.message || "Could not delete template", "error");
+    } finally {
+      setTemplateBusy(false);
+    }
+  };
 
   const handleToggleLabel = (labelId: string) => {
     setSelectedLabels(prev =>
@@ -255,10 +318,70 @@ export function NewIssueModal({
         </div>
       ) : (
       <form onSubmit={handleSubmit} className="space-y-5">
-        <div className="flex items-center gap-3">
-          <span className="grid h-9 w-9 place-items-center rounded-lg bg-primary/10 text-primary"><FolderKanban size={18} /></span>
-          <div><p className="text-xs text-muted-foreground">{"Project"}</p><p className="text-sm font-semibold">{currentProject.name} <span className="ml-1 font-mono text-xs text-muted-foreground">{currentProject.project_key}</span></p></div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="grid h-9 w-9 place-items-center rounded-lg bg-primary/10 text-primary"><FolderKanban size={18} /></span>
+            <div><p className="text-xs text-muted-foreground">{"Project"}</p><p className="text-sm font-semibold">{currentProject.name} <span className="ml-1 font-mono text-xs text-muted-foreground">{currentProject.project_key}</span></p></div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <FileCode2 className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+            <SelectBox
+              aria-label="Issue template"
+              value={selectedTemplateId}
+              disabled={templateBusy}
+              onChange={(e) => applyTemplate(e.target.value)}
+            >
+              <option value="">No template</option>
+              {templates.data?.map((tpl) => (
+                <option key={tpl.id} value={tpl.id}>{tpl.name}</option>
+              ))}
+            </SelectBox>
+            {selectedTemplateId && (
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                aria-label="Delete selected template"
+                disabled={templateBusy}
+                onClick={() => void handleDeleteTemplate(selectedTemplateId)}
+                className="text-muted-foreground hover:text-destructive"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={templateBusy}
+              onClick={() => setSavingTemplate((open) => !open)}
+            >
+              {savingTemplate ? "Cancel" : "Save template"}
+            </Button>
+          </div>
         </div>
+        {savingTemplate && (
+          <div className="flex flex-wrap items-end gap-2 rounded-lg border border-border bg-secondary/40 p-3">
+            <div className="min-w-[12rem] flex-1">
+              <Input
+                label="Template name"
+                placeholder="e.g. Bug Report"
+                value={newTemplateName}
+                maxLength={80}
+                onChange={(e) => setNewTemplateName(e.target.value)}
+              />
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              disabled={!newTemplateName.trim() || templateBusy}
+              isLoading={templateBusy}
+              onClick={() => void handleSaveTemplate()}
+            >
+              Save
+            </Button>
+          </div>
+        )}
         <Input
           label={"Summary"}
           minLength={2}

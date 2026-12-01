@@ -91,6 +91,11 @@ fn build_test_router() -> axum::Router {
         trust_proxy: false,
         backup_admin_user_id: None,
         password_reset_workspace_id: None,
+        system_email_provider: None,
+        system_email_api_key: None,
+        system_email_from: None,
+        system_email_api_url: None,
+        system_email_domain: None,
     };
     create_router(AppState::new(pool, config))
 }

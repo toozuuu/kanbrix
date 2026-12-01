@@ -9,11 +9,68 @@ use tokio::{
     sync::broadcast,
     time::{interval_at, sleep, Duration, Instant},
 };
+use serde::Serialize;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use uuid::Uuid;
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PresenceUser {
+    pub id: Uuid,
+    pub name: String,
+    pub avatar_url: Option<String>,
+}
+
+#[derive(Default)]
+pub struct PresenceRegistry {
+    rooms: Mutex<HashMap<Uuid, HashMap<Uuid, (PresenceUser, usize)>>>,
+}
+
+impl PresenceRegistry {
+    pub fn join(&self, room: Uuid, user: PresenceUser) -> Vec<PresenceUser> {
+        let mut rooms = self.rooms.lock().unwrap_or_else(|e| e.into_inner());
+        let members = rooms.entry(room).or_default();
+        members
+            .entry(user.id)
+            .and_modify(|(existing, count)| {
+                *existing = user.clone();
+                *count += 1;
+            })
+            .or_insert((user, 1));
+        members.values().map(|(u, _)| u.clone()).collect()
+    }
+
+    pub fn leave(&self, room: Uuid, user_id: Uuid) -> Vec<PresenceUser> {
+        let mut rooms = self.rooms.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(members) = rooms.get_mut(&room) {
+            if let Some((_, count)) = members.get_mut(&user_id) {
+                *count = count.saturating_sub(1);
+                if *count == 0 {
+                    members.remove(&user_id);
+                }
+            }
+            let remaining: Vec<PresenceUser> = members.values().map(|(u, _)| u.clone()).collect();
+            if members.is_empty() {
+                rooms.remove(&room);
+            }
+            return remaining;
+        }
+        Vec::new()
+    }
+
+    pub fn users(&self, room: Uuid) -> Vec<PresenceUser> {
+        let rooms = self.rooms.lock().unwrap_or_else(|e| e.into_inner());
+        rooms
+            .get(&room)
+            .map(|m| m.values().map(|(u, _)| u.clone()).collect())
+            .unwrap_or_default()
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum LiveEvent {
     Board(Uuid),
+    Presence(Uuid),
     Notifications(Uuid),
     RefreshAll,
 }
@@ -115,5 +172,82 @@ pub fn refresh_socket(
                 }
             }
         }
+    })
+}
+
+pub fn board_socket(
+    ws: WebSocketUpgrade,
+    tx: broadcast::Sender<LiveEvent>,
+    presence: Arc<PresenceRegistry>,
+    project_id: Uuid,
+    viewer: PresenceUser,
+) -> Response {
+    ws.on_upgrade(move |mut socket| async move {
+        let mut events = tx.subscribe();
+        let viewer_id = viewer.id;
+        let users = presence.join(project_id, viewer);
+        let _ = tx.send(LiveEvent::Presence(project_id));
+
+        let expiry = sleep(Duration::from_secs(60));
+        tokio::pin!(expiry);
+        let heartbeat_period = Duration::from_secs(25);
+        let mut heartbeat = interval_at(Instant::now() + heartbeat_period, heartbeat_period);
+
+        let initial_presence = serde_json::json!({ "type": "presence", "users": users }).to_string();
+        if socket.send(Message::Text("refresh".into())).await.is_err()
+            || socket
+                .send(Message::Text(initial_presence.into()))
+                .await
+                .is_err()
+        {
+            presence.leave(project_id, viewer_id);
+            let _ = tx.send(LiveEvent::Presence(project_id));
+            return;
+        }
+
+        loop {
+            tokio::select! {
+                _ = &mut expiry => {
+                    let _ = socket.send(Message::Close(None)).await;
+                    break;
+                }
+                _ = heartbeat.tick() => {
+                    if socket.send(Message::Ping(Default::default())).await.is_err() {
+                        break;
+                    }
+                }
+                message = socket.recv() => {
+                    if !matches!(message, Some(Ok(Message::Pong(_) | Message::Ping(_)))) {
+                        break;
+                    }
+                }
+                result = events.recv() => {
+                    match result {
+                        Ok(LiveEvent::Board(id)) if id == project_id => {
+                            if socket.send(Message::Text("refresh".into())).await.is_err() {
+                                break;
+                            }
+                        }
+                        Ok(LiveEvent::RefreshAll) => {
+                            if socket.send(Message::Text("refresh".into())).await.is_err() {
+                                break;
+                            }
+                        }
+                        Ok(LiveEvent::Presence(id)) if id == project_id => {
+                            let current = presence.users(project_id);
+                            let msg = serde_json::json!({ "type": "presence", "users": current }).to_string();
+                            if socket.send(Message::Text(msg.into())).await.is_err() {
+                                break;
+                            }
+                        }
+                        Err(broadcast::error::RecvError::Closed) => break,
+                        _ => {}
+                    }
+                }
+            }
+        }
+
+        presence.leave(project_id, viewer_id);
+        let _ = tx.send(LiveEvent::Presence(project_id));
     })
 }

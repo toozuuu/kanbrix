@@ -7,7 +7,7 @@ import { workspaceSelectionKey } from "../lib/workspaceSelection";
 type AuthContextType = {
   user: User | null;
   isLoading: boolean;
-  login: (email: string, password: string, invitationToken?: string) => Promise<void>;
+  login: (email: string, password: string, invitationToken?: string, totpCode?: string) => Promise<void>;
   register: (name: string, email: string, password: string, invitationToken?: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -44,8 +44,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
   }, [queryClient]);
 
-  const login = async (email: string, password: string, invitationToken?: string) => {
-    const res = await api.auth.login({ email, password, invitation_token: invitationToken });
+  const login = async (email: string, password: string, invitationToken?: string, totpCode?: string) => {
+    const res = await api.auth.login({
+      email,
+      password,
+      invitation_token: invitationToken,
+      ...(totpCode ? { totp_code: totpCode } : {}),
+    });
     if (res.joined_workspace_id) localStorage.setItem(workspaceSelectionKey(res.user.id), res.joined_workspace_id);
     queryClient.clear();
     updateSession(res.user);

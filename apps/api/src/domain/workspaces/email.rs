@@ -343,7 +343,39 @@ pub async fn send_workspace_email(
         return Err(AppError::BadRequest("From email is not configured".into()));
     }
 
-    let key = api_key.unwrap_or_default();
+    send_direct_email(
+        &provider,
+        &from_email,
+        &from_name,
+        reply_to.as_deref(),
+        api_url.as_deref(),
+        domain.as_deref(),
+        api_key.as_deref(),
+        to,
+        subject,
+        text,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn send_direct_email(
+    provider: &str,
+    from_email: &str,
+    from_name: &str,
+    reply_to: Option<&str>,
+    api_url: Option<&str>,
+    domain: Option<&str>,
+    api_key: Option<&str>,
+    to: &str,
+    subject: &str,
+    text: &str,
+) -> Result<bool, AppError> {
+    let provider = provider.to_ascii_lowercase();
+    let reply_to = reply_to.map(str::to_owned);
+    let api_url = api_url.map(str::to_owned);
+    let domain = domain.map(str::to_owned);
+    let key = api_key.unwrap_or_default().to_owned();
     let from_formatted = format!("{from_name} <{from_email}>");
     let builder = reqwest::Client::builder()
         .timeout(Duration::from_secs(10))

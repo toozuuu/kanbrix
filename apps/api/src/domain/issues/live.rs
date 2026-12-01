@@ -31,9 +31,15 @@ pub async fn board(
     if !allowed {
         return Err(AppError::NotFound("Project unavailable".into()));
     }
-    Ok(live::refresh_socket(
+    Ok(live::board_socket(
         ws,
-        state.events.subscribe(),
-        live::LiveEvent::Board(project),
+        state.events.clone(),
+        state.presence.clone(),
+        project,
+        live::PresenceUser {
+            id: user.id,
+            name: user.name,
+            avatar_url: user.avatar_url,
+        },
     ))
 }

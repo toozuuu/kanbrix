@@ -1,5 +1,6 @@
 pub mod attachments;
 mod automation;
+pub mod bulk;
 pub mod deadlines;
 pub mod dto;
 pub mod handlers;
@@ -53,8 +54,13 @@ pub fn project_routes() -> Router<AppState> {
     Router::new()
         .route("/{project_id}/deadlines", get(deadlines::list))
         .route("/{project_id}/report", get(report::report))
+        .route("/{project_id}/reports/velocity", get(report::velocity))
         .route("/{project_id}/live", get(live::board))
         .route("/{project_id}/issue-counts", get(handlers::issue_counts))
+        .route(
+            "/{project_id}/issues/bulk",
+            axum::routing::patch(bulk::bulk_update_issues),
+        )
         .route(
             "/{project_id}/issues",
             get(handlers::list_project_issues).post(handlers::create_issue),

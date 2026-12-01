@@ -1,12 +1,20 @@
 import { useEffect, useRef } from "react";
 import { onUnauthorized } from "./api";
+import type { PresenceUser } from "../types";
 
 const AUTH_CLOSE_CODES = new Set([1008, 4401, 4403]);
 const MAX_RECONNECT_ATTEMPTS = 20;
 
-export function useLiveRefresh(path: string | undefined, user: string | undefined, refresh: () => void) {
+export function useLiveRefresh(
+  path: string | undefined,
+  user: string | undefined,
+  refresh: () => void,
+  onPresence?: (users: PresenceUser[]) => void,
+) {
   const onRefresh = useRef(refresh);
   useEffect(() => { onRefresh.current = refresh; }, [refresh]);
+  const onPresenceRef = useRef(onPresence);
+  useEffect(() => { onPresenceRef.current = onPresence; }, [onPresence]);
 
   useEffect(() => {
     if (!path || !user) return;
@@ -34,10 +42,24 @@ export function useLiveRefresh(path: string | undefined, user: string | undefine
         retryDelay = 500;
         reconnectAttempts = 0;
       };
-      socket.onmessage = () => {
-        if (disposed || refreshTimer !== undefined) return;
+      socket.onmessage = (event?: MessageEvent) => {
+        if (disposed) return;
         retryDelay = 500;
         reconnectAttempts = 0;
+
+        if (typeof event?.data === "string" && event.data.startsWith("{")) {
+          try {
+            const payload = JSON.parse(event.data);
+            if (payload?.type === "presence" && Array.isArray(payload.users)) {
+              onPresenceRef.current?.(payload.users as PresenceUser[]);
+              return;
+            }
+          } catch {
+            // Fall through to standard refresh handling
+          }
+        }
+
+        if (refreshTimer !== undefined) return;
         refreshTimer = setTimeout(() => {
           refreshTimer = undefined;
           onRefresh.current();

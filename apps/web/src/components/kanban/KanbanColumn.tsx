@@ -28,9 +28,12 @@ interface KanbanColumnProps {
   onAddIssueToStatus?: (statusId: string) => void;
   onIssueCreated: () => void;
   dragging: boolean;
-  groupBy?: "assignee" | "priority";
+  groupBy?: "assignee" | "priority" | "type";
   onEditColumn?: (statusId: string, patch: { name: string; category: string }) => Promise<void>;
   columnBusy?: boolean;
+  selectable?: boolean;
+  selectedIssueIds?: ReadonlySet<string>;
+  onToggleSelect?: (issueId: string) => void;
 }
 
 const ticketsBeforeScrolling = 20;
@@ -45,6 +48,9 @@ export function KanbanColumn({
   groupBy,
   onEditColumn,
   columnBusy,
+  selectable,
+  selectedIssueIds,
+  onToggleSelect,
 }: KanbanColumnProps) {
   const configuration = useConfiguration().data?.configuration;
   const { setNodeRef, isOver } = useDroppable({
@@ -86,10 +92,16 @@ export function KanbanColumn({
   const overWip = wipLimit !== null && wipLimit > 0 && issues.length > wipLimit;
 
   return (
-    <section data-drop-active={isOver || undefined} ref={setNodeRef} aria-label={status.name} className={cn(
-      "board-column motion-board-column flex min-w-[min(16rem,78vw)] grow basis-0 cursor-default flex-col p-3",
-      overWip && "ring-1 ring-inset ring-amber-500/70",
-    )}>
+    <section
+      data-drop-active={isOver || undefined}
+      data-wip-overflow={overWip || undefined}
+      ref={setNodeRef}
+      aria-label={status.name}
+      className={cn(
+        "board-column motion-board-column flex min-w-[min(16rem,78vw)] grow basis-0 cursor-default flex-col p-3",
+        overWip && "ring-2 ring-inset ring-destructive/60 bg-destructive/[0.03]",
+      )}
+    >
       <div className="flex min-h-6 shrink-0 items-center justify-between gap-1">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <span className={cn("board-status-dot", getStatusColor(status.category))} aria-hidden="true" />
@@ -98,14 +110,14 @@ export function KanbanColumn({
           </h3>
           <span
             className={cn(
-              "flex h-5 items-center justify-center rounded-full px-2 text-xs font-semibold tabular-nums",
+              "flex h-5 shrink-0 items-center justify-center rounded-full px-2 text-xs font-semibold tabular-nums",
               overWip
-                ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                ? "bg-destructive/15 text-destructive ring-1 ring-destructive/30"
                 : "bg-muted text-muted-foreground",
             )}
-            title={overWip ? `WIP limit (${wipLimit}) exceeded` : undefined}
+            title={overWip ? `WIP limit (${wipLimit}) exceeded` : wipLimit ? `WIP limit: ${wipLimit}` : undefined}
           >
-            {issues.length}{loadMore ? "+" : ""}{wipLimit ? ` / ${wipLimit}` : ""}
+            {issues.length}{loadMore ? "+" : ""}{wipLimit ? ` / ${wipLimit}${overWip ? " WIP" : ""}` : ""}
           </span>
         </div>
         {onEditColumn ? (
@@ -181,7 +193,16 @@ export function KanbanColumn({
             {issues.map((issue) => (
               <div key={issue.id} className="relative">
                 {onAddIssueToStatus && <InlineIssueCreate issue={issue} dragging={dragging} groupBy={groupBy} onCreated={onIssueCreated} />}
-                <IssueCard issue={issue} onClick={onIssueClick} statuses={statuses} onMove={onMoveIssue} moving={movingIssueIds?.has(issue.id)} />
+                <IssueCard
+                  issue={issue}
+                  onClick={onIssueClick}
+                  statuses={statuses}
+                  onMove={onMoveIssue}
+                  moving={movingIssueIds?.has(issue.id)}
+                  selectable={selectable}
+                  selected={selectedIssueIds?.has(issue.id)}
+                  onToggleSelect={onToggleSelect}
+                />
               </div>
             ))}
           </SortableContext>

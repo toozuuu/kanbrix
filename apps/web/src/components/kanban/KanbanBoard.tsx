@@ -29,11 +29,14 @@ interface KanbanBoardProps {
   onIssueClick: (issue: Issue) => void;
   onAddIssueToStatus?: (statusId: string) => void;
   onIssueCreated: () => void;
-  groupBy?: "assignee" | "priority";
+  groupBy?: "assignee" | "priority" | "type";
   onRefresh: () => void;
   canManageWorkflow?: boolean;
   onEditColumn?: (statusId: string, patch: { name: string; category: string }) => Promise<void>;
   columnBusy?: boolean;
+  selectable?: boolean;
+  selectedIssueIds?: ReadonlySet<string>;
+  onToggleSelect?: (issueId: string) => void;
 }
 
 export function KanbanBoard({
@@ -48,6 +51,9 @@ export function KanbanBoard({
   canManageWorkflow,
   onEditColumn,
   columnBusy,
+  selectable,
+  selectedIssueIds,
+  onToggleSelect,
 }: KanbanBoardProps) {
   const [issues, setIssues] = useState<Issue[]>(initialIssues);
   const [activeIssue, setActiveIssue] = useState<Issue | null>(null);
@@ -236,6 +242,9 @@ export function KanbanBoard({
               groupBy={groupBy}
               onEditColumn={canManageWorkflow ? onEditColumn : undefined}
               columnBusy={columnBusy}
+              selectable={selectable}
+              selectedIssueIds={selectedIssueIds}
+              onToggleSelect={onToggleSelect}
             />
           );
         })}

@@ -2,13 +2,18 @@ import { ProjectSpinner } from "./ui/ProjectSpinner";
 import { SelectBox } from "./ui/SelectBox";
 import {useState} from "react";
 import {useQuery} from "@tanstack/react-query";
-import {Area,AreaChart,CartesianGrid,Legend,Line,LineChart,ResponsiveContainer,Tooltip,XAxis,YAxis} from "recharts";
+import {Area,AreaChart,Bar,BarChart,CartesianGrid,Legend,Line,LineChart,ResponsiveContainer,Tooltip,XAxis,YAxis} from "recharts";
 import {api} from "../lib/api";
 import {apiHooks} from "../lib/generated-api";
 const stages=[["backlog","Backlog","var(--chart-backlog)"],["todo","To do","var(--chart-todo)"],["active","In progress","var(--chart-active)"],["review","In review","var(--chart-secondary)"],["done","Done","var(--chart-main)"]] as const;
 export default function Reports({project}:{project:string}){
     const [sprint,setSprint]=useState("");const [view,setView]=useState("Flow");
   const sprints=useQuery({queryKey:["report-sprints",project],queryFn:()=>api.sprints.list(project)});
+  const velocity=useQuery({
+    queryKey:["report-velocity",project],
+    queryFn:()=>api.reports.velocity(project),
+    enabled:Boolean(project && api.reports?.velocity),
+  });
   const rows=apiHooks.useQuery("get","/api/v1/projects/{project}/report",{params:{path:{project},query:sprint?{sprint_id:sprint}:{}}});
   const data=(rows.data??[]).map(r=>({...r,remaining:r.backlog+r.todo+r.active+r.review}));
   const series: {key: keyof (typeof data)[number]; name: string}[] = view === "Flow"
@@ -71,5 +76,34 @@ export default function Reports({project}:{project:string}){
           </table>
         </div>
       </details>
-    </div>}</section>;
+    </div>}
+    {velocity.data && velocity.data.length > 0 && (
+      <div className="min-w-0 space-y-2 border-t border-border/75 pt-4">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold tracking-tight text-foreground">Historical sprint velocity</h3>
+          <span className="text-xs text-muted-foreground">Committed vs. completed story points</span>
+        </div>
+        <ResponsiveContainer width="100%" height={220}>
+          <BarChart data={velocity.data} accessibilityLayer margin={{ left: 0, right: 12 }}>
+            <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="3 4" />
+            <XAxis dataKey="sprint_name" tick={tick} tickLine={false} />
+            <YAxis tick={tick} width={40} axisLine={false} tickLine={false} allowDecimals={false} />
+            <Tooltip
+              contentStyle={{
+                backgroundColor: "hsl(var(--popover))",
+                color: "hsl(var(--popover-foreground))",
+                borderColor: "hsl(var(--border))",
+                borderRadius: "0.75rem",
+                boxShadow: "var(--shadow-md)",
+              }}
+              itemStyle={{ color: "hsl(var(--foreground))" }}
+            />
+            <Legend wrapperStyle={{ fontSize: 12 }} />
+            <Bar dataKey="committed_points" name="Committed pts" fill="var(--chart-secondary)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+            <Bar dataKey="completed_points" name="Completed pts" fill="var(--chart-main)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    )}
+    </section>;
 }

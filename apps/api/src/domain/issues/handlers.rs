@@ -91,6 +91,7 @@ pub async fn list_project_issues(
         custom_values: serde_json::Value,
         parent_issue_id: Option<Uuid>,
         sprint_id: Option<Uuid>,
+        release_id: Option<Uuid>,
         story_points: Option<i32>,
         position: f64,
         due_date: Option<chrono::DateTime<chrono::Utc>>,
@@ -107,7 +108,7 @@ pub async fn list_project_issues(
                u_assignee.avatar_url AS assignee_avatar_url,
                i.reporter_id, u_reporter.name AS reporter_name,
                u_reporter.avatar_url AS reporter_avatar_url,
-               i.custom_values, i.parent_issue_id, i.sprint_id, i.story_points, i.position, i.due_date,
+               i.custom_values, i.parent_issue_id, i.sprint_id, i.release_id, i.story_points, i.position, i.due_date,
                i.created_at, i.updated_at
         FROM issues i
         JOIN projects p ON i.project_id = p.id
@@ -188,10 +189,36 @@ pub async fn list_project_issues(
         }
     }
 
+    let mut subtask_counts: HashMap<Uuid, (i64, i64)> = HashMap::new();
+    if !issue_ids.is_empty() {
+        let counts: Vec<(Uuid, i64, i64)> = sqlx::query_as(
+            r#"
+            SELECT c.parent_issue_id,
+                   COUNT(*)::bigint AS total,
+                   COUNT(*) FILTER (
+                       WHERE workflow_category_bucket(c.project_id, st.category) = 'Done'
+                   )::bigint AS done
+            FROM issues c
+            JOIN issue_statuses st ON st.id = c.status_id
+            WHERE c.parent_issue_id = ANY($1) AND c.archived_at IS NULL
+            GROUP BY c.parent_issue_id
+            "#,
+        )
+        .bind(&issue_ids)
+        .fetch_all(&state.pool)
+        .await
+        .map_err(AppError::DatabaseError)?;
+        for (parent_id, total, done) in counts {
+            subtask_counts.insert(parent_id, (total, done));
+        }
+    }
+
     let issues = rows
         .into_iter()
         .map(|r| {
             let labels = labels_map.remove(&r.id).unwrap_or_default();
+            let (subtask_count, subtask_done_count) =
+                subtask_counts.get(&r.id).copied().unwrap_or((0, 0));
             let identifier = format!("{}-{}", r.project_key, r.issue_number);
             IssueResponse {
                 id: r.id,
@@ -214,6 +241,7 @@ pub async fn list_project_issues(
                 reporter_avatar_url: r.reporter_avatar_url,
                 parent_issue_id: r.parent_issue_id,
                 sprint_id: r.sprint_id,
+                release_id: r.release_id,
                 story_points: r.story_points,
                 position: r.position,
                 custom_values: r.custom_values,
@@ -221,6 +249,8 @@ pub async fn list_project_issues(
                 created_at: r.created_at,
                 updated_at: r.updated_at,
                 labels,
+                subtask_count,
+                subtask_done_count,
             }
         })
         .collect();
@@ -550,6 +580,7 @@ async fn create_issue_in_transaction(
         reporter_avatar_url: auth_user.avatar_url.clone(),
         parent_issue_id: issue.parent_issue_id,
         sprint_id: issue.sprint_id,
+        release_id: None,
         story_points: issue.story_points,
         position: issue.position,
         custom_values: issue.custom_values,
@@ -557,6 +588,8 @@ async fn create_issue_in_transaction(
         created_at: issue.created_at,
         updated_at: issue.updated_at,
         labels,
+        subtask_count: payload.subtasks.len() as i64,
+        subtask_done_count: 0,
     })
 }
 
@@ -593,6 +626,27 @@ pub async fn get_issue(
     .ok_or_else(|| AppError::NotFound("Issue not found or access denied".into()))?;
 
     let labels = fetch_issue_labels(r.id, &state.pool).await?;
+    let release_id: Option<Uuid> =
+        sqlx::query_scalar("SELECT release_id FROM issues WHERE id = $1")
+            .bind(r.id)
+            .fetch_one(&state.pool)
+            .await
+            .map_err(AppError::DatabaseError)?;
+    let (subtask_count, subtask_done_count): (i64, i64) = sqlx::query_as(
+        r#"
+        SELECT COUNT(*)::bigint,
+               COUNT(*) FILTER (
+                   WHERE workflow_category_bucket(c.project_id, st.category) = 'Done'
+               )::bigint
+        FROM issues c
+        JOIN issue_statuses st ON st.id = c.status_id
+        WHERE c.parent_issue_id = $1 AND c.archived_at IS NULL
+        "#,
+    )
+    .bind(r.id)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?;
 
     Ok(Json(IssueResponse {
         id: r.id,
@@ -615,6 +669,7 @@ pub async fn get_issue(
         reporter_avatar_url: r.reporter_avatar_url,
         parent_issue_id: r.parent_issue_id,
         sprint_id: r.sprint_id,
+        release_id,
         story_points: r.story_points,
         position: r.position,
         custom_values: r.custom_values,
@@ -622,6 +677,8 @@ pub async fn get_issue(
         created_at: r.created_at,
         updated_at: r.updated_at,
         labels,
+        subtask_count,
+        subtask_done_count,
     }))
 }
 

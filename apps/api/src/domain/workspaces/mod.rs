@@ -76,6 +76,10 @@ pub fn routes() -> Router<AppState> {
             get(automations::list).post(automations::create),
         )
         .route(
+            "/{workspace_id}/automations/executions",
+            get(automations::list_executions),
+        )
+        .route(
             "/{workspace_id}/automations/{id}",
             axum::routing::patch(automations::update).delete(automations::delete),
         )

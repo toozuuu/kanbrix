@@ -25,6 +25,7 @@ pub struct LoginRequest {
     pub email: String,
     pub password: String,
     pub invitation_token: Option<String>,
+    pub totp_code: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]

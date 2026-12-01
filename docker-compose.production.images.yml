@@ -16,3 +16,6 @@ services:
   web:
     build: !reset null
     image: ghcr.io/${KANBRIX_IMAGE_OWNER:?Set the lowercase GitHub owner}/kanbrix-web:${KANBRIX_VERSION:-latest}
+  mcp:
+    build: !reset null
+    image: ghcr.io/${KANBRIX_IMAGE_OWNER:?Set the lowercase GitHub owner}/kanbrix-mcp:${KANBRIX_VERSION:-latest}

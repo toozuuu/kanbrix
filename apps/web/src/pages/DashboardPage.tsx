@@ -14,6 +14,7 @@ import { Button } from "../components/ui/Button";
 import { LabelBadge } from "../components/ui/LabelBadge";
 import { ProjectEmptyState } from "../components/ui/ProjectEmptyState";
 import { ProjectSpinner } from "../components/ui/ProjectSpinner";
+import { ReleasesPanel } from "../components/ReleasesPanel";
 import { useToast } from "../components/ui/Toast";
 import { useCalendar } from "./PersonalSettings";
 
@@ -259,6 +260,8 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
               {issueQuery.data && <WorkloadChart key={projectId} project={projectId} onSelectIssue={onSelectIssue} rows={issueQuery.data.workload} />}
             </Suspense>
           </div>
+
+          <ReleasesPanel projectId={projectId} />
         </>
       )}
 

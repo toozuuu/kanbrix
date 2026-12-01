@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import { useLiveRefresh } from "../lib/useWebSocket";
@@ -76,4 +76,37 @@ it("coalesces board changes, reconnects, and stops listening after leaving", () 
   expect(sockets[1].close).toHaveBeenCalledOnce();
   expect(sockets).toHaveLength(2);
   expect(invalidate).toHaveBeenCalledTimes(4);
+});
+
+it("parses presence JSON frames without triggering board refresh", () => {
+  vi.useFakeTimers();
+  const sockets: FakePresenceSocket[] = [];
+  class FakePresenceSocket {
+    static OPEN = 1;
+    readyState = 1;
+    onmessage?: (event?: MessageEvent) => void;
+    onclose?: () => void;
+    close = vi.fn();
+    constructor(readonly url: URL) { sockets.push(this); }
+  }
+  vi.stubGlobal("WebSocket", FakePresenceSocket);
+  const client = new QueryClient();
+  const invalidate = vi.spyOn(client, "invalidateQueries");
+  const { result, unmount } = renderHook(() => useLiveBoard("alpha", "viewer"), {
+    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  });
+  act(() => {
+    vi.advanceTimersByTime(0);
+    sockets[0].onmessage?.({
+      data: JSON.stringify({
+        type: "presence",
+        users: [{ id: "u1", name: "Ada Lovelace", avatar_url: null }],
+      }),
+    } as MessageEvent);
+    vi.advanceTimersByTime(100);
+  });
+
+  expect(invalidate).not.toHaveBeenCalled();
+  expect(result.current).toEqual([{ id: "u1", name: "Ada Lovelace", avatar_url: null }]);
+  unmount();
 });

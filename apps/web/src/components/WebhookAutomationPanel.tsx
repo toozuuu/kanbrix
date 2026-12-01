@@ -16,9 +16,31 @@ const TRIGGER_LABELS: Record<AutomationTrigger, string> = {
 };
 
 function describeAction(rule: AutomationRule) {
-  const c = rule.action_config;
-  if (rule.action_type === "webhook") return `Post to “${c.destination ?? "?"}”`;
-  return `Move to “${c.status ?? "?"}”${c.from_status ? ` (from “${c.from_status}”)` : ""}`;
+  const c = rule.action_config ?? {};
+  switch (rule.action_type) {
+    case "webhook":
+      return `Post to “${c.destination ?? "?"}”`;
+    case "set_status":
+      return `Move to “${c.status ?? "?"}”${c.from_status ? ` (from “${c.from_status}”)` : ""}`;
+    case "assign_user":
+      return `Assign to user “${c.assignee_id ?? c.user_id ?? "?"}”`;
+    case "add_label":
+      return `Add label “${c.label ?? c.label_id ?? "?"}”`;
+    case "post_comment":
+      return `Post comment “${(c.comment ?? "").slice(0, 40)}”`;
+    case "notify_user":
+      return `Notify user “${c.user_id ?? c.assignee_id ?? "?"}”`;
+    default:
+      return rule.action_type;
+  }
+}
+
+function describeConditions(conditions?: Record<string, string>) {
+  if (!conditions) return "";
+  const parts = Object.entries(conditions)
+    .filter(([, v]) => Boolean(v))
+    .map(([k, v]) => `${k}=${v}`);
+  return parts.length ? ` [if ${parts.join(", ")}]` : "";
 }
 
 /** Workspace webhook destinations and basic automation rules (Owner/Admin only). */
@@ -34,8 +56,19 @@ export function WebhookAutomationPanel({
   const { toast } = useToast();
   const hooksKey = ["workspace-webhooks", user?.id, workspaceId];
   const rulesKey = ["workspace-automations", user?.id, workspaceId];
+  const execsKey = ["workspace-automation-executions", user?.id, workspaceId];
   const hooks = useQuery({ queryKey: hooksKey, queryFn: () => api.webhooks.list(workspaceId) });
   const rules = useQuery({ queryKey: rulesKey, queryFn: () => api.automations.list(workspaceId) });
+  const executions = useQuery({
+    queryKey: execsKey,
+    queryFn: () => api.automations.executions(workspaceId),
+    enabled: Boolean(api.automations?.executions),
+  });
+  const members = useQuery({
+    queryKey: ["workspace-members", workspaceId],
+    queryFn: () => api.workspaces.members(workspaceId),
+    enabled: Boolean(workspaceId),
+  });
 
   const [busy, setBusy] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<
@@ -50,10 +83,17 @@ export function WebhookAutomationPanel({
   // Rule form
   const [ruleName, setRuleName] = useState("");
   const [trigger, setTrigger] = useState<AutomationTrigger>("issue.created");
+  const [condPriority, setCondPriority] = useState("");
+  const [condType, setCondType] = useState("");
+  const [condLabel, setCondLabel] = useState("");
   const [action, setAction] = useState<AutomationAction>("webhook");
   const [destination, setDestination] = useState("");
   const [status, setStatus] = useState("");
   const [fromStatus, setFromStatus] = useState("");
+  const [targetUserId, setTargetUserId] = useState("");
+  const [targetLabel, setTargetLabel] = useState("");
+  const [commentBody, setCommentBody] = useState("");
+  const [notifyMessage, setNotifyMessage] = useState("");
 
   async function act(fn: () => Promise<unknown>, done: string, refreshHooks = false) {
     setBusy(true);
@@ -116,21 +156,60 @@ export function WebhookAutomationPanel({
 
   async function addRule(e: React.FormEvent) {
     e.preventDefault();
-    const action_config =
-      action === "webhook"
-        ? { destination }
-        : { status: status.trim(), ...(fromStatus.trim() && trigger === "issue.status_changed" ? { from_status: fromStatus.trim() } : {}) };
+    let action_config: AutomationRule["action_config"];
+    switch (action) {
+      case "webhook":
+        action_config = { destination };
+        break;
+      case "set_status":
+        action_config = {
+          status: status.trim(),
+          ...(fromStatus.trim() && trigger === "issue.status_changed"
+            ? { from_status: fromStatus.trim() }
+            : {}),
+        };
+        break;
+      case "assign_user":
+        action_config = { assignee_id: targetUserId };
+        break;
+      case "add_label":
+        action_config = { label: targetLabel.trim() };
+        break;
+      case "post_comment":
+        action_config = { comment: commentBody.trim() };
+        break;
+      case "notify_user":
+        action_config = {
+          user_id: targetUserId,
+          ...(notifyMessage.trim() ? { message: notifyMessage.trim() } : {}),
+        };
+        break;
+    }
+
+    const conditions: Record<string, string> = {};
+    if (condPriority) conditions.priority = condPriority;
+    if (condType) conditions.type = condType;
+    if (condLabel.trim()) conditions.label = condLabel.trim();
+
     await act(
       async () => {
         await api.automations.create(workspaceId, {
           name: ruleName.trim(),
           trigger,
+          ...(Object.keys(conditions).length ? { conditions } : {}),
           action_type: action,
           action_config,
         });
         setRuleName("");
+        setCondPriority("");
+        setCondType("");
+        setCondLabel("");
         setStatus("");
         setFromStatus("");
+        setTargetUserId("");
+        setTargetLabel("");
+        setCommentBody("");
+        setNotifyMessage("");
       },
       "Automation rule added",
     );
@@ -232,7 +311,8 @@ export function WebhookAutomationPanel({
         {rules.data.map((r) => (
           <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-2 text-sm">
             <span className="min-w-0 break-words">
-              <strong>{r.name}</strong> · When {TRIGGER_LABELS[r.trigger].toLowerCase()} → {describeAction(r)}
+              <strong>{r.name}</strong> · When {TRIGGER_LABELS[r.trigger].toLowerCase()}
+              {describeConditions(r.conditions)} → {describeAction(r)}
             </span>
             <span className="flex items-center gap-3">
               <label className="flex items-center gap-1 text-xs">
@@ -276,6 +356,43 @@ export function WebhookAutomationPanel({
               ))}
             </SelectBox>
           </label>
+          <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-lg border border-border/60 bg-secondary/20 p-3">
+            <label className="block text-xs font-semibold text-foreground space-y-1.5">
+              <span>Condition: Priority (optional)</span>
+              <SelectBox
+                fullWidth
+                aria-label="Condition priority"
+                value={condPriority}
+                onChange={(e) => setCondPriority(e.target.value)}
+              >
+                <option value="">Any priority</option>
+                {["Lowest", "Low", "Medium", "High", "Urgent"].map((p) => (
+                  <option key={p} value={p}>{p}</option>
+                ))}
+              </SelectBox>
+            </label>
+            <label className="block text-xs font-semibold text-foreground space-y-1.5">
+              <span>Condition: Type (optional)</span>
+              <SelectBox
+                fullWidth
+                aria-label="Condition type"
+                value={condType}
+                onChange={(e) => setCondType(e.target.value)}
+              >
+                <option value="">Any type</option>
+                {["Task", "Bug", "Story", "Epic"].map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </SelectBox>
+            </label>
+            <Input
+              label="Condition: Label (optional)"
+              placeholder="e.g. backend"
+              value={condLabel}
+              maxLength={64}
+              onChange={(e) => setCondLabel(e.target.value)}
+            />
+          </div>
           <label className="block text-xs font-semibold text-foreground space-y-1.5">
             <span>Then</span>
             <SelectBox
@@ -286,6 +403,10 @@ export function WebhookAutomationPanel({
             >
               <option value="webhook">Post to a webhook destination</option>
               <option value="set_status">Move issue to status</option>
+              <option value="assign_user">Assign to user</option>
+              <option value="add_label">Add label</option>
+              <option value="post_comment">Post comment</option>
+              <option value="notify_user">Notify user</option>
             </SelectBox>
           </label>
           {action === "webhook" ? (
@@ -306,7 +427,7 @@ export function WebhookAutomationPanel({
                 ))}
               </SelectBox>
             </label>
-          ) : (
+          ) : action === "set_status" ? (
             <>
               <Input label="Target status name" value={status} maxLength={64} required onChange={(e) => setStatus(e.target.value)} />
               {trigger === "issue.status_changed" && (
@@ -318,6 +439,53 @@ export function WebhookAutomationPanel({
                 />
               )}
             </>
+          ) : action === "assign_user" || action === "notify_user" ? (
+            <>
+              <label className="block text-xs font-semibold text-foreground space-y-1.5">
+                <span>{action === "assign_user" ? "Assignee" : "Recipient"}</span>
+                <SelectBox
+                  fullWidth
+                  aria-label={action === "assign_user" ? "Target assignee" : "Notification recipient"}
+                  value={targetUserId}
+                  required
+                  onChange={(e) => setTargetUserId(e.target.value)}
+                >
+                  <option value="">Choose member…</option>
+                  {members.data?.map((m) => (
+                    <option key={m.user_id} value={m.user_id}>
+                      {m.name} ({m.email})
+                    </option>
+                  ))}
+                </SelectBox>
+              </label>
+              {action === "notify_user" && (
+                <Input
+                  label="Notification message (optional)"
+                  placeholder="e.g. High-priority issue needs triage"
+                  value={notifyMessage}
+                  maxLength={240}
+                  onChange={(e) => setNotifyMessage(e.target.value)}
+                />
+              )}
+            </>
+          ) : action === "add_label" ? (
+            <Input
+              label="Label name"
+              placeholder="e.g. triage"
+              value={targetLabel}
+              maxLength={64}
+              required
+              onChange={(e) => setTargetLabel(e.target.value)}
+            />
+          ) : (
+            <Input
+              label="Comment text"
+              placeholder="e.g. Automatically flagged for review."
+              value={commentBody}
+              maxLength={500}
+              required
+              onChange={(e) => setCommentBody(e.target.value)}
+            />
           )}
           <Button type="submit" size="sm" className="sm:col-span-2 sm:w-fit">
             Add rule
@@ -327,6 +495,65 @@ export function WebhookAutomationPanel({
           Status names must match a status in the issue’s project. Moves made by rules can trigger further rules (up to 3 levels).
         </p>
       </fieldset>
+
+      <div className="space-y-2 border-t border-border/75 pt-4">
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="text-sm font-semibold">Recent execution log</h4>
+          <button
+            type="button"
+            className="text-xs text-primary underline"
+            onClick={() => void executions.refetch()}
+          >
+            Refresh
+          </button>
+        </div>
+        {executions.isPending ? (
+          <p className="text-xs text-muted-foreground">Loading execution log…</p>
+        ) : executions.isError ? (
+          <p className="text-xs text-destructive">Could not load execution log.</p>
+        ) : !executions.data?.length ? (
+          <p className="text-xs text-muted-foreground">No automation executions recorded yet.</p>
+        ) : (
+          <div className="max-h-64 overflow-auto rounded-lg border border-border">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead className="sticky top-0 bg-secondary/60 text-muted-foreground">
+                <tr>
+                  <th className="px-3 py-2 font-medium">Rule</th>
+                  <th className="px-3 py-2 font-medium">Trigger</th>
+                  <th className="px-3 py-2 font-medium">Action</th>
+                  <th className="px-3 py-2 font-medium">Status</th>
+                  <th className="px-3 py-2 font-medium">Message</th>
+                  <th className="px-3 py-2 font-medium">Time</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/70">
+                {executions.data.map((exec) => (
+                  <tr key={exec.id}>
+                    <td className="px-3 py-2 font-medium">{exec.rule_name}</td>
+                    <td className="px-3 py-2 font-mono text-[11px]">{exec.trigger}</td>
+                    <td className="px-3 py-2 font-mono text-[11px]">{exec.action_type}</td>
+                    <td className="px-3 py-2">
+                      <span
+                        className={
+                          exec.status === "success" || exec.status === "succeeded"
+                            ? "rounded-full bg-emerald-500/15 px-2 py-0.5 font-medium text-emerald-600 dark:text-emerald-400"
+                            : "rounded-full bg-destructive/15 px-2 py-0.5 font-medium text-destructive"
+                        }
+                      >
+                        {exec.status}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 text-muted-foreground">{exec.message || "—"}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
+                      {new Date(exec.created_at).toLocaleString()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </section>
   );
 }
