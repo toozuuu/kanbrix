@@ -81,6 +81,11 @@ pub async fn bulk_update_issues(
             "Viewers cannot bulk edit issues".into(),
         ));
     }
+    if req.archive && role != "Owner" {
+        return Err(AppError::Forbidden(
+            "Only workspace owners can delete issues".into(),
+        ));
+    }
 
     if let Some(ref priority) = req.priority {
         if !matches!(

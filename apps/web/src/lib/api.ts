@@ -595,6 +595,10 @@ export const api = {
       request<void>(`/issues/${issueId}/links/${linkId}`, {
         method: "DELETE",
       }),
+    removeSubtask: (issueId: string, subtaskId: string) =>
+      request<void>(`/issues/${issueId}/subtasks/${subtaskId}`, {
+        method: "DELETE",
+      }),
     bulkUpdate: (
       projectId: string,
       body: {

@@ -6,11 +6,12 @@ import { IssueDetailModal } from "./IssueDetailModal";
 import { api } from "../../lib/api";
 import type { Issue, WorkspaceMember } from "../../types";
 
+let mockRole: "Owner" | "Admin" | "Member" | "Viewer" = "Member";
 vi.mock("../../context/AuthContext", () => ({
   useAuth: () => ({ user: { id: "author", name: "Author" } }),
 }));
 vi.mock("../../context/WorkspaceContext", () => ({
-  useWorkspace: () => ({ currentWorkspace: { id: "workspace", role: "Member" } }),
+  useWorkspace: () => ({ currentWorkspace: { id: "workspace", role: mockRole } }),
 }));
 vi.mock("../../context/useConfiguration", () => ({ useConfiguration: () => ({}) }));
 vi.mock("../../context/useIssueForm", () => ({ useIssueForm: () => undefined }));
@@ -50,6 +51,7 @@ describe("issue detail editors", () => {
   });
 
   beforeEach(() => {
+    mockRole = "Member";
     vi.spyOn(api.sprints, "list").mockResolvedValue([]);
     vi.spyOn(api.workspaces, "members").mockResolvedValue([member]);
     vi.spyOn(api.projects.docs, "list").mockResolvedValue([]);
@@ -97,6 +99,54 @@ describe("issue detail editors", () => {
       description: expect.stringContaining('<span data-mention-id="member">@Ada Lee</span>'),
     }));
     expect(onUpdated).toHaveBeenCalled();
+  });
+
+  it("enters edit mode on clicking Edit issue without reusing the button as submit, and saves changes", async () => {
+    const update = vi.spyOn(api.issues, "update").mockImplementation(async (_id, fields) => ({
+      ...issue, title: fields.title ?? issue.title,
+    }));
+    const onUpdated = renderIssue();
+    const editButton = screen.getByRole("button", { name: "Edit issue" });
+    fireEvent.click(editButton);
+
+    // Must not reuse the clicked button DOM node as the Save submit button
+    expect(editButton.isConnected).toBe(false);
+    const titleInput = screen.getByLabelText("Title");
+    expect(titleInput).toHaveValue(issue.title);
+    fireEvent.change(titleInput, { target: { value: "Updated ticket" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Save" })[0]);
+
+    await waitFor(() => expect(update).toHaveBeenCalledWith(issue.id, { title: "Updated ticket" }));
+    expect(onUpdated).toHaveBeenCalled();
+  });
+
+  it("only allows workspace owners to delete a ticket", async () => {
+    const remove = vi.spyOn(api.issues, "delete").mockResolvedValue(undefined);
+    const { unmount } = render(
+      <MemoryRouter>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <IssueDetailModal isOpen issue={issue} statuses={[]} onClose={vi.fn()}
+            onIssueUpdated={vi.fn()} onIssueDeleted={vi.fn()} />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole("button", { name: "Delete issue" })).not.toBeInTheDocument();
+    unmount();
+
+    mockRole = "Owner";
+    const onDeleted = vi.fn();
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <IssueDetailModal isOpen issue={issue} statuses={[]} onClose={vi.fn()}
+            onIssueUpdated={vi.fn()} onIssueDeleted={onDeleted} />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete issue" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete issue" })[1]);
+    await waitFor(() => expect(remove).toHaveBeenCalledWith(issue.id));
+    expect(onDeleted).toHaveBeenCalled();
   });
 
   it("highlights the linked comment when comments load", async () => {

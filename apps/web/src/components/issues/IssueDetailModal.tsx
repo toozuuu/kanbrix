@@ -134,6 +134,7 @@ export function IssueDetailModal({
   const role = currentWorkspace?.role;
   const canComment = !!role && role !== "Viewer";
   const canEditIssues = canComment && (role === "Owner" || !restrictions?.[role]?.includes("edit_issues"));
+  const canDeleteIssues = role === "Owner";
   const canManageIntegrations = role === "Owner" || (role === "Admin" &&
     !restrictions?.[role]?.some(permission => permission === "manage_integrations" || permission === "manage_settings"));
   const projectId = issue?.project_id;
@@ -562,28 +563,18 @@ export function IssueDetailModal({
                   </>
                 )}
                 {draft ? (
-                  <>
-                    <Button type="submit" size="sm" isLoading={isUpdating}>
+                  <React.Fragment key="editing-actions">
+                    <Button key="save-issue" type="submit" size="sm" isLoading={isUpdating}>
                       {"Save"}
                     </Button>
-                    <Button type="button" variant="outline" size="sm" onClick={cancelEditing}>
+                    <Button key="cancel-edit" type="button" variant="outline" size="sm" onClick={cancelEditing}>
                       {"Cancel"}
                     </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => setConfirmDelete(true)}
-                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                      title="Delete issue"
-                      aria-label="Delete issue"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </>
+                  </React.Fragment>
                 ) : (
-                  <>
+                  <React.Fragment key="viewing-actions">
                     <Button
+                      key="edit-issue"
                       type="button"
                       size="sm"
                       className="gap-1.5"
@@ -626,7 +617,7 @@ export function IssueDetailModal({
                         </Button>
                       </>
                     )}
-                  </>
+                  </React.Fragment>
                 )}
                 <Button
                   type="button"
@@ -645,6 +636,20 @@ export function IssueDetailModal({
                   <Link2 className="h-4 w-4" aria-hidden="true" />
                   {"Copy issue link"}
                 </Button>
+                {canDeleteIssues && (
+                  <Button
+                    key="delete-issue"
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setConfirmDelete(true)}
+                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    title="Delete issue"
+                    aria-label="Delete issue"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                )}
               </div>
             </div>
             {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
@@ -707,7 +712,7 @@ export function IssueDetailModal({
               </section>
 
               <section className="space-y-4">
-                <Attachments issue={issue.id} readOnly={!draft} />
+                <Attachments issue={issue.id} readOnly={!canEditIssues} />
                 <IssueRelationsPanel
                   issue={issue}
                   statuses={statuses}

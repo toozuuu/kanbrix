@@ -42,6 +42,7 @@ export function IssueRelationsPanel({
   const [linkType, setLinkType] = useState("relates_to");
   const [addingLink, setAddingLink] = useState(false);
   const [removingLink, setRemovingLink] = useState<string>();
+  const [removingSubtask, setRemovingSubtask] = useState<string>();
 
   const defaultStatusId = statuses[0]?.id ?? issue.status_id;
   const types = config?.types ?? [];
@@ -112,10 +113,27 @@ export function IssueRelationsPanel({
     try {
       await api.issues.removeLink(issue.id, linkId);
       await client.invalidateQueries({ queryKey: ["issue-relations"] });
+      onChanged();
+      toast("Link removed", "success");
     } catch (err) {
       toast(err instanceof Error ? err.message : "Failed to remove link", "error");
     } finally {
       setRemovingLink(undefined);
+    }
+  }
+
+  async function handleRemoveSubtask(subtaskId: string) {
+    if (readOnly || removingSubtask) return;
+    setRemovingSubtask(subtaskId);
+    try {
+      await api.issues.removeSubtask(issue.id, subtaskId);
+      await client.invalidateQueries({ queryKey: ["issue-relations"] });
+      onChanged();
+      toast("Subtask removed", "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Failed to remove subtask", "error");
+    } finally {
+      setRemovingSubtask(undefined);
     }
   }
 
@@ -166,9 +184,24 @@ export function IssueRelationsPanel({
                   <span className="font-mono text-primary shrink-0">{st.identifier}</span>
                   <span className="truncate font-medium">{st.title}</span>
                 </Link>
-                <span className="max-w-[40%] shrink-0 truncate rounded bg-secondary px-1.5 py-0.5 text-[11px] text-muted-foreground" title={st.status_name}>
-                  {st.status_name}
-                </span>
+                <div className="flex max-w-[50%] shrink-0 items-center gap-2">
+                  <span className="min-w-0 truncate rounded bg-secondary px-1.5 py-0.5 text-[11px] text-muted-foreground" title={st.status_name}>
+                    {st.status_name}
+                  </span>
+                  {!readOnly && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      aria-label={`Remove subtask ${st.identifier}`}
+                      disabled={!!removingSubtask}
+                      onClick={() => void handleRemoveSubtask(st.id)}
+                      className="text-muted-foreground hover:text-destructive"
+                    >
+                      <X className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  )}
+                </div>
               </li>
             ))}
           </ul>

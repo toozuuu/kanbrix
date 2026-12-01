@@ -1023,15 +1023,10 @@ pub async fn delete_issue(
     .map_err(AppError::DatabaseError)?
     .ok_or_else(|| AppError::NotFound("Issue not found".into()))?;
 
-    crate::domain::workspaces::configuration::permit(
-        &state.pool,
-        existing.workspace_id,
-        &existing.role,
-        "edit_issues",
-    )
-    .await?;
-    if existing.role == "Viewer" {
-        return Err(AppError::Forbidden("Viewers cannot delete issues".into()));
+    if existing.role != "Owner" {
+        return Err(AppError::Forbidden(
+            "Only workspace owners can delete issues".into(),
+        ));
     }
 
     sqlx::query!(

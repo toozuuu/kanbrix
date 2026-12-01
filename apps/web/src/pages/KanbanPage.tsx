@@ -801,17 +801,19 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
               <option key={m.user_id} value={m.user_id}>{m.name}</option>
             ))}
           </SelectBox>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={bulkBusy}
-            onClick={() => void runBulkAction({ archive: true }, "Issues archived")}
-            className="gap-1.5 text-destructive hover:text-destructive"
-          >
-            <Archive className="h-3.5 w-3.5" aria-hidden="true" />
-            Archive
-          </Button>
+          {currentWorkspace?.role === "Owner" && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={bulkBusy}
+              onClick={() => void runBulkAction({ archive: true }, "Issues archived")}
+              className="gap-1.5 text-destructive hover:text-destructive"
+            >
+              <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+              Archive
+            </Button>
+          )}
           <Button
             type="button"
             size="sm"

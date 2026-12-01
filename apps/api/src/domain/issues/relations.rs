@@ -244,3 +244,30 @@ pub async fn remove_link(
 
     Ok(StatusCode::NO_CONTENT)
 }
+
+pub async fn remove_subtask(
+    user: AuthenticatedUser,
+    Path((issue_id, subtask_id)): Path<(Uuid, Uuid)>,
+    State(state): State<AppState>,
+) -> Result<StatusCode, AppError> {
+    let (ws, role) = ensure_issue_access(&state.pool, issue_id, user.id).await?;
+    crate::domain::workspaces::configuration::permit(&state.pool, ws, &role, "edit_issues").await?;
+    if role == "Viewer" {
+        return Err(AppError::Forbidden("Viewers cannot modify subtasks".into()));
+    }
+
+    let result = sqlx::query(
+        "UPDATE issues SET parent_issue_id = NULL, updated_at = NOW() WHERE id = $1 AND parent_issue_id = $2 AND archived_at IS NULL",
+    )
+    .bind(subtask_id)
+    .bind(issue_id)
+    .execute(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    if result.rows_affected() == 0 {
+        return Err(AppError::NotFound("Subtask not found on this issue".into()));
+    }
+
+    Ok(StatusCode::NO_CONTENT)
+}

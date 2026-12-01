@@ -50,6 +50,10 @@ pub fn routes() -> Router<AppState> {
             delete(relations::remove_link),
         )
         .route(
+            "/{issue_id}/subtasks/{subtask_id}",
+            delete(relations::remove_subtask),
+        )
+        .route(
             "/{issue_id}/interactions",
             get(interactions::get_interactions),
         )
