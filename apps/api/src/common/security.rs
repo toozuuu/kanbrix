@@ -96,11 +96,24 @@ fn normalize_origin(value: &str) -> &str {
     value.trim().trim_end_matches('/')
 }
 
-fn loopback_port(value: &str) -> Option<Option<u16>> {
-    let url = reqwest::Url::parse(value).ok()?;
-    (url.scheme() == "http"
-        && matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]")))
-    .then(|| url.port_or_known_default())
+fn is_loopback_origin(value: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(value) else {
+        return false;
+    };
+    matches!(url.scheme(), "http" | "https")
+        && matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
+}
+
+/// Browser origins permitted by the configured client allowlist. Development
+/// additionally accepts loopback hosts, so Vite may use another local port.
+pub fn is_allowed_browser_origin(origin: &str, client_origin: &str, development: bool) -> bool {
+    let origin = normalize_origin(origin);
+    let configured = client_origin
+        .split(',')
+        .map(normalize_origin)
+        .filter(|value| !value.is_empty());
+
+    configured.clone().any(|value| origin == value) || (development && is_loopback_origin(origin))
 }
 
 fn origin_matches_host(request: &Request, candidate: &str) -> bool {
@@ -161,23 +174,9 @@ fn origin_matches(request: &Request, client_origin: &str) -> bool {
 }
 
 fn origin_matches_env(request: &Request, client_origin: &str, development: bool) -> bool {
-    let allowed: Vec<&str> = client_origin
-        .split(',')
-        .map(normalize_origin)
-        .filter(|s| !s.is_empty())
-        .collect();
-
     let matches_allowed = |candidate: &str| {
-        let candidate = normalize_origin(candidate);
-        if allowed.iter().any(|a| candidate == *a) {
+        if is_allowed_browser_origin(candidate, client_origin, development) {
             return true;
-        }
-        if development {
-            if let Some(port) = loopback_port(candidate) {
-                if allowed.iter().any(|a| loopback_port(a) == Some(port)) {
-                    return true;
-                }
-            }
         }
         origin_matches_host(request, candidate)
     };
@@ -200,10 +199,10 @@ fn origin_matches_env(request: &Request, client_origin: &str, development: bool)
                 return true;
             }
         }
-        return allowed.iter().any(|a| {
-            referer == *a
+        return client_origin.split(',').map(normalize_origin).any(|a| {
+            referer == a
                 || referer
-                    .strip_prefix(*a)
+                    .strip_prefix(a)
                     .is_some_and(|rest| rest.starts_with('/'))
         });
     }
@@ -319,14 +318,14 @@ mod tests {
     }
 
     #[test]
-    fn origin_matches_allows_loopback_in_dev_trailing_slash_and_same_host() {
+    fn origin_matches_allows_loopback_in_dev_and_same_host() {
         assert!(super::origin_matches_env(
-            &post_with_header(Some(header::ORIGIN), Some("http://127.0.0.1:5173")),
+            &post_with_header(Some(header::ORIGIN), Some("http://127.0.0.1:4173")),
             "http://localhost:5173/",
             true
         ));
         assert!(!super::origin_matches_env(
-            &post_with_header(Some(header::ORIGIN), Some("http://127.0.0.1:5173")),
+            &post_with_header(Some(header::ORIGIN), Some("http://127.0.0.1:4173")),
             "http://localhost:5173/",
             false
         ));
@@ -342,6 +341,25 @@ mod tests {
             &same_host,
             "http://localhost:5173",
             false
+        ));
+    }
+
+    #[test]
+    fn browser_origin_allowlist_preserves_production_boundaries() {
+        assert!(super::is_allowed_browser_origin(
+            "http://localhost:4173",
+            "http://localhost:5173",
+            true
+        ));
+        assert!(!super::is_allowed_browser_origin(
+            "http://localhost:4173",
+            "http://localhost:5173",
+            false
+        ));
+        assert!(!super::is_allowed_browser_origin(
+            "https://evil.example",
+            "http://localhost:5173",
+            true
         ));
     }
 }

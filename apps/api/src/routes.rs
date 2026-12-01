@@ -7,7 +7,7 @@ use axum::{
     Json, Router,
 };
 use serde_json::json;
-use tower_http::cors::CorsLayer;
+use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::trace::TraceLayer;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
@@ -86,14 +86,18 @@ use crate::{
 pub struct ApiDoc;
 
 pub fn create_router(state: AppState) -> Router {
+    let client_origin = state.config.client_origin.clone();
+    let development = state.config.app_env.eq_ignore_ascii_case("development");
     let cors = CorsLayer::new()
-        .allow_origin(
-            state
-                .config
-                .client_origin
-                .parse::<HeaderValue>()
-                .unwrap_or_else(|_| HeaderValue::from_static("http://localhost:5173")),
-        )
+        .allow_origin(AllowOrigin::predicate(move |origin, _request_parts| {
+            origin.to_str().is_ok_and(|value| {
+                crate::common::security::is_allowed_browser_origin(
+                    value,
+                    &client_origin,
+                    development,
+                )
+            })
+        }))
         .allow_methods([
             Method::GET,
             Method::POST,
