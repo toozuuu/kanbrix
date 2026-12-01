@@ -1,0 +1,4 @@
+ARG BASE_IMAGE=postgres:16.16-alpine
+FROM ${BASE_IMAGE}
+
+RUN apk upgrade --no-cache

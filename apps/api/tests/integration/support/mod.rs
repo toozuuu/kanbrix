@@ -32,6 +32,10 @@ pub async fn test_pool() -> PgPool {
 }
 
 pub fn test_router(pool: PgPool) -> Router {
+    test_router_with_backup_admin(pool, None)
+}
+
+pub fn test_router_with_backup_admin(pool: PgPool, backup_admin_user_id: Option<Uuid>) -> Router {
     let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL is set by CI");
     let config = AppConfig {
         app_env: "test".into(),
@@ -41,6 +45,7 @@ pub fn test_router(pool: PgPool) -> Router {
         database_url,
         session_ttl_hours: 1,
         cookie_secure: false,
+        backup_admin_user_id,
     };
     create_router(AppState::new(pool, config))
 }

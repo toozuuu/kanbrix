@@ -67,8 +67,13 @@
     "postcss": "^8.4.38",
     "tailwindcss": "^3.4.3",
     "typescript": "^5.4.5",
-    "vite": "^5.2.11",
-    "vitest": "^3.2.7",
+    "vite": "^6.4.6",
+    "vitest": "^4.1.12",
     "ws": "^8.23.0"
+  },
+  "overrides": {
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": "^6.1.5"
+    }
   }
 }

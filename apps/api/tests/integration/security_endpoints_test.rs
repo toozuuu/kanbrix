@@ -1,4 +1,6 @@
-use super::support::{add_session, cleanup, fixture, test_pool, test_router};
+use super::support::{
+    add_session, cleanup, fixture, test_pool, test_router, test_router_with_backup_admin,
+};
 use axum::{
     body::Body,
     http::{header, Method, Request, StatusCode},
@@ -23,6 +25,54 @@ fn cookie_request(uri: String, token: &str) -> Request<Body> {
         .header("cookie", format!("rusttrack_session={token}"))
         .body(Body::empty())
         .unwrap()
+}
+
+#[tokio::test]
+async fn instance_backups_require_explicit_instance_authorization() {
+    let pool = test_pool().await;
+    let owner = fixture(&pool, "Owner").await;
+    let operator = fixture(&pool, "Viewer").await;
+    let app = test_router_with_backup_admin(pool.clone(), Some(operator.user_id));
+    for (method, path, body) in [
+        (Method::GET, "/settings".to_owned(), ""),
+        (
+            Method::PUT,
+            "/settings".to_owned(),
+            r#"{"enabled":false,"interval_hours":24,"retention_count":7}"#,
+        ),
+        (Method::GET, String::new(), ""),
+        (Method::POST, String::new(), ""),
+        (Method::GET, format!("/{}/download", Uuid::nil()), ""),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(format!("/api/v1/system/backups{path}"))
+                    .header(header::AUTHORIZATION, format!("Bearer {}", owner.token))
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(body))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+    let request = || bearer_request("/api/v1/system/backups/settings".into(), &operator.token);
+    assert_eq!(
+        app.oneshot(request()).await.unwrap().status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        test_router(pool.clone())
+            .oneshot(request())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    cleanup(&pool, &[owner, operator]).await;
 }
 
 #[tokio::test]

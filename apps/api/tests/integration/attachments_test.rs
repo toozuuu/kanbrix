@@ -82,6 +82,7 @@ fn build_test_router() -> axum::Router {
         database_url: "postgres://localhost/kanbrix_test".into(),
         session_ttl_hours: 1,
         cookie_secure: false,
+        backup_admin_user_id: None,
     };
     create_router(AppState::new(pool, config))
 }

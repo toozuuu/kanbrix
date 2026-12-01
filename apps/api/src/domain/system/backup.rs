@@ -56,21 +56,12 @@ fn uploads_root() -> PathBuf {
         .into()
 }
 
-async fn require_admin(pool: &PgPool, user_id: Uuid) -> Result<(), AppError> {
-    let allowed: bool = sqlx::query_scalar(
-        "SELECT EXISTS(
-            SELECT 1 FROM workspace_members
-            WHERE user_id = $1 AND role IN ('Owner', 'Admin')
-        )",
-    )
-    .bind(user_id)
-    .fetch_one(pool)
-    .await?;
-    if allowed {
+fn require_admin(state: &AppState, user_id: Uuid) -> Result<(), AppError> {
+    if state.config.backup_admin_user_id == Some(user_id) {
         Ok(())
     } else {
         Err(AppError::Forbidden(
-            "Owner or Admin access required for backups".into(),
+            "Instance backup administrator access required".into(),
         ))
     }
 }
@@ -150,7 +141,7 @@ async fn read_settings(
     user: AuthenticatedUser,
     State(state): State<AppState>,
 ) -> Result<Json<BackupSettings>, AppError> {
-    require_admin(&state.pool, user.id).await?;
+    require_admin(&state, user.id)?;
     Ok(Json(load_settings(&state.pool).await?))
 }
 
@@ -159,7 +150,7 @@ async fn update_settings(
     State(state): State<AppState>,
     Json(body): Json<UpdateBackupSettings>,
 ) -> Result<Json<BackupSettings>, AppError> {
-    require_admin(&state.pool, user.id).await?;
+    require_admin(&state, user.id)?;
     if ![6, 12, 24, 168].contains(&body.interval_hours) {
         return Err(AppError::BadRequest(
             "Interval must be 6, 12, 24, or 168 hours".into(),
@@ -199,7 +190,7 @@ async fn list_backups(
     user: AuthenticatedUser,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<BackupRecord>>, AppError> {
-    require_admin(&state.pool, user.id).await?;
+    require_admin(&state, user.id)?;
     let rows = sqlx::query_as(
         "SELECT id, created_at, finished_at, created_by, trigger, status, filename, size_bytes, error
          FROM system_backups
@@ -215,7 +206,7 @@ async fn run_backup(
     user: AuthenticatedUser,
     State(state): State<AppState>,
 ) -> Result<(StatusCode, Json<BackupRecord>), AppError> {
-    require_admin(&state.pool, user.id).await?;
+    require_admin(&state, user.id)?;
     let running: bool =
         sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM system_backups WHERE status = 'running')")
             .fetch_one(&state.pool)
@@ -238,7 +229,7 @@ async fn download_backup(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
 ) -> Result<Response, AppError> {
-    require_admin(&state.pool, user.id).await?;
+    require_admin(&state, user.id)?;
     let row: (String, String, String) = sqlx::query_as(
         "SELECT status, filename, storage_key
          FROM system_backups

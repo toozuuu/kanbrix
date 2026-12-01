@@ -1,11 +1,19 @@
 name: kanbrix-production
 services:
   redis:
-    image: redis:7-alpine
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.service
+      args:
+        BASE_IMAGE: redis:7.4.12-alpine
     restart: unless-stopped
     command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
   postgres:
-    image: postgres:16-alpine
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.service
+      args:
+        BASE_IMAGE: postgres:16.16-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: rusttrack
@@ -39,6 +47,7 @@ services:
       STORAGE_BACKEND: local
       STORAGE_LOCAL_PATH: /app/uploads
       BACKUP_LOCAL_PATH: /app/backups
+      KANBRIX_BACKUP_ADMIN_USER_ID: ${KANBRIX_BACKUP_ADMIN_USER_ID:-}
     volumes:
       - api_uploads:/app/uploads
       - api_backups:/app/backups

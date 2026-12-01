@@ -3,6 +3,7 @@ import json
 import os
 import re
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 from playwright.sync_api import sync_playwright, expect
 
@@ -230,12 +231,20 @@ with sync_playwright() as playwright:
     with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith(base + "/invitations")) as sent:
         invite.get_by_role("button", name="Send Invitation").click()
     assert sent.value.ok, sent.value.text()
-    assert sent.value.json()["notified_existing_user"]
-    expect(invite.get_by_text("The invite appears in their Notifications", exact=False)).to_be_visible()
+    link = sent.value.json()["invitation_link"]
+    expect(invite.get_by_label("Invitation link")).to_have_value(link)
     invite.get_by_role("button", name="Done").click()
     expect(invite).not_to_be_visible()
 
     invitee_page = member.new_page()
+    invitee_page.goto(link)
+    fragment = urlsplit(link).fragment
+    sign_in_link = invitee_page.get_by_role("link", name="Sign In", exact=True)
+    expect(sign_in_link).to_have_attribute("href", "/login#" + fragment)
+    signed_in = member.request.post("/api/v1/auth/login", data={
+        "email": email, "password": password, "invitation_token": parse_qs(fragment)["invite"][0],
+    })
+    assert signed_in.ok, signed_in.text()
     invitee_page.goto("/dashboard")
     invitee_page.get_by_role("button", name="Notifications", exact=True).click()
     accept = invitee_page.get_by_role("button", name="Accept", exact=True)

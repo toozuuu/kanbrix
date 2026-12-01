@@ -77,7 +77,9 @@ sudo systemctl reload caddy
 
 ## 3. Back up and restore
 
-Owners and admins can also enable **Settings → System → Instance backups** for scheduled or on-demand archives (Postgres custom dump + uploads tarball) downloadable from the UI. Keep a protected off-server copy of those downloads. In-app restore is not provided; use the ops restore steps below on a fresh host.
+To manage **Settings → System → Instance backups**, set `KANBRIX_BACKUP_ADMIN_USER_ID` to the trusted operator's account UUID and restart the API. The operator can obtain their account UUID from `GET /api/v1/auth/me` while signed in. Backup controls are disabled when the variable is empty. The archives contain the entire instance database and uploads, so keep a protected off-server copy and use the restore steps below on a fresh host.
+
+Invitees must open their invitation link before signing in or registering. Reissue invitations delivered without a link. Custom email webhooks must use HTTPS and resolve to public addresses. Mailgun accepts the official US, EU, and AU API origins.
 
 For production, keep the database, attachments, private environment file and deployed Git revision together. The commands below use the `kb` function from step 2B. Run during a maintenance window. Stopping the API pauses writes so the database and files represent the same point in time.
 
@@ -122,7 +124,8 @@ Record the running revision and take a backup first. From a clean deployment che
 
 ```sh
 git pull --ff-only
-kb up -d --build
+kb build --pull --no-cache
+kb up -d
 kb ps
 kb logs --tail=100 api
 ```

@@ -832,9 +832,9 @@ export function SettingsPage() {
                 ))}
               </dl>
             </SettingsPanel>
-            {canManage ? (
+            {user ? (
               <SettingsPanel>
-                <BackupSettings />
+                <BackupSettings userId={user.id} />
               </SettingsPanel>
             ) : null}
           </div>

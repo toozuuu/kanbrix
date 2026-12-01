@@ -33,7 +33,7 @@ export function RegisterPage() {
     try {
       setIsLoading(true);
       await register(name, email, password, invitationToken);
-      toast(invitationToken ? "Account created and workspace joined." : "Account created successfully!", "success");
+      toast(invitationToken ? "Account created. Open Notifications to respond to the invitation." : "Account created successfully!", "success");
       navigate(issueReturnPath(state), { replace: true });
     } catch (err: any) {
       toast(err.message || "Registration failed", "error");

@@ -1,5 +1,6 @@
 use crate::common::auth::{verify_workspace_membership, AuthenticatedUser};
 use crate::common::error::AppError;
+use crate::common::outbound::pin_public_destination;
 use crate::common::state::AppState;
 use axum::{
     extract::{Path, State},
@@ -9,10 +10,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap};
-use std::{
-    net::{IpAddr, SocketAddr},
-    time::Duration,
-};
+use std::time::Duration;
 use uuid::Uuid;
 
 #[derive(Deserialize)]
@@ -254,80 +252,14 @@ async fn jira_client_for_url(
             "Jira destination is not approved for this workspace".into(),
         ));
     }
-    let host = url.host_str().expect("validated host").to_owned();
-    let port = url
-        .port_or_known_default()
-        .expect("http(s) has a default port");
-    let addresses: Vec<SocketAddr> = if let Ok(ip) = host.parse::<IpAddr>() {
-        vec![SocketAddr::new(ip, port)]
-    } else {
-        tokio::net::lookup_host((host.as_str(), port))
-            .await
-            .map_err(|_| AppError::BadRequest("Could not resolve Jira host".into()))?
-            .collect()
-    };
-    if addresses.is_empty() {
-        return Err(AppError::BadRequest(
-            "Jira host did not resolve to an address".into(),
-        ));
-    }
-    if addresses
-        .iter()
-        .any(|address| !is_public_destination(address.ip()))
-    {
-        return Err(AppError::Forbidden(
-            "Jira destination must resolve only to public addresses".into(),
-        ));
-    }
-    let client = build_jira_http_client(&host, addresses[0])?;
+    let client = pin_public_destination(
+        &url,
+        reqwest::Client::builder()
+            .timeout(Duration::from_secs(15))
+            .user_agent("Kanbrix-Sync/1.0"),
+    )
+    .await?;
     Ok((url.as_str().trim_end_matches('/').to_owned(), client))
-}
-
-fn build_jira_http_client(host: &str, address: SocketAddr) -> Result<reqwest::Client, AppError> {
-    reqwest::Client::builder()
-        .timeout(Duration::from_secs(15))
-        .user_agent("Kanbrix-Sync/1.0")
-        .redirect(reqwest::redirect::Policy::none())
-        .no_proxy()
-        .resolve(host, address)
-        .build()
-        .map_err(|_| AppError::Internal("Failed to initialize Jira HTTP client".into()))
-}
-
-fn is_public_destination(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(ip) => {
-            let [a, b, c, _] = ip.octets();
-            !(a == 0
-                || a == 10
-                || a == 127
-                || a >= 224
-                || (a == 100 && (64..=127).contains(&b))
-                || (a == 169 && b == 254)
-                || (a == 172 && (16..=31).contains(&b))
-                || (a == 192
-                    && (b == 168
-                        || (b == 0 && c == 0)
-                        || (b == 0 && c == 2)
-                        || (b == 88 && c == 99)))
-                || (a == 198 && ((b == 18 || b == 19) || (b == 51 && c == 100)))
-                || (a == 203 && b == 0 && c == 113))
-        }
-        IpAddr::V6(ip) => {
-            if let Some(mapped) = ip.to_ipv4_mapped() {
-                return is_public_destination(IpAddr::V4(mapped));
-            }
-            let segments = ip.segments();
-            // Only global-unicast space (2000::/3) can be a public destination.
-            (segments[0] & 0xe000) == 0x2000
-                && !(segments[0] == 0x2001 && (segments[1] <= 0x01ff || segments[1] == 0x0db8))
-                // Documentation prefix 3fff::/20 is not a public destination.
-                && !(segments[0] == 0x3fff && (segments[1] & 0xf000) == 0)
-                && segments[0] != 0x2002
-                && !ip.is_unique_local()
-                && !ip.is_unicast_link_local()
-        }
-    }
 }
 
 async fn preview_jira_with_client(
@@ -1460,13 +1392,13 @@ mod jira_tests {
             "3fff:0fff:ffff:ffff:ffff:ffff:ffff:ffff",
         ] {
             assert!(
-                !is_public_destination(ip.parse().unwrap()),
+                !crate::common::outbound::is_public_destination(ip.parse().unwrap()),
                 "{ip} must be blocked"
             );
         }
         for ip in ["8.8.8.8", "1.1.1.1", "2606:4700:4700::1111"] {
             assert!(
-                is_public_destination(ip.parse().unwrap()),
+                crate::common::outbound::is_public_destination(ip.parse().unwrap()),
                 "{ip} should be allowed"
             );
         }
@@ -1545,7 +1477,12 @@ mod jira_tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address: SocketAddr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-        let client = build_jira_http_client("jira-test.invalid", address).unwrap();
+        let client = crate::common::outbound::build_pinned_client(
+            "jira-test.invalid",
+            address,
+            reqwest::Client::builder(),
+        )
+        .unwrap();
         let response = client
             .get(format!("http://jira-test.invalid:{}/start", address.port()))
             .bearer_auth("fixture-secret")

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, HardDrive, Play } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api } from "../../lib/api";
+import { ApiError, api } from "../../lib/api";
 import { Button } from "../ui/Button";
 import { SelectBox } from "../ui/SelectBox";
 import { useToast } from "../ui/Toast";
@@ -18,16 +18,18 @@ function formatWhen(value?: string | null) {
   return new Date(value).toLocaleString();
 }
 
-export function BackupSettings() {
+export function BackupSettings({ userId }: { userId: string }) {
   const client = useQueryClient();
   const { toast } = useToast();
   const settingsQuery = useQuery({
-    queryKey: ["system-backup-settings"],
+    queryKey: ["system-backup-settings", userId],
     queryFn: () => api.systemBackups.settings(),
+    retry: (count, error) => !(error instanceof ApiError && error.status === 403) && count < 3,
   });
   const backupsQuery = useQuery({
-    queryKey: ["system-backups"],
+    queryKey: ["system-backups", userId],
     queryFn: () => api.systemBackups.list(),
+    enabled: settingsQuery.isSuccess,
     refetchInterval: query =>
       query.state.data?.some(item => item.status === "running") ? 3000 : false,
   });
@@ -51,7 +53,7 @@ export function BackupSettings() {
         retention_count: retentionCount,
       }),
     onSuccess: data => {
-      client.setQueryData(["system-backup-settings"], data);
+      client.setQueryData(["system-backup-settings", userId], data);
       toast("Backup schedule saved", "success");
     },
     onError: (error: Error) => toast(error.message || "Could not save backup settings", "error"),
@@ -91,7 +93,9 @@ export function BackupSettings() {
   if (settingsQuery.isError) {
     return (
       <p className="text-sm text-muted-foreground">
-        Backup controls are available to workspace owners and admins.
+        {settingsQuery.error instanceof ApiError && settingsQuery.error.status === 403
+          ? "Backup controls are available to the instance backup administrator."
+          : "Could not load backup settings."}
       </p>
     );
   }
