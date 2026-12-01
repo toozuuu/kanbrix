@@ -38,31 +38,37 @@ pub async fn list_sessions(
 ) -> Result<Json<Vec<SessionSummary>>, AppError> {
     let current_hash = session_cookie_value(&jar).map(|value| hash_token(&value));
 
-    let rows: Vec<(Uuid, DateTime<Utc>, DateTime<Utc>, Option<String>, Option<String>, String)> =
-        sqlx::query_as(
-            r#"
+    let rows: Vec<(
+        Uuid,
+        DateTime<Utc>,
+        DateTime<Utc>,
+        Option<String>,
+        Option<String>,
+        String,
+    )> = sqlx::query_as(
+        r#"
             SELECT id, created_at, expires_at, user_agent, ip_address, token_hash
             FROM sessions
             WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > NOW()
             ORDER BY created_at DESC
             "#,
-        )
-        .bind(user.id)
-        .fetch_all(&state.pool)
-        .await?;
+    )
+    .bind(user.id)
+    .fetch_all(&state.pool)
+    .await?;
 
     Ok(Json(
         rows.into_iter()
-            .map(|(id, created_at, expires_at, user_agent, ip_address, token_hash)| {
-                SessionSummary {
+            .map(
+                |(id, created_at, expires_at, user_agent, ip_address, token_hash)| SessionSummary {
                     id,
                     created_at,
                     expires_at,
                     user_agent,
                     ip_address,
                     current: current_hash.as_ref() == Some(&token_hash),
-                }
-            })
+                },
+            )
             .collect(),
     ))
 }

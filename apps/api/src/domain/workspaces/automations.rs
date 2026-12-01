@@ -168,13 +168,21 @@ pub async fn create(
     Json(r): Json<CreateRule>,
 ) -> Result<Json<AutomationRule>, AppError> {
     admin(&s, ws, u.id).await?;
-    let (name, config) =
-        validate(&s, ws, &r.name, &r.trigger, &r.action_type, &r.action_config).await?;
-    let count: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM workspace_automation_rules WHERE workspace_id = $1")
-            .bind(ws)
-            .fetch_one(&s.pool)
-            .await?;
+    let (name, config) = validate(
+        &s,
+        ws,
+        &r.name,
+        &r.trigger,
+        &r.action_type,
+        &r.action_config,
+    )
+    .await?;
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM workspace_automation_rules WHERE workspace_id = $1",
+    )
+    .bind(ws)
+    .fetch_one(&s.pool)
+    .await?;
     if count >= MAX_RULES {
         return Err(AppError::BadRequest(format!(
             "At most {MAX_RULES} automation rules are allowed"
@@ -281,11 +289,12 @@ pub async fn delete(
     Path((ws, id)): Path<(Uuid, Uuid)>,
 ) -> Result<Json<bool>, AppError> {
     admin(&s, ws, u.id).await?;
-    let n = sqlx::query("DELETE FROM workspace_automation_rules WHERE workspace_id = $1 AND id = $2")
-        .bind(ws)
-        .bind(id)
-        .execute(&s.pool)
-        .await?;
+    let n =
+        sqlx::query("DELETE FROM workspace_automation_rules WHERE workspace_id = $1 AND id = $2")
+            .bind(ws)
+            .bind(id)
+            .execute(&s.pool)
+            .await?;
     if n.rows_affected() == 0 {
         return Err(AppError::NotFound("Automation rule not found".into()));
     }
@@ -367,7 +376,9 @@ async fn process_one(pool: &sqlx::PgPool, client: &reqwest::Client) -> Result<bo
         let cfg_str = |k: &str| config.get(k).and_then(Value::as_str).map(str::to_owned);
         match action.as_str() {
             "webhook" => {
-                let Some(name) = cfg_str("destination") else { continue };
+                let Some(name) = cfg_str("destination") else {
+                    continue;
+                };
                 let Some(dest) = webhooks::resolve(pool, ws, &name).await? else {
                     tracing::warn!("Automation rule {rule_id}: destination '{name}' unavailable");
                     continue;
@@ -387,7 +398,9 @@ async fn process_one(pool: &sqlx::PgPool, client: &reqwest::Client) -> Result<bo
                 }
             }
             "set_status" => {
-                let Some(target) = cfg_str("status") else { continue };
+                let Some(target) = cfg_str("status") else {
+                    continue;
+                };
                 if let Some(expected_from) = cfg_str("from_status") {
                     let actual: Option<String> = match from_status {
                         Some(id) => {

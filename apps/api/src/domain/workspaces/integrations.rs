@@ -229,7 +229,12 @@ pub async fn run(pool: sqlx::PgPool) {
 }
 async fn deliver(pool: &sqlx::PgPool, client: &reqwest::Client) -> Result<(), AppError> {
     use super::webhooks::{send, Resolved};
-    type Db = (String, String, Option<String>, chrono::DateTime<chrono::Utc>);
+    type Db = (
+        String,
+        String,
+        Option<String>,
+        chrono::DateTime<chrono::Utc>,
+    );
     let mut tx = pool.begin().await?;
     // Events go to the named primary destination (DB or env) and to every enabled
     // DB destination that existed when the event was created. `delivered_to` makes
@@ -244,17 +249,17 @@ async fn deliver(pool: &sqlx::PgPool, client: &reqwest::Client) -> Result<(), Ap
         };
         let mut targets: Vec<(String, Option<Resolved>)> = Vec::new();
         if !primary.is_empty() {
-            let resolved = db
-                .iter()
-                .find(|d| d.0 == primary)
-                .map(from_db)
-                .or_else(|| {
-                    destinations()
-                        .ok()?
-                        .remove(&ws)?
-                        .remove(&primary)
-                        .map(|d| Resolved { url: d.url, bearer: d.bearer, trusted: true })
-                });
+            let resolved = db.iter().find(|d| d.0 == primary).map(from_db).or_else(|| {
+                destinations()
+                    .ok()?
+                    .remove(&ws)?
+                    .remove(&primary)
+                    .map(|d| Resolved {
+                        url: d.url,
+                        bearer: d.bearer,
+                        trusted: true,
+                    })
+            });
             targets.push((primary.clone(), resolved));
         }
         for d in db.iter().filter(|d| d.3 <= created_at && d.0 != primary) {

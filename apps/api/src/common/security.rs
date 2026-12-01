@@ -22,7 +22,10 @@ impl RateLimiter {
         let now = Instant::now();
         let mut map = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let entries = map.entry(key.to_owned()).or_default();
-        while entries.front().is_some_and(|at| now.duration_since(*at) > window) {
+        while entries
+            .front()
+            .is_some_and(|at| now.duration_since(*at) > window)
+        {
             entries.pop_front();
         }
         if entries.len() as u32 >= limit {
@@ -87,7 +90,9 @@ fn origin_matches(request: &Request, client_origin: &str) -> bool {
 fn is_auth_path(path: &str) -> bool {
     matches!(
         path,
-        "/api/v1/auth/login" | "/api/v1/auth/register" | "/api/v1/auth/password-reset"
+        "/api/v1/auth/login"
+            | "/api/v1/auth/register"
+            | "/api/v1/auth/password-reset"
             | "/api/v1/auth/password-reset/confirm"
     ) || (path.starts_with("/api/v1/auth/oidc/") && path != "/api/v1/auth/oidc/config")
 }
@@ -126,9 +131,7 @@ pub async fn protect(
         && !has_bearer(&request)
         && !origin_matches(&request, &state.config.client_origin)
     {
-        return Err(AppError::Forbidden(
-            "Cross-site request blocked".into(),
-        ));
+        return Err(AppError::Forbidden("Cross-site request blocked".into()));
     }
 
     Ok(next.run(request).await)

@@ -85,7 +85,8 @@ impl OidcConfig {
     pub fn from_env(app: &AppConfig) -> Option<Self> {
         let issuer = env_nonempty("OIDC_ISSUER")?;
         let client_id = env_nonempty("OIDC_CLIENT_ID")?;
-        let mut scopes = env_nonempty("OIDC_SCOPES").unwrap_or_else(|| "openid profile email".into());
+        let mut scopes =
+            env_nonempty("OIDC_SCOPES").unwrap_or_else(|| "openid profile email".into());
         if !scopes.split_whitespace().any(|scope| scope == "openid") {
             scopes = format!("openid {scopes}");
         }
@@ -138,10 +139,7 @@ fn endpoint_allowed(url: &str, app: &AppConfig) -> bool {
     match parsed.scheme() {
         "https" => true,
         "http" => {
-            let loopback = matches!(
-                parsed.host_str(),
-                Some("localhost" | "127.0.0.1" | "[::1]")
-            );
+            let loopback = matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
             loopback || !app.app_env.eq_ignore_ascii_case("production")
         }
         _ => false,
@@ -168,14 +166,21 @@ async fn discovery(cfg: &OidcConfig, app: &AppConfig) -> Result<Arc<Discovery>, 
         .await
         .and_then(|r| r.error_for_status())
         .map_err(fail("provider_unavailable"))?;
-    let doc: Discovery = response.json().await.map_err(fail("provider_unavailable"))?;
+    let doc: Discovery = response
+        .json()
+        .await
+        .map_err(fail("provider_unavailable"))?;
     if doc.issuer.trim_end_matches('/') != cfg.issuer.trim_end_matches('/') {
         return Err((
             "provider_unavailable",
             format!("discovery issuer mismatch: {}", doc.issuer),
         ));
     }
-    for endpoint in [&doc.authorization_endpoint, &doc.token_endpoint, &doc.jwks_uri] {
+    for endpoint in [
+        &doc.authorization_endpoint,
+        &doc.token_endpoint,
+        &doc.jwks_uri,
+    ] {
         if !endpoint_allowed(endpoint, app) {
             return Err((
                 "provider_unavailable",
@@ -326,7 +331,10 @@ pub async fn callback(
             let mut cookie = Cookie::new(SESSION_COOKIE_NAME, token);
             configure_session_cookie(&mut cookie, &state.config);
             let jar = clear_state_cookie(jar.add(cookie), &state.config);
-            let target = format!("{}/dashboard", state.config.client_origin.trim_end_matches('/'));
+            let target = format!(
+                "{}/dashboard",
+                state.config.client_origin.trim_end_matches('/')
+            );
             Ok((jar, Redirect::to(&target)).into_response())
         }
         Err((code, detail)) => {
@@ -366,10 +374,14 @@ async fn complete_login(
     .fetch_optional(&state.pool)
     .await
     .map_err(fail("server_error"))?;
-    let (nonce, verifier) = stored.ok_or(("invalid_state", "unknown or expired state".to_string()))?;
+    let (nonce, verifier) =
+        stored.ok_or(("invalid_state", "unknown or expired state".to_string()))?;
 
     if let Some(error) = query.error {
-        return Err(("provider_denied", format!("provider returned error: {error}")));
+        return Err((
+            "provider_denied",
+            format!("provider returned error: {error}"),
+        ));
     }
     let code = query
         .code
@@ -438,9 +450,14 @@ async fn exchange_code(
             format!("token endpoint returned {}", response.status()),
         ));
     }
-    let body: TokenResponse = response.json().await.map_err(fail("token_exchange_failed"))?;
-    body.id_token
-        .ok_or(("token_exchange_failed", "token response had no id_token".to_string()))
+    let body: TokenResponse = response
+        .json()
+        .await
+        .map_err(fail("token_exchange_failed"))?;
+    body.id_token.ok_or((
+        "token_exchange_failed",
+        "token response had no id_token".to_string(),
+    ))
 }
 
 #[derive(Debug, Deserialize)]
@@ -496,7 +513,10 @@ fn validate_id_token(
 ) -> Result<IdClaims, Fail> {
     let header = decode_header(id_token).map_err(fail("invalid_id_token"))?;
     if !ALLOWED_ALGORITHMS.contains(&header.alg) {
-        return Err(("invalid_id_token", format!("unsupported algorithm {:?}", header.alg)));
+        return Err((
+            "invalid_id_token",
+            format!("unsupported algorithm {:?}", header.alg),
+        ));
     }
 
     let keys: Vec<&Value> = jwks
@@ -577,7 +597,10 @@ async fn resolve_user(pool: &sqlx::PgPool, issuer: &str, claims: &IdClaims) -> R
         .filter(|value| !value.is_empty())
         .ok_or(("email_required", "id_token has no email claim".to_string()))?;
     if !claims.email_verified() {
-        return Err(("email_not_verified", format!("email not verified for subject {}", claims.sub)));
+        return Err((
+            "email_not_verified",
+            format!("email not verified for subject {}", claims.sub),
+        ));
     }
     if email.len() > 255 || !email.contains('@') {
         return Err(("email_required", "invalid email claim".into()));
@@ -601,7 +624,10 @@ async fn resolve_user(pool: &sqlx::PgPool, issuer: &str, claims: &IdClaims) -> R
             .await
             .map_err(fail("server_error"))?;
             if other_identity.is_some() {
-                return Err(("account_conflict", "user already linked to another subject".into()));
+                return Err((
+                    "account_conflict",
+                    "user already linked to another subject".into(),
+                ));
             }
             user_id
         }
@@ -653,12 +679,14 @@ async fn create_user(
     .fetch_one(&mut *tx)
     .await
     .map_err(fail("server_error"))?;
-    sqlx::query("INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'Owner')")
-        .bind(workspace_id)
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(fail("server_error"))?;
+    sqlx::query(
+        "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'Owner')",
+    )
+    .bind(workspace_id)
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(fail("server_error"))?;
     Ok(user_id)
 }
 
@@ -689,7 +717,10 @@ mod tests {
         assert!(endpoint_allowed("http://localhost:8081/token", &prod));
         assert!(!endpoint_allowed("http://idp.example/token", &prod));
         assert!(!endpoint_allowed("javascript:alert(1)", &prod));
-        assert!(endpoint_allowed("http://idp.example/token", &app("development")));
+        assert!(endpoint_allowed(
+            "http://idp.example/token",
+            &app("development")
+        ));
     }
 
     #[test]
@@ -730,7 +761,12 @@ mod tests {
         }
         let token = encode(
             &Header::new(Algorithm::HS256),
-            &Claims { sub: "s", aud: "client", iss: "https://idp", exp: usize::MAX / 2 },
+            &Claims {
+                sub: "s",
+                aud: "client",
+                iss: "https://idp",
+                exp: usize::MAX / 2,
+            },
             &EncodingKey::from_secret(b"secret"),
         )
         .unwrap();

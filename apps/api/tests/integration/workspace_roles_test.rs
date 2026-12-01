@@ -95,12 +95,14 @@ async fn owner_can_transfer_workspace_ownership_to_an_existing_member() {
     let member = fixture(&pool, "Owner").await;
     let outsider = fixture(&pool, "Owner").await;
     let workspace_id = owner.workspace_id;
-    sqlx::query("INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'Member')")
-        .bind(workspace_id)
-        .bind(member.user_id)
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'Member')",
+    )
+    .bind(workspace_id)
+    .bind(member.user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
 
     let app = test_router(pool.clone());
     let transfer = format!("/api/v1/workspaces/{workspace_id}/transfer-ownership");

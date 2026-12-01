@@ -1,3 +1,4 @@
+use crate::common::storage::{self, StorageError};
 use crate::common::{auth::AuthenticatedUser, error::AppError, state::AppState};
 use axum::{
     body::Body,
@@ -7,7 +8,6 @@ use axum::{
     Json,
 };
 use serde::{Deserialize, Serialize};
-use crate::common::storage::{self, StorageError};
 use uuid::Uuid;
 
 pub const MAX_BYTES: usize = 100 * 1024 * 1024;
@@ -94,11 +94,7 @@ pub fn is_active_content(content_type: &str) -> bool {
         .to_ascii_lowercase();
     matches!(
         base.as_str(),
-        "text/html"
-            | "application/xhtml+xml"
-            | "image/svg+xml"
-            | "application/xml"
-            | "text/xml"
+        "text/html" | "application/xhtml+xml" | "image/svg+xml" | "application/xml" | "text/xml"
     ) || base.ends_with("+xml")
 }
 
@@ -284,8 +280,14 @@ pub async fn download(
         HeaderValue::from_str(&disposition)
             .unwrap_or_else(|_| HeaderValue::from_static("attachment")),
     );
-    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
-    headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    headers.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
     headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
     headers.insert(
         HeaderName::from_static("content-security-policy"),

@@ -442,7 +442,11 @@ async fn active_content_attachments_force_download_even_with_inline() {
     let boundary = "----KanbrixBoundary";
 
     for (filename, content_type, payload) in [
-        ("payload.html", "text/html", b"<script>alert(1)</script>" as &[u8]),
+        (
+            "payload.html",
+            "text/html",
+            b"<script>alert(1)</script>" as &[u8],
+        ),
         (
             "icon.svg",
             "image/svg+xml",

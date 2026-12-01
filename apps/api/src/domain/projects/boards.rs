@@ -6,12 +6,10 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{
-    common::{
-        auth::{AuthenticatedUser, WorkspaceRole},
-        error::AppError,
-        state::AppState,
-    },
+use crate::common::{
+    auth::{AuthenticatedUser, WorkspaceRole},
+    error::AppError,
+    state::AppState,
 };
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -80,7 +78,9 @@ fn validate_name(name: &str) -> Result<&str, AppError> {
     Ok(trimmed)
 }
 
-fn normalize_filter_params(value: Option<serde_json::Value>) -> Result<serde_json::Value, AppError> {
+fn normalize_filter_params(
+    value: Option<serde_json::Value>,
+) -> Result<serde_json::Value, AppError> {
     match value {
         None => Ok(serde_json::json!({})),
         Some(serde_json::Value::Object(map)) => {
@@ -301,13 +301,12 @@ pub async fn delete_board(
     .map_err(AppError::DatabaseError)?
     .ok_or_else(|| AppError::NotFound("Board not found".into()))?;
 
-    let board_count = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM project_boards WHERE project_id = $1",
-    )
-    .bind(project_id)
-    .fetch_one(&state.pool)
-    .await
-    .map_err(AppError::DatabaseError)?;
+    let board_count =
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM project_boards WHERE project_id = $1")
+            .bind(project_id)
+            .fetch_one(&state.pool)
+            .await
+            .map_err(AppError::DatabaseError)?;
 
     if board_count <= 1 {
         return Err(AppError::BadRequest(

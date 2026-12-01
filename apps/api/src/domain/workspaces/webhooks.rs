@@ -107,9 +107,7 @@ pub(super) async fn send(
 fn validate_name(name: &str) -> Result<String, AppError> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 64 || name.chars().any(char::is_control) {
-        return Err(AppError::BadRequest(
-            "Name must be 1-64 characters".into(),
-        ));
+        return Err(AppError::BadRequest("Name must be 1-64 characters".into()));
     }
     Ok(name.to_owned())
 }
@@ -335,11 +333,13 @@ pub async fn delete(
     Path((ws, id)): Path<(Uuid, Uuid)>,
 ) -> Result<Json<bool>, AppError> {
     admin(&s, ws, u.id).await?;
-    let n = sqlx::query("DELETE FROM workspace_webhook_destinations WHERE workspace_id = $1 AND id = $2")
-        .bind(ws)
-        .bind(id)
-        .execute(&s.pool)
-        .await?;
+    let n = sqlx::query(
+        "DELETE FROM workspace_webhook_destinations WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(ws)
+    .bind(id)
+    .execute(&s.pool)
+    .await?;
     if n.rows_affected() == 0 {
         return Err(AppError::NotFound("Webhook destination not found".into()));
     }
@@ -373,6 +373,9 @@ mod tests {
     #[test]
     fn bearer_token_semantics() {
         assert_eq!(validate_token(Some("  ".into())).unwrap(), None);
-        assert_eq!(validate_token(Some(" abc ".into())).unwrap().as_deref(), Some("abc"));
+        assert_eq!(
+            validate_token(Some(" abc ".into())).unwrap().as_deref(),
+            Some("abc")
+        );
     }
 }

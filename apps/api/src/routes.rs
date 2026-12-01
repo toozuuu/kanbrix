@@ -219,7 +219,10 @@ mod http_tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
-            response.headers().get(header::X_CONTENT_TYPE_OPTIONS).unwrap(),
+            response
+                .headers()
+                .get(header::X_CONTENT_TYPE_OPTIONS)
+                .unwrap(),
             "nosniff"
         );
         assert_eq!(
@@ -227,10 +230,7 @@ mod http_tests {
             "DENY"
         );
         assert_eq!(
-            response
-                .headers()
-                .get("referrer-policy")
-                .unwrap(),
+            response.headers().get("referrer-policy").unwrap(),
             "strict-origin-when-cross-origin"
         );
     }

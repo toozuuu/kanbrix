@@ -57,7 +57,9 @@ fn validate_key(key: &str) -> StorageResult<()> {
         || key.len() > 512
         || key.starts_with('/')
         || key.contains(['\\', '\0'])
-        || key.split('/').any(|p| p.is_empty() || p == "." || p == "..");
+        || key
+            .split('/')
+            .any(|p| p.is_empty() || p == "." || p == "..");
     if bad {
         Err(StorageError::InvalidKey)
     } else {
@@ -265,7 +267,10 @@ mod tests {
     #[test]
     fn keys_cannot_escape_root() {
         for bad in ["", "/etc/passwd", "../x", "a/../b", "a\\b", "a//b", "."] {
-            assert!(matches!(validate_key(bad), Err(StorageError::InvalidKey)), "{bad}");
+            assert!(
+                matches!(validate_key(bad), Err(StorageError::InvalidKey)),
+                "{bad}"
+            );
         }
         assert!(validate_key("8f14e45f-ceea-467a-9575-6f0f3b5c1f00").is_ok());
         assert!(validate_key("backups/a.tar.gz").is_ok());
@@ -285,7 +290,10 @@ mod tests {
 
         store.delete("k1").await.unwrap();
         store.delete("k1").await.unwrap();
-        assert!(matches!(store.get_stream("k1").await, Err(StorageError::NotFound)));
+        assert!(matches!(
+            store.get_stream("k1").await,
+            Err(StorageError::NotFound)
+        ));
         let _ = tokio::fs::remove_dir_all(&root).await;
     }
 }

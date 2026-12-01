@@ -17,9 +17,8 @@ use crate::{
     },
     domain::workspaces::dto::{
         CreateWorkspaceRequest, InviteMemberRequest, InviteMemberResponse,
-        TransferWorkspaceOwnershipRequest, UpdateWorkspaceMemberRoleRequest, UpdateWorkspaceRequest,
-        WorkspaceMemberResponse,
-        WorkspaceResponse,
+        TransferWorkspaceOwnershipRequest, UpdateWorkspaceMemberRoleRequest,
+        UpdateWorkspaceRequest, WorkspaceMemberResponse, WorkspaceResponse,
     },
 };
 

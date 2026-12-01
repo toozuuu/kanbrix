@@ -193,7 +193,9 @@ impl FromRequestParts<AppState> for AuthenticatedUser {
             .await
             .map_err(AppError::DatabaseError)?
             .ok_or_else(|| {
-                AppError::Unauthorized("Personal access token is invalid, expired, or revoked".into())
+                AppError::Unauthorized(
+                    "Personal access token is invalid, expired, or revoked".into(),
+                )
             })?;
 
             let pool = state.pool.clone();

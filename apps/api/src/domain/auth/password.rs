@@ -164,12 +164,10 @@ pub async fn confirm_reset(
         .bind(reset_id)
         .execute(&mut *tx)
         .await?;
-    sqlx::query(
-        "UPDATE sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL",
-    )
-    .bind(user_id)
-    .execute(&mut *tx)
-    .await?;
+    sqlx::query("UPDATE sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
     // Invalidate outstanding PATs on password reset for safety
     sqlx::query(
         "UPDATE personal_access_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL",
