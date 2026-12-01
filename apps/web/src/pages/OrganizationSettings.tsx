@@ -97,6 +97,7 @@ function Editor({
   const [affected, impact] = useState<number>();
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState("");
   const [params, setParams] = useSearchParams();
   const tabs = [
     "Branding",
@@ -120,7 +121,16 @@ function Editor({
   });
   function set<K extends keyof Configuration>(key: K, value: Configuration[K]) {
     setPreview(false);
+    setActionError("");
     setDraft({ ...draft, [key]: value });
+  }
+  function normalizedDraft(): Configuration {
+    return {
+      ...draft,
+      brand: draft.brand.trim(),
+      logo: draft.logo.trim(),
+      accent: draft.accent.trim(),
+    };
   }
   const changed = (
     Object.keys(snapshot.configuration) as (keyof Configuration)[]
@@ -129,32 +139,40 @@ function Editor({
       JSON.stringify(draft[k]) !== JSON.stringify(snapshot.configuration[k]),
   );
   async function publish() {
+    const payload = normalizedDraft();
     setBusy(true);
+    setActionError("");
     try {
       const saved = await api.configuration.publish(ws, {
         revision: snapshot.revision,
-        configuration: draft,
+        configuration: payload,
       });
       client.setQueryData(["configuration", user?.id, ws], saved);
       await client.invalidateQueries({queryKey:["workflow-settings",user?.id,ws]});
       toast("Organization settings published", "success");
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Publish failed", "error");
+      const message = e instanceof Error ? e.message : "Publish failed";
+      setActionError(message);
+      toast(message, "error");
     } finally {
       setBusy(false);
     }
   }
   async function review() {
+    const payload = normalizedDraft();
     setBusy(true);
+    setActionError("");
     try {
       const result = await request<{ issues_missing_required_fields: number }>(
         `/workspaces/${ws}/configuration/preview`,
-        { method: "POST", body: JSON.stringify(draft) },
+        { method: "POST", body: JSON.stringify(payload) },
       );
       impact(result.issues_missing_required_fields);
       setPreview(true);
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Preview failed", "error");
+      const message = e instanceof Error ? e.message : "Preview failed";
+      setActionError(message);
+      toast(message, "error");
     } finally {
       setBusy(false);
     }
@@ -231,12 +249,24 @@ function Editor({
             </label>
             <label className="block text-sm">
               Accent color
-              <input
-                className={control}
-                placeholder="#216bca"
-                value={draft.accent}
-                onChange={(e) => set("accent", e.target.value)}
-              />
+              <div className="mt-1 flex items-center gap-2">
+                <input
+                  type="color"
+                  aria-label="Pick accent color"
+                  value={/^#[0-9a-fA-F]{6}$/.test(draft.accent.trim()) ? draft.accent.trim() : "#216bca"}
+                  onChange={(e) => set("accent", e.target.value)}
+                  className="h-9 w-10 shrink-0 cursor-pointer rounded-md border border-input bg-background p-0.5"
+                />
+                <input
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
+                  placeholder="#216bca"
+                  value={draft.accent}
+                  onChange={(e) => set("accent", e.target.value)}
+                />
+              </div>
+              <span className="mt-1 block text-xs text-muted-foreground">
+                Use a 7-character hex color like #216bca, or leave blank.
+              </span>
             </label>
             <div
               className="flex items-center gap-3 rounded-lg border-l-4 bg-secondary p-3"
@@ -930,6 +960,11 @@ function Editor({
       </fieldset>
       {admin && changed.length > 0 && (
         <div className="space-y-2 border-t border-border pt-3">
+          {actionError && (
+            <p role="alert" className="text-sm text-destructive">
+              {actionError}
+            </p>
+          )}
           {preview && (
             <p className="text-sm">
               Publishing changes to {changed.join(", ")}.{" "}
@@ -943,16 +978,19 @@ function Editor({
           )}
           <div className="flex flex-wrap gap-2">
           <Button
+            type="button"
             isLoading={busy}
             onClick={() => (preview ? void publish() : void review())}
           >
             {preview ? "Publish configuration" : "Review changes"}
           </Button>
           <Button
+            type="button"
             variant="secondary"
             onClick={() => {
               setDraft(snapshot.configuration);
               setPreview(false);
+              setActionError("");
             }}
           >
             Discard draft

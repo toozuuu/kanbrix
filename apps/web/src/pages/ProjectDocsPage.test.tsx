@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectDocsPage } from "./ProjectDocsPage";
 import { api } from "../lib/api";
 import type { WorkspaceMember } from "../types";
@@ -12,6 +12,10 @@ vi.mock("../context/WorkspaceContext", () => ({
   useWorkspace: () => ({
     currentWorkspace: { id: "ws-1", name: "Workspace", role: workspaceRole },
     currentProject: { id: "proj-1", name: "Kanbrix", project_key: "KBX" },
+    projects: [
+      { id: "proj-1", name: "Kanbrix", project_key: "KBX" },
+      { id: "proj-2", name: "Mobile App", project_key: "MOB" },
+    ],
   }),
 }));
 
@@ -78,6 +82,11 @@ const sampleDocs = [
 ];
 
 describe("ProjectDocsPage", () => {
+  beforeAll(() => {
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
+  });
+
   beforeEach(() => {
     vi.spyOn(api.projects.docs, "list").mockResolvedValue(sampleDocs);
     vi.spyOn(api.workspaces, "members").mockResolvedValue([
@@ -270,5 +279,31 @@ describe("ProjectDocsPage", () => {
     renderDocs("/docs?doc=doc-1");
     expect(await screen.findByRole("heading", { name: "Architecture" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete page" })).not.toBeInTheDocument();
+  });
+
+  it("allows moving a doc to another project in the workspace", async () => {
+    workspaceRole = "Member";
+    const moveSpy = vi.spyOn(api.projects.docs, "move").mockResolvedValue({
+      id: "doc-1",
+      project_id: "proj-2",
+      parent_id: null,
+      title: "Architecture",
+      content: "# Architecture",
+      position: 1000,
+      created_at: "2026-12-01T00:00:00Z",
+      updated_at: "2026-12-01T00:00:00Z",
+    });
+
+    renderDocs("/docs?doc=doc-1");
+    expect(await screen.findByRole("heading", { name: "Architecture" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Move" }));
+    expect(screen.getByRole("heading", { name: 'Move "Architecture"' })).toBeInTheDocument();
+    expect(screen.getByLabelText("Target project")).toHaveValue("proj-2");
+
+    fireEvent.click(screen.getByRole("button", { name: "Move page" }));
+    await waitFor(() =>
+      expect(moveSpy).toHaveBeenCalledWith("proj-1", "doc-1", { target_project_id: "proj-2" }),
+    );
   });
 });

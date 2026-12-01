@@ -434,10 +434,10 @@ hr {
     .select-box > select { align-items: center; }
     .select-box > select::picker-icon { display: none; }
     .select-box > select::picker(select) {
-      margin-block: 0;
+      margin-block: 4px;
       padding: .3rem;
       min-width: min(anchor-size(width), calc(100vw - 1rem));
-      max-width: calc(100vw - 1rem);
+      max-width: min(max(anchor-size(width), 18rem), calc(100vw - 1rem));
       max-height: min(20rem, 55vh);
       overflow: auto;
       border: 1px solid hsl(var(--input));
@@ -445,6 +445,9 @@ hr {
       background: hsl(var(--popover));
       color: hsl(var(--popover-foreground));
       box-shadow: 0 8px 24px -8px rgb(0 0 0 / .32);
+    }
+    .select-box-wide > select::picker(select) {
+      max-width: min(anchor-size(width), calc(100vw - 1rem));
     }
     .select-box > select option {
       min-height: 2rem;

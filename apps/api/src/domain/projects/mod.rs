@@ -22,6 +22,10 @@ pub fn routes() -> Router<AppState> {
             axum::routing::patch(docs::update).delete(docs::remove),
         )
         .route(
+            "/{project_id}/docs/{doc_id}/move",
+            axum::routing::post(docs::move_doc),
+        )
+        .route(
             "/{project_id}/docs/{doc_id}/versions",
             get(docs::list_versions),
         )

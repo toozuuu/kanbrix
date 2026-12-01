@@ -5,6 +5,7 @@ import remarkGfm from "remark-gfm";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowRightLeft,
   BookOpen,
   ChevronDown,
   ChevronRight,
@@ -29,6 +30,7 @@ import { ProjectEmptyState } from "../components/ui/ProjectEmptyState";
 import { ProjectSpinner } from "../components/ui/ProjectSpinner";
 import { Button } from "../components/ui/Button";
 import { SelectBox } from "../components/ui/SelectBox";
+import { Modal } from "../components/ui/Modal";
 import { ConfirmModal } from "../components/ui/ConfirmModal";
 import { useToast } from "../components/ui/Toast";
 import { Markdown, MarkdownEditor } from "../components/MarkdownEditor";
@@ -36,7 +38,7 @@ import { isRichText, sanitizeRichText } from "../lib/richText";
 import { cn, formatRelativeTime } from "../lib/utils";
 
 export function ProjectDocsPage() {
-  const { currentProject, currentWorkspace } = useWorkspace();
+  const { currentProject, currentWorkspace, projects = [] } = useWorkspace();
   const { user } = useAuth();
   const client = useQueryClient();
   const { toast } = useToast();
@@ -63,6 +65,9 @@ export function ProjectDocsPage() {
   const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [moveTargetProjectId, setMoveTargetProjectId] = useState("");
+  const [movingDoc, setMovingDoc] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [previewVersionId, setPreviewVersionId] = useState<string | null>(null);
@@ -82,6 +87,7 @@ export function ProjectDocsPage() {
   });
 
   const docs = docsQuery.data ?? [];
+  const otherProjects = projects.filter((p) => p.id !== projectId);
   const docById = new Map(docs.map((d) => [d.id, d]));
   const activeDoc = (selectedId ? docById.get(selectedId) : docs[0]) ?? null;
 
@@ -502,7 +508,7 @@ export function ProjectDocsPage() {
         <main className="min-w-0 rounded-xl border border-border/75 bg-card p-5 shadow-[var(--shadow-sm)]">
           {editing ? (
             <form onSubmit={handleSave} className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_14rem]">
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_16rem]">
                 <label className="block space-y-1 text-xs font-medium text-muted-foreground">
                   <span>Page title</span>
                   <input
@@ -512,7 +518,7 @@ export function ProjectDocsPage() {
                     placeholder="e.g. Architecture & Onboarding"
                     value={draftTitle}
                     onChange={(e) => setDraftTitle(e.target.value)}
-                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-base font-semibold text-foreground"
+                    className="w-full rounded-md border border-input bg-background px-3 text-base font-semibold text-foreground"
                   />
                 </label>
 
@@ -673,6 +679,22 @@ export function ProjectDocsPage() {
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                     Edit
                   </Button>
+                  {canEditDocs && otherProjects.length > 0 && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setMoveTargetProjectId(otherProjects[0]?.id ?? "");
+                        setMoveOpen(true);
+                      }}
+                      className="gap-1.5"
+                      title="Move page to another project"
+                    >
+                      <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                      Move
+                    </Button>
+                  )}
                   {canDeleteActive && (
                     <Button
                       type="button"
@@ -813,6 +835,83 @@ export function ProjectDocsPage() {
         cancelText="Cancel"
         variant="destructive"
       />
+
+      {moveOpen && activeDoc && projectId && (
+        <Modal
+          isOpen={moveOpen}
+          onClose={() => !movingDoc && setMoveOpen(false)}
+          title={`Move "${activeDoc.title}"`}
+          description="Move this page and its version history to another project in your workspace. Any child pages will remain as top-level pages here."
+          maxWidth="md"
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!moveTargetProjectId || movingDoc) return;
+              setMovingDoc(true);
+              try {
+                await api.projects.docs.move(projectId, activeDoc.id, {
+                  target_project_id: moveTargetProjectId,
+                });
+                const targetProject = otherProjects.find((p) => p.id === moveTargetProjectId);
+                await Promise.all([
+                  client.invalidateQueries({ queryKey: ["project-docs", projectId] }),
+                  client.invalidateQueries({ queryKey: ["project-docs", moveTargetProjectId] }),
+                ]);
+                setMoveOpen(false);
+                setMoveTargetProjectId("");
+                setSelectedId(null);
+                toast(
+                  targetProject ? `Moved to ${targetProject.name}` : "Page moved",
+                  "success",
+                );
+              } catch (err) {
+                toast(err instanceof Error ? err.message : "Could not move page", "error");
+              } finally {
+                setMovingDoc(false);
+              }
+            }}
+            className="space-y-4"
+          >
+            <label className="block space-y-1.5 text-xs font-semibold text-foreground">
+              <span>Target project</span>
+              <SelectBox
+                fullWidth
+                aria-label="Target project"
+                value={moveTargetProjectId}
+                disabled={movingDoc}
+                onChange={(e) => setMoveTargetProjectId(e.target.value)}
+              >
+                {otherProjects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.project_key})
+                  </option>
+                ))}
+              </SelectBox>
+            </label>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={movingDoc}
+                onClick={() => setMoveOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                isLoading={movingDoc}
+                disabled={!moveTargetProjectId || movingDoc}
+              >
+                Move page
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }

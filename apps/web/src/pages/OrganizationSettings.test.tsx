@@ -130,3 +130,26 @@ it("reorders organization templates and template columns and publishes the new o
   ]);
   expect(payload.configuration.templates[0].transitions).toEqual([["Triage", "Resolved"]]);
 });
+
+it("shows an inline error when Review changes fails validation and clears it when edited", async () => {
+  vi.mocked(request).mockRejectedValueOnce(new Error("Check branding, calendar, issue types and priorities"));
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={["/settings?section=Branding"]}>
+        <OrganizationSettings />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  const accentInput = screen.getByPlaceholderText("#216bca");
+  fireEvent.change(accentInput, { target: { value: "#fff" } });
+  fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Check branding, calendar, issue types and priorities",
+  );
+  expect(screen.getByRole("button", { name: "Review changes" })).toBeInTheDocument();
+
+  fireEvent.change(accentInput, { target: { value: "#ffffff" } });
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});

@@ -56,6 +56,11 @@ pub struct UpdateDocRequest {
     pub parent_id: Option<Option<Uuid>>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct MoveDocRequest {
+    pub target_project_id: Uuid,
+}
+
 async fn project_role(
     conn: &mut sqlx::PgConnection,
     project_id: Uuid,
@@ -456,4 +461,94 @@ pub async fn restore_version(
     let updated = fetch_doc(&mut tx, project_id, doc_id, false).await?;
     tx.commit().await?;
     Ok(Json(updated))
+}
+
+pub async fn move_doc(
+    user: AuthenticatedUser,
+    State(state): State<AppState>,
+    Path((project_id, doc_id)): Path<(Uuid, Uuid)>,
+    Json(payload): Json<MoveDocRequest>,
+) -> Result<Json<DocPage>, AppError> {
+    if payload.target_project_id == project_id {
+        return Err(AppError::BadRequest(
+            "Document is already in the selected project".into(),
+        ));
+    }
+
+    let mut tx = state.pool.begin().await?;
+    let (workspace_id, role): (Uuid, String) = sqlx::query_as(
+        "SELECT p.workspace_id, m.role
+         FROM projects p
+         JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = $2
+         WHERE p.id = $1",
+    )
+    .bind(project_id)
+    .bind(user.id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| AppError::NotFound("Project unavailable".into()))?;
+
+    if role == "Viewer" {
+        return Err(AppError::Forbidden(
+            "Viewers cannot move project documentation".into(),
+        ));
+    }
+
+    let target_exists = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(
+            SELECT 1 FROM projects
+            WHERE id = $1 AND workspace_id = $2 AND archived_at IS NULL
+        )",
+    )
+    .bind(payload.target_project_id)
+    .bind(workspace_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if !target_exists {
+        return Err(AppError::NotFound(
+            "Target project not found in this workspace".into(),
+        ));
+    }
+
+    fetch_doc(&mut tx, project_id, doc_id, true).await?;
+
+    // Detach child pages in the source project so no cross-project parent links remain.
+    sqlx::query(
+        "UPDATE project_docs SET parent_id = NULL, updated_at = NOW()
+         WHERE project_id = $1 AND parent_id = $2",
+    )
+    .bind(project_id)
+    .bind(doc_id)
+    .execute(&mut *tx)
+    .await?;
+
+    let next_pos: f64 = sqlx::query_scalar(
+        "SELECT COALESCE(MAX(position), 0)::float8 + 1000.0 FROM project_docs WHERE project_id = $1",
+    )
+    .bind(payload.target_project_id)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    sqlx::query(
+        "UPDATE project_docs
+         SET project_id = $1, parent_id = NULL, position = $2, updated_by = $3, updated_at = NOW()
+         WHERE id = $4 AND project_id = $5",
+    )
+    .bind(payload.target_project_id)
+    .bind(next_pos)
+    .bind(user.id)
+    .bind(doc_id)
+    .bind(project_id)
+    .execute(&mut *tx)
+    .await?;
+
+    sqlx::query("UPDATE project_doc_versions SET project_id = $1 WHERE doc_id = $2")
+        .bind(payload.target_project_id)
+        .bind(doc_id)
+        .execute(&mut *tx)
+        .await?;
+
+    let moved = fetch_doc(&mut tx, payload.target_project_id, doc_id, false).await?;
+    tx.commit().await?;
+    Ok(Json(moved))
 }

@@ -249,4 +249,62 @@ describe("Attachments component", () => {
       expect(refetch).toHaveBeenCalled();
     });
   });
+
+  it("renders markdown attachment preview as formatted markdown", async () => {
+    vi.spyOn(apiHooks, "useQuery").mockReturnValue({
+      data: [{ id: "md-1", filename: "notes.md", size: 64, content_type: "text/plain" }],
+      isError: false,
+      isPending: false,
+      isFetching: false,
+      refetch: vi.fn(),
+    } as any);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        text: async () => "# Release Notes\n\n| Item | Status |\n| --- | --- |\n| API | Ready |",
+      }),
+    );
+
+    render(<Attachments issue="test-issue-id" readOnly />, { wrapper });
+
+    fireEvent.click(screen.getByRole("button", { name: "Preview notes.md" }));
+    expect(await screen.findByRole("heading", { name: "Release Notes" })).toBeTruthy();
+    expect(screen.getByRole("table")).toBeTruthy();
+  });
+
+  it("renders pdf attachment preview in an unsandboxed iframe so browser PDF viewer can load", async () => {
+    vi.spyOn(apiHooks, "useQuery").mockReturnValue({
+      data: [{ id: "pdf-1", filename: "spec.pdf", size: 4096, content_type: "application/pdf" }],
+      isError: false,
+      isPending: false,
+      isFetching: false,
+      refetch: vi.fn(),
+    } as any);
+    const blobUrl = "blob:http://localhost/preview-spec";
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      writable: true,
+      value: vi.fn(() => blobUrl),
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      writable: true,
+      value: vi.fn(),
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        blob: async () => new Blob(["%PDF-1.4"], { type: "application/pdf" }),
+      }),
+    );
+
+    render(<Attachments issue="test-issue-id" readOnly />, { wrapper });
+
+    fireEvent.click(screen.getByRole("button", { name: "Preview spec.pdf" }));
+    const frame = await screen.findByTitle("spec.pdf");
+    expect(frame).toHaveAttribute("src", blobUrl);
+    expect(frame).not.toHaveAttribute("sandbox");
+  });
 });

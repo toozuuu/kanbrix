@@ -425,6 +425,11 @@ export const api = {
         request<void>(`/projects/${projectId}/docs/${docId}`, {
           method: "DELETE",
         }),
+      move: (projectId: string, docId: string, body: { target_project_id: string }) =>
+        request<import("../types").ProjectDoc>(`/projects/${projectId}/docs/${docId}/move`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
       versions: (projectId: string, docId: string) =>
         request<import("../types").ProjectDocVersion[]>(
           `/projects/${projectId}/docs/${docId}/versions`,

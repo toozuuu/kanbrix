@@ -6,11 +6,12 @@ import { useToast } from "../ui/Toast";
 import { ConfirmAction } from "../ui/ActionDialogs";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
+import { Markdown } from "../MarkdownEditor";
 import type { components } from "../../lib/api-schema";
 
 type Attachment = components["schemas"]["Attachment"] & { content_type?: string | null };
 
-type PreviewKind = "image" | "video" | "pdf" | "text" | "unsupported";
+type PreviewKind = "image" | "video" | "pdf" | "markdown" | "text" | "unsupported";
 
 const MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024;
 
@@ -64,11 +65,13 @@ function isActiveContent(type: string) {
 
 function previewKind(file: Attachment): PreviewKind {
   const type = resolveContentType(file);
+  const ext = extensionOf(file.filename);
   // HTML/SVG/XML can execute in the app origin; never preview inline.
   if (isActiveContent(type)) return "unsupported";
   if (type.startsWith("image/")) return "image";
   if (type.startsWith("video/")) return "video";
   if (type === "application/pdf") return "pdf";
+  if (type === "text/markdown" || ext === "md" || ext === "markdown") return "markdown";
   if (type.startsWith("text/") || type === "application/json") return "text";
   return "unsupported";
 }
@@ -281,7 +284,7 @@ export function Attachments({ issue, readOnly = false }: { issue: string; readOn
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md border border-border/70 bg-secondary/40 text-muted-foreground">
                     {kind === "video"
                       ? <Film className="h-4 w-4" aria-hidden="true" />
-                      : kind === "pdf" || kind === "text"
+                      : kind === "pdf" || kind === "markdown" || kind === "text"
                         ? <FileText className="h-4 w-4" aria-hidden="true" />
                         : <Paperclip className="h-4 w-4" aria-hidden="true" />}
                   </span>
@@ -377,13 +380,14 @@ function AttachmentPreview({
   const kind = previewKind(file);
   const url = useMemo(() => attachmentUrl(issue, file.id, true), [issue, file.id]);
   const needsObjectUrl = kind === "image" || kind === "video" || kind === "pdf";
+  const isTextLike = kind === "text" || kind === "markdown";
   const media = useAuthenticatedObjectUrl(needsObjectUrl ? url : null);
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [loadingText, setLoadingText] = useState(kind === "text");
+  const [loadingText, setLoadingText] = useState(isTextLike);
 
   useEffect(() => {
-    if (kind !== "text") return;
+    if (!isTextLike) return;
     let cancelled = false;
     setLoadingText(true);
     setError("");
@@ -402,7 +406,7 @@ function AttachmentPreview({
     return () => {
       cancelled = true;
     };
-  }, [kind, url]);
+  }, [isTextLike, url]);
 
   const mediaError = needsObjectUrl ? media.error : "";
   const mediaLoading = needsObjectUrl ? media.loading : false;
@@ -451,7 +455,6 @@ function AttachmentPreview({
               <iframe
                 title={file.filename}
                 src={media.objectUrl}
-                sandbox=""
                 className="h-[min(70dvh,40rem)] w-full bg-background"
               />
             ) : (
@@ -459,6 +462,15 @@ function AttachmentPreview({
                 {mediaLoading ? "Loading preview…" : mediaError || "Could not load preview"}
               </p>
             )
+          )}
+          {kind === "markdown" && (
+            <div className="max-h-[min(70dvh,40rem)] overflow-auto p-5">
+              {loadingText && <p className="text-sm text-muted-foreground">Loading preview…</p>}
+              {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+              {!loadingText && !error && (
+                <Markdown text={text ?? ""} />
+              )}
+            </div>
           )}
           {kind === "text" && (
             <div className="max-h-[min(70dvh,40rem)] overflow-auto p-4">
