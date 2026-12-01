@@ -15,7 +15,7 @@ export default defineConfig(({ mode }) => ({
       },
     },
   ],
-  optimizeDeps: { include: ["codemirror", "@codemirror/lang-html", "@codemirror/theme-one-dark"] },
+  optimizeDeps: { include: ["codemirror", "@codemirror/lang-html", "@codemirror/theme-one-dark", "react-markdown", "remark-gfm"] },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
