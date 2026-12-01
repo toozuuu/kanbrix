@@ -21,9 +21,11 @@ pub struct PresenceUser {
     pub avatar_url: Option<String>,
 }
 
+type RoomMembers = HashMap<Uuid, (PresenceUser, usize)>;
+
 #[derive(Default)]
 pub struct PresenceRegistry {
-    rooms: Mutex<HashMap<Uuid, HashMap<Uuid, (PresenceUser, usize)>>>,
+    rooms: Mutex<HashMap<Uuid, RoomMembers>>,
 }
 
 impl PresenceRegistry {

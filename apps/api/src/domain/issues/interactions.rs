@@ -204,19 +204,22 @@ pub async fn clone_issue(
     .await
     .map_err(AppError::DatabaseError)?;
 
-    let src: (
-        String,
-        Option<String>,
-        String,
-        String,
-        Uuid,
-        Option<Uuid>,
-        Option<Uuid>,
-        Option<Uuid>,
-        Option<i32>,
-        serde_json::Value,
-        String,
-    ) = sqlx::query_as(
+    #[derive(sqlx::FromRow)]
+    struct CloneSourceRow {
+        title: String,
+        description: Option<String>,
+        r#type: String,
+        priority: String,
+        status_id: Uuid,
+        assignee_id: Option<Uuid>,
+        component_id: Option<Uuid>,
+        release_id: Option<Uuid>,
+        story_points: Option<i32>,
+        custom_values: serde_json::Value,
+        security_level: String,
+    }
+
+    let src = sqlx::query_as::<_, CloneSourceRow>(
         r#"
         SELECT title, description, type, priority, status_id, assignee_id,
                component_id, release_id, story_points, custom_values, security_level
@@ -235,13 +238,13 @@ pub async fn clone_issue(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_string)
-        .unwrap_or_else(|| format!("Copy of {}", src.0));
+        .unwrap_or_else(|| format!("Copy of {}", src.title));
 
     let max_pos: f64 = sqlx::query_scalar(
         "SELECT COALESCE(MAX(position), 0)::float8 FROM issues WHERE project_id = $1 AND status_id = $2",
     )
     .bind(project_id)
-    .bind(src.4)
+    .bind(src.status_id)
     .fetch_one(&mut *tx)
     .await
     .map_err(AppError::DatabaseError)?;
@@ -260,18 +263,18 @@ pub async fn clone_issue(
     .bind(project_id)
     .bind(next_num)
     .bind(&cloned_title)
-    .bind(&src.1)
-    .bind(&src.2)
-    .bind(&src.3)
-    .bind(src.4)
-    .bind(src.5)
+    .bind(&src.description)
+    .bind(&src.r#type)
+    .bind(&src.priority)
+    .bind(src.status_id)
+    .bind(src.assignee_id)
     .bind(user.id)
-    .bind(src.6)
-    .bind(src.7)
-    .bind(src.8)
+    .bind(src.component_id)
+    .bind(src.release_id)
+    .bind(src.story_points)
     .bind(max_pos + 1000.0)
-    .bind(&src.9)
-    .bind(&src.10)
+    .bind(&src.custom_values)
+    .bind(&src.security_level)
     .fetch_one(&mut *tx)
     .await
     .map_err(AppError::DatabaseError)?;

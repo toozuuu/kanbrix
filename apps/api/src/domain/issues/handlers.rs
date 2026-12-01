@@ -642,14 +642,16 @@ pub async fn get_issue(
     .ok_or_else(|| AppError::NotFound("Issue not found or access denied".into()))?;
 
     let labels = fetch_issue_labels(r.id, &state.pool).await?;
-    let (release_id, component_id, resolution, security_level, start_date, viewer_role): (
+    type IssueMetaRow = (
         Option<Uuid>,
         Option<Uuid>,
         Option<String>,
         String,
         Option<chrono::DateTime<chrono::Utc>>,
         String,
-    ) = sqlx::query_as(
+    );
+    let (release_id, component_id, resolution, security_level, start_date, viewer_role): IssueMetaRow =
+        sqlx::query_as(
         r#"
         SELECT i.release_id, i.component_id, i.resolution, i.security_level, i.start_date, wm.role
         FROM issues i

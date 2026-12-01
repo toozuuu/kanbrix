@@ -30,7 +30,7 @@ pub struct IntakeFormResponse {
     pub updated_at: DateTime<Utc>,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Serialize, sqlx::FromRow, ToSchema)]
 pub struct PublicIntakeFormInfo {
     pub slug: String,
     pub title: String,
@@ -288,31 +288,33 @@ pub async fn get_public_form(
     Path(slug): Path<String>,
     State(state): State<AppState>,
 ) -> Result<Json<PublicIntakeFormInfo>, AppError> {
-    let row: Option<(String, String, Option<String>, String, String, String, String)> =
-        sqlx::query_as(
-            r#"
-            SELECT f.slug, f.title, f.description, p.name, p.project_key, f.default_type, f.default_priority
-            FROM project_intake_forms f
-            JOIN projects p ON p.id = f.project_id
-            WHERE f.slug = $1 AND f.enabled AND f.is_public AND p.archived_at IS NULL
-            "#,
-        )
-        .bind(slug.trim())
-        .fetch_optional(&state.pool)
-        .await
-        .map_err(AppError::DatabaseError)?;
-    let (slug, title, description, project_name, project_key, default_type, default_priority) =
-        row.ok_or_else(|| AppError::NotFound("Form not found or closed".into()))?;
+    let info = sqlx::query_as::<_, PublicIntakeFormInfo>(
+        r#"
+        SELECT f.slug, f.title, f.description,
+               p.name AS project_name, p.project_key,
+               f.default_type, f.default_priority
+        FROM project_intake_forms f
+        JOIN projects p ON p.id = f.project_id
+        WHERE f.slug = $1 AND f.enabled AND f.is_public AND p.archived_at IS NULL
+        "#,
+    )
+    .bind(slug.trim())
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?
+    .ok_or_else(|| AppError::NotFound("Form not found or closed".into()))?;
 
-    Ok(Json(PublicIntakeFormInfo {
-        slug,
-        title,
-        description,
-        project_name,
-        project_key,
-        default_type,
-        default_priority,
-    }))
+    Ok(Json(info))
+}
+
+#[derive(sqlx::FromRow)]
+struct FormSubmissionTarget {
+    project_id: Uuid,
+    default_status_id: Option<Uuid>,
+    default_type: String,
+    default_priority: String,
+    created_by: Option<Uuid>,
+    owner_id: Uuid,
 }
 
 pub async fn submit_public_form(
@@ -328,7 +330,7 @@ pub async fn submit_public_form(
     }
 
     let mut tx = state.pool.begin().await.map_err(AppError::DatabaseError)?;
-    let form: Option<(Uuid, Option<Uuid>, String, String, Option<Uuid>, Uuid)> = sqlx::query_as(
+    let form = sqlx::query_as::<_, FormSubmissionTarget>(
         r#"
         SELECT f.project_id, f.default_status_id, f.default_type, f.default_priority,
                f.created_by, w.owner_id
@@ -341,10 +343,17 @@ pub async fn submit_public_form(
     .bind(slug.trim())
     .fetch_optional(&mut *tx)
     .await
-    .map_err(AppError::DatabaseError)?;
+    .map_err(AppError::DatabaseError)?
+    .ok_or_else(|| AppError::NotFound("Form not found or closed".into()))?;
 
-    let (project_id, default_status_id, default_type, default_priority, created_by, owner_id) =
-        form.ok_or_else(|| AppError::NotFound("Form not found or closed".into()))?;
+    let FormSubmissionTarget {
+        project_id,
+        default_status_id,
+        default_type,
+        default_priority,
+        created_by,
+        owner_id,
+    } = form;
 
     let status_id: Uuid = match default_status_id {
         Some(id) => id,
