@@ -10,7 +10,7 @@ import { useDocumentMeta } from "../lib/useDocumentMeta";
 import { version as featuredVersion } from "../../package.json";
 import "./landing.css";
 
-const stableVersion = "0.1.0";
+const stableVersion = "0.2.0";
 
 export const LANDING_DESCRIPTION =
   "Self-host Kanbrix, an open-source Jira alternative with Kanban and Scrum boards, project docs, built-in time tracking, and an MCP connector.";
@@ -205,7 +205,7 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
             ? <a href={import.meta.env.BASE_URL + "install/"}>Install with Docker <ArrowRight size={17}/></a>
             : <Link to="/register">Create an account <ArrowRight size={17}/></Link>}<a href="#demo">Explore the board <ArrowDown size={15}/></a></div>
           <div className="launch-release">
-            <a href={`https://github.com/toozuuu/kanbrix/releases/tag/v${stableVersion}`}>Stable release v{stableVersion}</a>
+            <a href={`https://github.com/toozuuu/kanbrix/releases/tag/${stableVersion}`}>Stable release v{stableVersion}</a>
             {featuredVersion !== stableVersion && <span>Features shown from v{featuredVersion}</span>}
           </div>
         </div>
