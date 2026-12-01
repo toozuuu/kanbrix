@@ -111,14 +111,16 @@ pub async fn register(
     .await
     .map_err(AppError::DatabaseError)?;
 
-    tx.commit().await.map_err(AppError::DatabaseError)?;
-
-    let _ = crate::domain::workspaces::handlers::deliver_pending_invitation_notifications(
-        &state.pool,
-        user_row.id,
-        &user_row.email,
-    )
-    .await;
+    if let Some(token) = payload.invitation_token.as_deref() {
+        crate::domain::workspaces::handlers::claim_invitation(
+            &mut tx,
+            user_row.id,
+            &user_row.email,
+            token,
+        )
+        .await?;
+    }
+    tx.commit().await?;
 
     let mut cookie = Cookie::new(SESSION_COOKIE_NAME, token);
     cookie.set_path("/");
@@ -213,14 +215,11 @@ pub async fn login(
     .await
     .map_err(AppError::DatabaseError)?;
 
+    if let Some(token) = payload.invitation_token.as_deref() {
+        crate::domain::workspaces::handlers::claim_invitation(&mut tx, user.id, &user.email, token)
+            .await?;
+    }
     tx.commit().await?;
-
-    let _ = crate::domain::workspaces::handlers::deliver_pending_invitation_notifications(
-        &state.pool,
-        user.id,
-        &user.email,
-    )
-    .await;
 
     let mut cookie = Cookie::new(SESSION_COOKIE_NAME, token);
     cookie.set_path("/");

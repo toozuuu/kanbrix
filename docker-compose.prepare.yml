@@ -14,7 +14,7 @@
 
 services:
   postgres-prepare:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine
     environment:
       POSTGRES_DB: rusttrack_prepare
       POSTGRES_USER: postgres

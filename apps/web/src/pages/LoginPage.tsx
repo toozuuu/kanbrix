@@ -28,7 +28,7 @@ export function LoginPage() {
     try {
       setIsLoading(true);
       await login(email, password, invitationToken);
-      toast(invitationToken ? "Workspace joined." : "Welcome back!", "success");
+      toast(invitationToken ? "Open Notifications to respond to the invitation." : "Welcome back!", "success");
       navigate(issueReturnPath(state), { replace: true });
     } catch (err: any) {
       toast(err.message || "Invalid email or password", "error");

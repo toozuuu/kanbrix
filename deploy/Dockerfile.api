@@ -5,7 +5,7 @@
 
 FROM rust:1.94.0-alpine AS builder
 
-RUN apk add --no-cache musl-dev pkgconfig openssl-dev openssl-libs-static
+RUN apk upgrade --no-cache && apk add --no-cache musl-dev pkgconfig openssl-dev openssl-libs-static
 
 WORKDIR /app
 ENV CARGO_TERM_COLOR=never \
@@ -39,9 +39,9 @@ RUN --mount=type=cache,id=kanbrix-cargo-registry,target=/usr/local/cargo/registr
     cargo build --locked --release -p rusttrack-api && \
     cp /app/target/release/rusttrack-api /app/rusttrack-api
 
-FROM alpine:3.20
+FROM alpine:3.24
 
-RUN apk add --no-cache ca-certificates tzdata postgresql16-client tar
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata postgresql16-client tar
 
 WORKDIR /app
 

@@ -1,4 +1,5 @@
 use std::env;
+use uuid::Uuid;
 
 #[derive(Clone, Debug)]
 pub struct AppConfig {
@@ -9,6 +10,7 @@ pub struct AppConfig {
     pub database_url: String,
     pub session_ttl_hours: i64,
     pub cookie_secure: bool,
+    pub backup_admin_user_id: Option<Uuid>,
 }
 
 impl AppConfig {
@@ -35,6 +37,15 @@ impl AppConfig {
                 .unwrap_or_else(|_| "false".to_string())
                 .parse()
                 .unwrap_or(false),
+            backup_admin_user_id: env::var("KANBRIX_BACKUP_ADMIN_USER_ID")
+                .ok()
+                .filter(|value| !value.trim().is_empty())
+                .map(|value| {
+                    value
+                        .trim()
+                        .parse()
+                        .expect("KANBRIX_BACKUP_ADMIN_USER_ID must be a user UUID")
+                }),
         }
     }
 }

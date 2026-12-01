@@ -35,7 +35,6 @@ export function MembersPage() {
   const [invitation, setInvitation] = useState<{
     link: string;
     sent: boolean;
-    notified: boolean;
   }>();
   const [removingMember, setRemovingMember] = useState<WorkspaceMember | null>(null);
   const [removingBusy, setRemovingBusy] = useState(false);
@@ -57,12 +56,9 @@ export function MembersPage() {
       setInvitation({
         link: result.invitation_link,
         sent: result.email_sent,
-        notified: result.notified_existing_user,
       });
       toast(
-        result.notified_existing_user
-          ? "Invitation sent. They’ll see it in Notifications when signed in."
-          : "Invitation created. They can register, then accept it from Notifications.",
+        result.email_sent ? "Invitation emailed." : "Invitation created.",
         "success",
       );
     } catch (err: any) {
@@ -172,23 +168,18 @@ export function MembersPage() {
         isOpen={isModalOpen}
         onClose={() => { if (!isLoading) closeInvite(); }}
         title="Invite Member to Workspace"
-        description="Invitees get a notification to accept. They join the workspace only after accepting."
+        description="Invitees open their link and sign in or register before accepting in Notifications."
       >
         {invitation ? (
           <div className="space-y-4">
             <p role="status" className="text-sm">
-              {invitation.notified
-                ? "They already have an account. The invite appears in their Notifications to accept or decline. It expires in 7 days."
-                : invitation.sent
-                  ? "Invitation emailed. After they create an account with this email, they can accept it from Notifications."
-                  : "No matching account yet. Share the registration link below. After they sign up, they can accept the invite from Notifications."}
+              {invitation.sent
+                ? "Invitation emailed. The link expires in 7 days."
+                : "Share this link privately with the invitee. It expires in 7 days."}
             </p>
-            {!invitation.notified ? (
-              <Input label="Registration link" value={invitation.link} readOnly onFocus={event => event.currentTarget.select()} />
-            ) : null}
+            <Input label="Invitation link" value={invitation.link} readOnly onFocus={event => event.currentTarget.select()} />
             <div className="flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" onClick={closeInvite}>Done</Button>
-              {!invitation.notified ? (
                 <Button type="button" onClick={async () => {
                   try {
                     await navigator.clipboard.writeText(invitation.link);
@@ -197,7 +188,6 @@ export function MembersPage() {
                     toast("Select the invitation link and copy it manually.", "error");
                   }
                 }}>Copy link</Button>
-              ) : null}
             </div>
           </div>
         ) : <form onSubmit={handleInvite} className="space-y-4">

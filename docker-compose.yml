@@ -1,10 +1,18 @@
 services:
   redis:
-    image: redis:7-alpine
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.service
+      args:
+        BASE_IMAGE: redis:7.4.12-alpine
     restart: unless-stopped
     command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
   postgres:
-    image: postgres:16-alpine
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.service
+      args:
+        BASE_IMAGE: postgres:16.16-alpine
     container_name: rusttrack-postgres
     restart: unless-stopped
     environment:
@@ -43,6 +51,7 @@ services:
       STORAGE_BACKEND: local
       STORAGE_LOCAL_PATH: /app/uploads
       BACKUP_LOCAL_PATH: /app/backups
+      KANBRIX_BACKUP_ADMIN_USER_ID: ${KANBRIX_BACKUP_ADMIN_USER_ID:-}
     ports:
       - "127.0.0.1:8080:8080"
     healthcheck:

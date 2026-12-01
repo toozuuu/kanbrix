@@ -21,7 +21,7 @@ jobs:
       DATABASE_URL: postgres://postgres:postgrespassword@localhost:5432/rusttrack_test
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:16.16-alpine
         env:
           POSTGRES_DB: rusttrack_test
           POSTGRES_USER: postgres
@@ -127,13 +127,15 @@ jobs:
         with:
           source: .
           files: docker-compose.yml
-          targets: api,web
+          targets: api,web,postgres,redis
           load: true
           set: |
             api.tags=kanbrix-api:latest
             api.cache-from=type=gha,scope=kanbrix-ci-api
             api.cache-to=type=gha,scope=kanbrix-ci-api,mode=max,ignore-error=true
             web.tags=kanbrix-web:latest
+            postgres.tags=kanbrix-postgres:latest
+            redis.tags=kanbrix-redis:latest
             web.cache-from=type=gha,scope=kanbrix-ci-web
             web.cache-to=type=gha,scope=kanbrix-ci-web,mode=max,ignore-error=true
       - run: docker compose up --wait --no-build
@@ -219,7 +221,10 @@ jobs:
         with:
           node-version: 24
       - working-directory: apps/web
-        run: npm audit --omit=dev --audit-level=high
+        run: npm audit
+      - if: success() || failure()
+        working-directory: apps/mcp
+        run: npm audit
       - if: success() || failure()
         run: |
           cargo install cargo-audit --locked

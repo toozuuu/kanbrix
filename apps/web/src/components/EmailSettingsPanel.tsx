@@ -144,7 +144,7 @@ function EmailEditor({
               Organization Email Provider
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Configure your own email service (Resend, SendGrid, Mailgun, Postmark, or custom HTTP relay) for workspace invitations and notifications.
+              Configure your own email service (Resend, SendGrid, Mailgun, Postmark, or custom HTTPS relay) for workspace invitations and notifications.
             </p>
           </div>
         </div>
@@ -173,7 +173,7 @@ function EmailEditor({
               <option value="sendgrid">SendGrid</option>
               <option value="mailgun">Mailgun</option>
               <option value="postmark">Postmark</option>
-              <option value="webhook">Custom HTTP Webhook / Relay</option>
+              <option value="webhook">Custom HTTPS Webhook / Relay</option>
             </SelectBox>
           </label>
 

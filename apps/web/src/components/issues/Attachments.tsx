@@ -16,7 +16,7 @@ const MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024;
 
 function extensionOf(filename: string) {
   const parts = filename.toLowerCase().split(".");
-  return parts.length > 1 ? parts.at(-1)! : "";
+  return parts.length > 1 ? parts[parts.length - 1] : "";
 }
 
 function resolveContentType(file: Attachment) {

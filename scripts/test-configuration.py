@@ -4,6 +4,7 @@ import os
 import secrets
 from http.cookiejar import CookieJar
 from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlsplit
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 from uuid import uuid4
 
@@ -46,11 +47,17 @@ def main():
     email = secrets.token_hex(8) + "@example.test"
     signup = {"name": "Invited account", "email": email, "password": secrets.token_urlsafe(24)}
     route = ws + "/invitations"
-    admin(route, "POST", {"email": email, "role": "Member"})
+    previous_invitation = admin(route, "POST", {"email": email, "role": "Member"})
     invitation = admin(route, "POST", {"email": email, "role": "Viewer"})
     assert not invitation["email_sent"] and not invitation["notified_existing_user"]
     invitee("/auth/register", "POST", signup)
     assert all(row["id"] != workspace_id for row in invitee("/workspaces"))
+    assert not any(row["type"] == "workspace.invitation" for row in invitee("/notifications"))
+    login = {key: signup[key] for key in ("email", "password")}
+    previous_token = parse_qs(urlsplit(previous_invitation["invitation_link"]).fragment)["invite"][0]
+    reject(400, lambda: invitee("/auth/login", "POST", {**login, "invitation_token": previous_token}))
+    token = parse_qs(urlsplit(invitation["invitation_link"]).fragment)["invite"][0]
+    invitee("/auth/login", "POST", {**login, "invitation_token": token})
     notifications = [
         row for row in invitee("/notifications")
         if row["type"] == "workspace.invitation" and row["payload"]["workspace_id"] == workspace_id
@@ -66,6 +73,20 @@ def main():
     assert any(row["email"] == email and row["role"] == "Viewer" for row in admin(ws + "/members"))
     assert any(row["id"] == notification["id"] and row["read_at"] for row in invitee("/notifications"))
     reject(400, lambda: invitee(accept, "POST"))
+
+    new_email = secrets.token_hex(8) + "@example.test"
+    new_invitation = admin(route, "POST", {"email": new_email, "role": "Member"})
+    new_token = parse_qs(urlsplit(new_invitation["invitation_link"]).fragment)["invite"][0]
+    new_invitee = account(register=False)
+    new_signup = {**signup, "password": secrets.token_urlsafe(24), "invitation_token": new_token}
+    reject(400, lambda: new_invitee("/auth/register", "POST", {
+        **new_signup, "email": secrets.token_hex(8) + "@example.test",
+    }))
+    new_invitee("/auth/register", "POST", {**new_signup, "email": new_email})
+    new_notification = next(row for row in new_invitee("/notifications") if row["type"] == "workspace.invitation")
+    new_accept = "/invitations/" + new_notification["payload"]["invitation_id"] + "/accept"
+    assert new_invitee(new_accept, "POST")["role"] == "Member"
+
     config = ws + "/configuration"
     original = admin(config)
     draft = json.loads(json.dumps(original))

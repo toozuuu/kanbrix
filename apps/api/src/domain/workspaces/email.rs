@@ -167,16 +167,14 @@ pub async fn save(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_string);
-    if let Some(ref url) = api_url {
-        if !url.starts_with("https://") && !url.starts_with("http://") {
-            return Err(AppError::BadRequest(
-                "Provider API / Webhook URL must start with https:// or http://".into(),
-            ));
+    if matches!(provider.as_str(), "mailgun" | "webhook") {
+        if let Some(url) = api_url.as_deref() {
+            email_destination(&provider, url)?;
         }
     }
     if req.enabled && provider == "webhook" && api_url.is_none() {
         return Err(AppError::BadRequest(
-            "Webhook URL is required for the Custom HTTP Webhook provider.".into(),
+            "Webhook URL is required for the Custom HTTPS Webhook provider.".into(),
         ));
     }
 
@@ -347,11 +345,28 @@ pub async fn send_workspace_email(
 
     let key = api_key.unwrap_or_default();
     let from_formatted = format!("{from_name} <{from_email}>");
-    let client = reqwest::Client::builder()
+    let builder = reqwest::Client::builder()
         .timeout(Duration::from_secs(10))
         .user_agent("Kanbrix-Mailer/1.0")
-        .build()
-        .map_err(|_| AppError::Internal("Failed to build email client".into()))?;
+        .https_only(true)
+        .redirect(reqwest::redirect::Policy::none());
+    let webhook_url = if provider == "webhook" {
+        Some(email_destination(
+            &provider,
+            api_url
+                .as_deref()
+                .ok_or_else(|| AppError::BadRequest("Webhook URL is required".into()))?,
+        )?)
+    } else {
+        None
+    };
+    let client = if let Some(url) = &webhook_url {
+        crate::common::outbound::pin_public_destination(url, builder).await?
+    } else {
+        builder
+            .build()
+            .map_err(|_| AppError::Internal("Failed to build email client".into()))?
+    };
 
     let resp = match provider.as_str() {
         "resend" => {
@@ -401,10 +416,14 @@ pub async fn send_workspace_email(
                     "Mailgun API key and domain are required".into(),
                 ));
             }
-            let base = api_url
-                .as_deref()
-                .unwrap_or("https://api.mailgun.net")
-                .trim_end_matches('/');
+            let mut url = email_destination(
+                &provider,
+                api_url.as_deref().unwrap_or("https://api.mailgun.net"),
+            )?;
+            url.path_segments_mut()
+                .expect("validated HTTPS URL")
+                .pop_if_empty()
+                .extend(["v3", &dom, "messages"]);
             let mut form = vec![
                 ("from", from_formatted.as_str()),
                 ("to", to),
@@ -415,7 +434,7 @@ pub async fn send_workspace_email(
                 form.push(("h:Reply-To", rt));
             }
             client
-                .post(format!("{base}/v3/{dom}/messages"))
+                .post(url)
                 .basic_auth("api", Some(&key))
                 .form(&form)
                 .send()
@@ -444,16 +463,16 @@ pub async fn send_workspace_email(
                 .await
         }
         "webhook" => {
-            let url =
-                api_url.ok_or_else(|| AppError::BadRequest("Webhook URL is required".into()))?;
-            let mut req = client.post(url).json(&json!({
-                "from_email": from_email,
-                "from_name": from_name,
-                "reply_to": reply_to,
-                "to": to,
-                "subject": subject,
-                "text": text,
-            }));
+            let mut req = client
+                .post(webhook_url.expect("validated webhook URL"))
+                .json(&json!({
+                    "from_email": from_email,
+                    "from_name": from_name,
+                    "reply_to": reply_to,
+                    "to": to,
+                    "subject": subject,
+                    "text": text,
+                }));
             if !key.is_empty() {
                 req = req.bearer_auth(&key);
             }
@@ -463,16 +482,69 @@ pub async fn send_workspace_email(
             return Err(AppError::BadRequest("Unsupported email provider".into()));
         }
     }
-    .map_err(|e| AppError::BadRequest(format!("Could not reach email provider: {e}")))?;
+    .map_err(|e| {
+        AppError::BadRequest(format!(
+            "Could not reach email provider: {}",
+            e.without_url()
+        ))
+    })?;
 
     if !resp.status().is_success() {
-        let status = resp.status();
-        let detail = resp.text().await.unwrap_or_default();
         return Err(AppError::BadRequest(format!(
-            "Email provider returned HTTP {status}: {}",
-            detail.chars().take(200).collect::<String>()
+            "Email provider returned HTTP {}",
+            resp.status()
         )));
     }
 
     Ok(true)
+}
+
+fn email_destination(provider: &str, value: &str) -> Result<reqwest::Url, AppError> {
+    let url = reqwest::Url::parse(value)
+        .ok()
+        .filter(|url| {
+            url.scheme() == "https"
+                && url.has_host()
+                && url.username().is_empty()
+                && url.password().is_none()
+                && url.fragment().is_none()
+        })
+        .ok_or_else(|| AppError::BadRequest("A valid HTTPS email URL is required".into()))?;
+    if provider == "mailgun"
+        && (!matches!(
+            url.host_str(),
+            Some("api.mailgun.net" | "api.eu.mailgun.net" | "api.au.mailgun.net")
+        ) || url.port().is_some()
+            || url.path() != "/"
+            || url.query().is_some())
+    {
+        return Err(AppError::BadRequest(
+            "Use the official Mailgun API origin for your region".into(),
+        ));
+    }
+    Ok(url)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn email_destinations_require_https_and_mailgun_origins() {
+        assert!(email_destination("mailgun", "https://api.eu.mailgun.net/").is_ok());
+        assert!(email_destination("mailgun", "https://example.test/").is_err());
+        assert!(email_destination("webhook", "https://example.test/mail").is_ok());
+        assert!(email_destination("webhook", "http://example.test/mail").is_err());
+    }
+
+    #[tokio::test]
+    async fn private_email_webhook_addresses_are_rejected_before_delivery() {
+        for value in ["https://127.0.0.1/mail", "https://[::1]/mail"] {
+            let url = email_destination("webhook", value).unwrap();
+            let result =
+                crate::common::outbound::pin_public_destination(&url, reqwest::Client::builder())
+                    .await;
+            assert!(matches!(result, Err(AppError::Forbidden(_))));
+        }
+    }
 }

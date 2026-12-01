@@ -9,7 +9,8 @@ use validator::Validate;
 use crate::{
     common::{
         auth::{
-            generate_session_token, verify_workspace_membership, AuthenticatedUser, WorkspaceRole,
+            generate_session_token, hash_token, verify_workspace_membership, AuthenticatedUser,
+            WorkspaceRole,
         },
         error::AppError,
         state::AppState,
@@ -442,58 +443,27 @@ pub async fn invite_member(
         .await
         .map_err(AppError::DatabaseError)?;
     let (token, token_hash) = generate_session_token();
-    let invitation_id: Uuid = sqlx::query_scalar(
+    sqlx::query(
         "INSERT INTO workspace_invitations (workspace_id, email, role, token_hash, expires_at)
          VALUES ($1, $2, $3, $4, NOW() + INTERVAL '7 days')
          ON CONFLICT (workspace_id, email) WHERE (accepted_at IS NULL AND declined_at IS NULL)
          DO UPDATE SET role = EXCLUDED.role, token_hash = EXCLUDED.token_hash,
-                       expires_at = EXCLUDED.expires_at, created_at = NOW()
-         RETURNING id",
+                       expires_at = EXCLUDED.expires_at, created_at = NOW(), claimed_by = NULL",
     )
     .bind(workspace_id)
     .bind(&email)
     .bind(&payload.role)
     .bind(token_hash)
-    .fetch_one(&state.pool)
+    .execute(&state.pool)
     .await
     .map_err(AppError::DatabaseError)?;
 
-    let existing_user_id: Option<Uuid> =
-        sqlx::query_scalar("SELECT id FROM users WHERE lower(email) = $1")
-            .bind(&email)
-            .fetch_optional(&state.pool)
-            .await
-            .map_err(AppError::DatabaseError)?;
-
-    let notified_existing_user = if let Some(recipient_id) = existing_user_id {
-        deliver_invitation_notification(
-            &state.pool,
-            recipient_id,
-            auth_user.id,
-            invitation_id,
-            workspace_id,
-            &ws_name,
-            &payload.role,
-        )
-        .await?;
-        true
-    } else {
-        false
-    };
-
     let origin = state.config.client_origin.trim_end_matches('/');
     let link = format!("{origin}/register#invite={token}");
-    let email_body = if notified_existing_user {
-        format!(
-            "You were invited to join {ws_name} on Kanbrix as a {}.\n\nSign in and open Notifications to accept or decline. This invitation expires in 7 days.",
-            payload.role
-        )
-    } else {
-        format!(
-            "You were invited to join {ws_name} on Kanbrix as a {}.\n\nCreate your account with this email, then open Notifications to accept.\n\n{link}\n\nThis invitation expires in 7 days.",
-            payload.role
-        )
-    };
+    let email_body = format!(
+        "You were invited to join {ws_name} on Kanbrix as a {}.\n\nOpen this link and sign in or register with this email. Then open Notifications to accept or decline.\n\n{link}\n\nThis invitation expires in 7 days.",
+        payload.role
+    );
     let email_sent = super::email::send_workspace_email(
         &state.pool,
         workspace_id,
@@ -509,31 +479,46 @@ pub async fn invite_member(
         Json(InviteMemberResponse {
             invitation_link: link,
             email_sent,
-            notified_existing_user,
+            notified_existing_user: false,
         }),
     ))
 }
 
-pub async fn deliver_invitation_notification(
-    pool: &sqlx::PgPool,
-    recipient_id: Uuid,
-    actor_id: Uuid,
-    invitation_id: Uuid,
-    workspace_id: Uuid,
-    workspace_name: &str,
-    role: &str,
+pub async fn claim_invitation(
+    tx: &mut sqlx::PgTransaction<'_>,
+    user_id: Uuid,
+    email: &str,
+    token: &str,
 ) -> Result<(), AppError> {
+    let claim: Option<(Uuid, Uuid, String, String)> = sqlx::query_as(
+        "UPDATE workspace_invitations AS i
+         SET claimed_by = $1
+         FROM workspaces AS w
+         WHERE i.workspace_id = w.id AND i.token_hash = $2 AND lower(i.email) = lower($3)
+           AND i.accepted_at IS NULL AND i.declined_at IS NULL AND i.expires_at > NOW()
+           AND (i.claimed_by IS NULL OR i.claimed_by = $1)
+         RETURNING i.id, i.workspace_id, w.name, i.role",
+    )
+    .bind(user_id)
+    .bind(hash_token(token))
+    .bind(email)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some((invitation_id, workspace_id, workspace_name, role)) = claim else {
+        return Err(AppError::BadRequest(
+            "This invitation is unavailable or has expired".into(),
+        ));
+    };
+
     sqlx::query(
         "DELETE FROM notifications
-         WHERE recipient_id = $1
-           AND type = 'workspace.invitation'
+         WHERE recipient_id = $1 AND type = 'workspace.invitation'
            AND payload->>'invitation_id' = $2::text",
     )
-    .bind(recipient_id)
+    .bind(user_id)
     .bind(invitation_id)
-    .execute(pool)
-    .await
-    .map_err(AppError::DatabaseError)?;
+    .execute(&mut **tx)
+    .await?;
 
     let payload = serde_json::json!({
         "invitation_id": invitation_id,
@@ -543,77 +528,13 @@ pub async fn deliver_invitation_notification(
         "message": format!("You were invited to join {workspace_name} as {role}."),
     });
     sqlx::query(
-        "INSERT INTO notifications (recipient_id, actor_id, type, payload)
-         VALUES ($1, $2, 'workspace.invitation', $3)",
+        "INSERT INTO notifications (recipient_id, type, payload)
+         VALUES ($1, 'workspace.invitation', $2)",
     )
-    .bind(recipient_id)
-    .bind(actor_id)
-    .bind(payload)
-    .execute(pool)
-    .await
-    .map_err(AppError::DatabaseError)?;
-    Ok(())
-}
-
-pub async fn deliver_pending_invitation_notifications(
-    pool: &sqlx::PgPool,
-    user_id: Uuid,
-    email: &str,
-) -> Result<(), AppError> {
-    let rows: Vec<(Uuid, Uuid, String, String)> = sqlx::query_as(
-        "SELECT i.id, i.workspace_id, w.name, i.role
-         FROM workspace_invitations i
-         JOIN workspaces w ON w.id = i.workspace_id
-         WHERE lower(i.email) = lower($1)
-           AND i.accepted_at IS NULL
-           AND i.declined_at IS NULL
-           AND i.expires_at > NOW()
-           AND NOT EXISTS (
-             SELECT 1 FROM workspace_members wm
-             WHERE wm.workspace_id = i.workspace_id AND wm.user_id = $2
-           )",
-    )
-    .bind(email)
     .bind(user_id)
-    .fetch_all(pool)
-    .await
-    .map_err(AppError::DatabaseError)?;
-
-    for (invitation_id, workspace_id, workspace_name, role) in rows {
-        let already: bool = sqlx::query_scalar(
-            "SELECT EXISTS(
-                SELECT 1 FROM notifications
-                WHERE recipient_id = $1
-                  AND type = 'workspace.invitation'
-                  AND payload->>'invitation_id' = $2::text
-                  AND read_at IS NULL
-            )",
-        )
-        .bind(user_id)
-        .bind(invitation_id)
-        .fetch_one(pool)
-        .await
-        .map_err(AppError::DatabaseError)?;
-        if already {
-            continue;
-        }
-        let payload = serde_json::json!({
-            "invitation_id": invitation_id,
-            "workspace_id": workspace_id,
-            "workspace_name": workspace_name,
-            "role": role,
-            "message": format!("You were invited to join {workspace_name} as {role}."),
-        });
-        sqlx::query(
-            "INSERT INTO notifications (recipient_id, actor_id, type, payload)
-             VALUES ($1, NULL, 'workspace.invitation', $2)",
-        )
-        .bind(user_id)
-        .bind(payload)
-        .execute(pool)
-        .await
-        .map_err(AppError::DatabaseError)?;
-    }
+    .bind(payload)
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }
 
@@ -628,25 +549,21 @@ pub async fn accept_invitation(
     Path(invitation_id): Path<Uuid>,
     State(state): State<AppState>,
 ) -> Result<Json<WorkspaceResponse>, AppError> {
-    let user_email: String = sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
-        .bind(auth_user.id)
-        .fetch_one(&state.pool)
-        .await
-        .map_err(AppError::DatabaseError)?;
+    let mut tx = state.pool.begin().await?;
 
     let row: Option<(Uuid, String)> = sqlx::query_as(
         "UPDATE workspace_invitations
          SET accepted_at = NOW()
          WHERE id = $1
-           AND lower(email) = lower($2)
+           AND claimed_by = $2
            AND accepted_at IS NULL
            AND declined_at IS NULL
            AND expires_at > NOW()
          RETURNING workspace_id, role",
     )
     .bind(invitation_id)
-    .bind(&user_email)
-    .fetch_optional(&state.pool)
+    .bind(auth_user.id)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(AppError::DatabaseError)?;
 
@@ -664,7 +581,7 @@ pub async fn accept_invitation(
     .bind(workspace_id)
     .bind(auth_user.id)
     .bind(&role)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await
     .map_err(AppError::DatabaseError)?;
 
@@ -677,7 +594,7 @@ pub async fn accept_invitation(
     )
     .bind(auth_user.id)
     .bind(invitation_id)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await
     .map_err(AppError::DatabaseError)?;
 
@@ -689,9 +606,11 @@ pub async fn accept_invitation(
         "#,
         workspace_id
     )
-    .fetch_one(&state.pool)
+    .fetch_one(&mut *tx)
     .await
     .map_err(AppError::DatabaseError)?;
+
+    tx.commit().await?;
 
     Ok(Json(WorkspaceResponse {
         id: ws.id,
@@ -716,24 +635,21 @@ pub async fn decline_invitation(
     Path(invitation_id): Path<Uuid>,
     State(state): State<AppState>,
 ) -> Result<StatusCode, AppError> {
-    let user_email: String = sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
-        .bind(auth_user.id)
-        .fetch_one(&state.pool)
-        .await
-        .map_err(AppError::DatabaseError)?;
+    let mut tx = state.pool.begin().await?;
 
     let updated = sqlx::query(
         "UPDATE workspace_invitations
          SET declined_at = NOW()
          WHERE id = $1
-           AND lower(email) = lower($2)
+           AND claimed_by = $2
            AND accepted_at IS NULL
            AND declined_at IS NULL
+           AND expires_at > NOW()
          RETURNING id",
     )
     .bind(invitation_id)
-    .bind(&user_email)
-    .fetch_optional(&state.pool)
+    .bind(auth_user.id)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(AppError::DatabaseError)?;
 
@@ -752,9 +668,11 @@ pub async fn decline_invitation(
     )
     .bind(auth_user.id)
     .bind(invitation_id)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await
     .map_err(AppError::DatabaseError)?;
+
+    tx.commit().await?;
 
     Ok(StatusCode::NO_CONTENT)
 }

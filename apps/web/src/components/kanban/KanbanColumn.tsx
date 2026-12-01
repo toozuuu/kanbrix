@@ -64,7 +64,7 @@ export function KanbanColumn({
     if (!needsScroll || !list) return;
 
     const visibleCards = Array.from(list.children).slice(0, ticketsBeforeScrolling);
-    const lastCard = visibleCards.at(-1);
+    const lastCard = visibleCards[visibleCards.length - 1];
     if (!(lastCard instanceof HTMLElement)) return;
 
     const measure = () => {
