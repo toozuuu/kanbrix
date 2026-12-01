@@ -1,8 +1,18 @@
 import MarkdownInput from "./ui/MarkdownEditor";
-import {lazy,Suspense,useState,type ComponentProps,type MouseEvent,type ReactNode} from "react";
+import {
+  Children,
+  isValidElement,
+  lazy,
+  Suspense,
+  useState,
+  type ComponentProps,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import {useInRouterContext,useNavigate} from "react-router-dom";
 import ReactMarkdown from "react-markdown";
 import {MarkdownRenderer} from "./ui/MarkdownRenderer";
+import {MermaidDiagram} from "./MermaidDiagram";
 import {ProjectSpinner} from "./ui/ProjectSpinner";
 import type {WorkspaceMember} from "../types";
 import {isRichText} from "../lib/richText";
@@ -32,10 +42,35 @@ function DocMentionNavigate({children,className}:{children:ReactNode;className:s
   return <div onClick={openDocMention} className={className}>{children}</div>;
 }
 
+function markdownCodeLanguage(className?: string) {
+  return /language-([a-z0-9_-]+)/i.exec(className ?? "")?.[1]?.toLowerCase();
+}
+
+function MarkdownContent({ text }: { text: string }) {
+  if (isRichText(text)) return <MarkdownRenderer content={text} />;
+  return (
+    <ReactMarkdown
+      skipHtml
+      components={{
+        pre({ children }) {
+          const only = Children.toArray(children)[0];
+          if (isValidElement<{ className?: string; children?: ReactNode }>(only)
+            && markdownCodeLanguage(only.props.className) === "mermaid") {
+            return <MermaidDiagram chart={String(only.props.children).replace(/\n$/, "")} />;
+          }
+          return <pre>{children}</pre>;
+        },
+      }}
+    >
+      {text}
+    </ReactMarkdown>
+  );
+}
+
 export function Markdown({text,className=""}:{text:string;className?:string}){
   const inRouter = useInRouterContext();
   const classes = className+" space-y-2 [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_pre]:overflow-auto [&_pre]:bg-secondary [&_pre]:p-2 [&_a]:underline";
-  const body = isRichText(text)?<MarkdownRenderer content={text}/>:<ReactMarkdown skipHtml>{text}</ReactMarkdown>;
+  const body = <MarkdownContent text={text} />;
   return inRouter
     ? <DocMentionNavigate className={classes}>{body}</DocMentionNavigate>
     : <div className={classes}>{body}</div>;

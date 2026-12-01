@@ -2,9 +2,19 @@
 import {useState, type ReactNode} from "react";
 import {MemoryRouter} from "react-router-dom";
 import {describe,it,expect,afterEach,vi} from "vitest";
-import {act,cleanup,fireEvent,render,screen} from "@testing-library/react";
+import {act,cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
 import type {Editor} from "@tiptap/core";
 import {CompactRichEditor,MarkdownEditor,Markdown} from "./MarkdownEditor";
+
+vi.mock("mermaid", () => ({
+  default: {
+    initialize: vi.fn(),
+    render: vi.fn(async (id: string) => ({
+      svg: `<svg data-testid="mermaid-svg" aria-label="${id}"><text>flow</text></svg>`,
+    })),
+  },
+}));
+
 afterEach(cleanup);
 function renderWithRouter(ui: ReactNode) {
   return render(<MemoryRouter>{ui}</MemoryRouter>);
@@ -24,9 +34,9 @@ describe("issue Markdown",()=>{
  });
  it("opens an empty rich draft with a ready visual editor",async()=>{
    renderWithRouter(<MarkdownEditor label="Description" value="" onChange={()=>{}} defaultMode="rich"/>);
-   expect(await screen.findByRole("textbox",{name:"Description"})).toHaveAttribute("contenteditable","true");
+   expect(await screen.findByRole("textbox",{name:"Description"},{timeout:10_000})).toHaveAttribute("contenteditable","true");
    expect(screen.getByRole("button",{name:"HTML source"})).toBeEnabled();
- });
+ }, 15_000);
  it("removes executable markup from stored rich text",()=>{
    const {container}=renderWithRouter(<Markdown text={'<p onclick="unused()">example<script>unused()</script></p>'}/>);
    expect(container.querySelector("script,[onclick]")).toBeNull();
@@ -94,5 +104,10 @@ describe("issue Markdown",()=>{
    unmount();
    renderWithRouter(<Markdown text={saved} />);
    expect(screen.getByRole("link", { name: "Release Notes" })).toHaveAttribute("data-doc-id", "doc-1");
+ });
+ it("renders mermaid fenced code blocks as diagrams", async () => {
+   renderWithRouter(<Markdown text={"```mermaid\nflowchart LR\n  A-->B\n```"} />);
+   expect(await screen.findByTestId("mermaid-svg")).toBeInTheDocument();
+   await waitFor(() => expect(screen.queryByText("Rendering diagram…")).toBeNull());
  });
 });

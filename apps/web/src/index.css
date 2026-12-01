@@ -602,6 +602,12 @@ hr {
   pointer-events: none;
 }
 .rich-editor-content .tableWrapper { overflow-x: auto; }
+.mermaid-diagram svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
 .rich-editor-content span[data-mention-id],
 .prose span[data-mention-id],
 .rich-editor-content a[data-doc-id],
