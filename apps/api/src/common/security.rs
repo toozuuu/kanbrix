@@ -82,9 +82,13 @@ fn origin_matches(request: &Request, client_origin: &str) -> bool {
         .get(header::REFERER)
         .and_then(|value| value.to_str().ok())
     {
-        return referer.starts_with(client_origin);
+        return referer == client_origin
+            || referer
+                .strip_prefix(client_origin)
+                .is_some_and(|rest| rest.starts_with('/'));
     }
-    false
+    // Non-browser clients (CLI tools, scripts, API tests) omit both Origin and Referer.
+    true
 }
 
 fn is_auth_path(path: &str) -> bool {
@@ -139,8 +143,17 @@ pub async fn protect(
 
 #[cfg(test)]
 mod tests {
-    use super::RateLimiter;
+    use super::{origin_matches, RateLimiter};
+    use axum::{body::Body, extract::Request, http::header};
     use std::time::Duration;
+
+    fn post_with_header(name: Option<header::HeaderName>, value: Option<&str>) -> Request {
+        let mut builder = Request::builder().method("POST").uri("/api/v1/auth/register");
+        if let (Some(name), Some(value)) = (name, value) {
+            builder = builder.header(name, value);
+        }
+        builder.body(Body::empty()).unwrap()
+    }
 
     #[test]
     fn rate_limiter_blocks_after_limit() {
@@ -148,5 +161,31 @@ mod tests {
         assert!(limiter.check("ip", 2, Duration::from_secs(60)));
         assert!(limiter.check("ip", 2, Duration::from_secs(60)));
         assert!(!limiter.check("ip", 2, Duration::from_secs(60)));
+    }
+
+    #[test]
+    fn origin_matches_checks_origin_and_referer_headers() {
+        let client = "http://localhost:5173";
+        assert!(origin_matches(&post_with_header(None, None), client));
+        assert!(origin_matches(
+            &post_with_header(Some(header::ORIGIN), Some(client)),
+            client
+        ));
+        assert!(!origin_matches(
+            &post_with_header(Some(header::ORIGIN), Some("https://evil.example")),
+            client
+        ));
+        assert!(!origin_matches(
+            &post_with_header(Some(header::ORIGIN), Some("null")),
+            client
+        ));
+        assert!(origin_matches(
+            &post_with_header(Some(header::REFERER), Some("http://localhost:5173/login")),
+            client
+        ));
+        assert!(!origin_matches(
+            &post_with_header(Some(header::REFERER), Some("http://localhost:5173.evil.test/")),
+            client
+        ));
     }
 }
