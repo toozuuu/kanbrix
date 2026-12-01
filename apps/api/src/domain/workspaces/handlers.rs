@@ -443,25 +443,57 @@ pub async fn invite_member(
         .await
         .map_err(AppError::DatabaseError)?;
     let (token, token_hash) = generate_session_token();
-    sqlx::query(
-        "INSERT INTO workspace_invitations (workspace_id, email, role, token_hash, expires_at)
-         VALUES ($1, $2, $3, $4, NOW() + INTERVAL '7 days')
+    let mut tx = state.pool.begin().await?;
+    let (invitation_id, recipient): (Uuid, Option<Uuid>) = sqlx::query_as(
+        "INSERT INTO workspace_invitations (workspace_id, email, role, token_hash, expires_at, claimed_by)
+         VALUES ($1, $2, $3, $4, NOW() + INTERVAL '7 days', (
+             SELECT (array_agg(id))[1] FROM users WHERE lower(email) = $2 HAVING count(*) = 1
+         ))
          ON CONFLICT (workspace_id, email) WHERE (accepted_at IS NULL AND declined_at IS NULL)
          DO UPDATE SET role = EXCLUDED.role, token_hash = EXCLUDED.token_hash,
-                       expires_at = EXCLUDED.expires_at, created_at = NOW(), claimed_by = NULL",
+                       expires_at = EXCLUDED.expires_at,
+                       claimed_by = COALESCE(workspace_invitations.claimed_by, (
+                           SELECT id FROM users WHERE id = EXCLUDED.claimed_by
+                               AND created_at <= workspace_invitations.created_at
+                       ))
+         RETURNING id, claimed_by",
     )
     .bind(workspace_id)
     .bind(&email)
     .bind(&payload.role)
     .bind(token_hash)
-    .execute(&state.pool)
-    .await
-    .map_err(AppError::DatabaseError)?;
+    .fetch_one(&mut *tx)
+    .await?;
+    if let Some(recipient) = recipient {
+        sqlx::query(
+            "DELETE FROM notifications WHERE recipient_id = $1 AND type = 'workspace.invitation'
+             AND payload->>'invitation_id' = $2::text",
+        )
+        .bind(recipient)
+        .bind(invitation_id)
+        .execute(&mut *tx)
+        .await?;
+        notify_invitee(
+            &mut tx,
+            recipient,
+            invitation_id,
+            workspace_id,
+            &ws_name,
+            &payload.role,
+        )
+        .await?;
+    }
+    tx.commit().await?;
 
     let origin = state.config.client_origin.trim_end_matches('/');
     let link = format!("{origin}/register#invite={token}");
+    let steps = if recipient.is_some() {
+        "Sign in and open Notifications to accept or decline."
+    } else {
+        "Open this link and sign in or register with this email. Then open Notifications to accept or decline."
+    };
     let email_body = format!(
-        "You were invited to join {ws_name} on Kanbrix as a {}.\n\nOpen this link and sign in or register with this email. Then open Notifications to accept or decline.\n\n{link}\n\nThis invitation expires in 7 days.",
+        "You were invited to join {ws_name} on Kanbrix as a {}.\n\n{steps}\n\n{link}\n\nThis invitation expires in 7 days.",
         payload.role
     );
     let email_sent = super::email::send_workspace_email(
@@ -479,7 +511,7 @@ pub async fn invite_member(
         Json(InviteMemberResponse {
             invitation_link: link,
             email_sent,
-            notified_existing_user: false,
+            notified_existing_user: recipient.is_some(),
         }),
     ))
 }
@@ -510,16 +542,25 @@ pub async fn claim_invitation(
         ));
     };
 
-    sqlx::query(
-        "DELETE FROM notifications
-         WHERE recipient_id = $1 AND type = 'workspace.invitation'
-           AND payload->>'invitation_id' = $2::text",
+    notify_invitee(
+        tx,
+        user_id,
+        invitation_id,
+        workspace_id,
+        &workspace_name,
+        &role,
     )
-    .bind(user_id)
-    .bind(invitation_id)
-    .execute(&mut **tx)
-    .await?;
+    .await
+}
 
+async fn notify_invitee(
+    tx: &mut sqlx::PgTransaction<'_>,
+    user_id: Uuid,
+    invitation_id: Uuid,
+    workspace_id: Uuid,
+    workspace_name: &str,
+    role: &str,
+) -> Result<(), AppError> {
     let payload = serde_json::json!({
         "invitation_id": invitation_id,
         "workspace_id": workspace_id,
@@ -529,10 +570,14 @@ pub async fn claim_invitation(
     });
     sqlx::query(
         "INSERT INTO notifications (recipient_id, type, payload)
-         VALUES ($1, 'workspace.invitation', $2)",
+         SELECT $1, 'workspace.invitation', $2 WHERE NOT EXISTS (
+             SELECT 1 FROM notifications WHERE recipient_id = $1 AND type = 'workspace.invitation'
+                 AND payload->>'invitation_id' = $3::text
+         )",
     )
     .bind(user_id)
     .bind(payload)
+    .bind(invitation_id)
     .execute(&mut **tx)
     .await?;
     Ok(())

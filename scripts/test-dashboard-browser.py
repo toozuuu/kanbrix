@@ -3,7 +3,6 @@ import json
 import os
 import re
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 from playwright.sync_api import sync_playwright, expect
 
@@ -240,30 +239,26 @@ with sync_playwright() as playwright:
     expect(page.get_by_role("heading", name="Start working in Pilot")).to_be_visible()
     page.get_by_role("button", name="Invite a teammate").click()
     expect(page).to_have_url(ORIGIN + "/members")
+    invitee_page = member.new_page()
+    with invitee_page.expect_websocket(lambda socket: socket.url.endswith("/notifications/live")):
+        invitee_page.goto("/dashboard")
+    invitee_page.get_by_role("button", name="Notifications", exact=True).click()
+    expect(invitee_page.get_by_text("No notifications yet", exact=True)).to_be_visible()
     page.get_by_role("button", name="Invite Member", exact=True).click()
     invite = page.get_by_role("dialog")
     invite.locator("input[type=email]").fill(email)
     with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith(base + "/invitations")) as sent:
         invite.get_by_role("button", name="Send Invitation").click()
     assert sent.value.ok, sent.value.text()
-    link = sent.value.json()["invitation_link"]
+    invitation = sent.value.json()
+    assert invitation["notified_existing_user"]
+    link = invitation["invitation_link"]
     expect(invite.get_by_label("Invitation link")).to_have_value(link)
     invite.get_by_role("button", name="Done").click()
     expect(invite).not_to_be_visible()
 
-    invitee_page = member.new_page()
-    invitee_page.goto(link)
-    fragment = urlsplit(link).fragment
-    sign_in_link = invitee_page.get_by_role("link", name="Sign In", exact=True)
-    expect(sign_in_link).to_have_attribute("href", "/login#" + fragment)
-    signed_in = member.request.post("/api/v1/auth/login", data={
-        "email": email, "password": password, "invitation_token": parse_qs(fragment)["invite"][0],
-    })
-    assert signed_in.ok, signed_in.text()
-    invitee_page.goto("/dashboard")
-    invitee_page.get_by_role("button", name="Notifications", exact=True).click()
     accept = invitee_page.get_by_role("button", name="Accept", exact=True)
-    expect(accept).to_be_visible()
+    expect(accept).to_be_visible(timeout=5000)
     assert all(w["id"] != ws for w in member.request.get("/api/v1/workspaces").json())
     with invitee_page.expect_response(
         lambda r: r.request.method == "POST" and "/api/v1/invitations/" in r.url and r.url.endswith("/accept")
@@ -328,7 +323,15 @@ with sync_playwright() as playwright:
     label_id = label_response.json()["id"]
     board_issue_id = api.get(base + "/search?q=PILOT-2").json()[0]["id"]
     issue_api = f"/api/v1/issues/{board_issue_id}"
-    page.goto("/kanban")
+    with page.expect_websocket(lambda socket: socket.url.endswith(f"/projects/{project['id']}/live")):
+        page.goto("/kanban")
+    expect(page.get_by_text("Prepare notes", exact=True)).to_be_visible()
+    updated = api.patch(issue_api, data={"title": "Changed from the API"})
+    assert updated.ok, updated.text()
+    expect(page.get_by_text("Changed from the API", exact=True)).to_be_visible(timeout=5000)
+    restored = api.patch(issue_api, data={"title": "Prepare notes"})
+    assert restored.ok, restored.text()
+    expect(page.get_by_text("Prepare notes", exact=True)).to_be_visible(timeout=5000)
     card = page.get_by_text("PILOT-2", exact=True)
     card.click()
     board_issue = page.get_by_role("dialog", name="PILOT-2", exact=True)

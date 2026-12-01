@@ -11,5 +11,6 @@ use axum::{
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/", get(handlers::list_notifications))
+        .route("/live", get(handlers::live_notifications))
         .route("/{notification_id}/read", post(handlers::mark_read))
 }

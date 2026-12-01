@@ -13,6 +13,8 @@ it("coalesces board changes, reconnects, and stops listening after leaving", () 
   vi.useFakeTimers();
   const sockets: FakeSocket[] = [];
   class FakeSocket {
+    static OPEN = 1;
+    readyState = 0;
     onmessage?: () => void;
     onclose?: () => void;
     close = vi.fn(() => this.onclose?.());
@@ -34,10 +36,12 @@ it("coalesces board changes, reconnects, and stops listening after leaving", () 
   sockets[0].close();
   vi.advanceTimersByTime(500);
   expect(sockets).toHaveLength(2);
+  vi.advanceTimersByTime(10_000);
+  expect(invalidate).toHaveBeenCalledTimes(4);
   sockets[1].onmessage?.();
   unmount();
   vi.advanceTimersByTime(2000);
   expect(sockets[1].close).toHaveBeenCalledOnce();
   expect(sockets).toHaveLength(2);
-  expect(invalidate).toHaveBeenCalledTimes(2);
+  expect(invalidate).toHaveBeenCalledTimes(4);
 });

@@ -5,7 +5,7 @@ use std::sync::Arc;
 #[derive(Clone)]
 pub struct AppState {
     pub cache: super::cache::Cache,
-    pub events: tokio::sync::broadcast::Sender<uuid::Uuid>,
+    pub events: tokio::sync::broadcast::Sender<super::live::LiveEvent>,
     pub pool: PgPool,
     pub config: Arc<AppConfig>,
 }

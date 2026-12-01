@@ -1,96 +1,46 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from "react";
 
-type WebSocketMessage = string | ArrayBuffer | Blob;
-
-interface UseWebSocketOptions {
-  onMessage?: (message: WebSocketMessage) => void;
-  reconnect?: boolean;
-  reconnectInterval?: number;
-  reconnectAttempts?: number;
-}
-
-export function useWebSocket(
-  url: string | null,
-  options: UseWebSocketOptions = {}
-) {
-  const {
-    onMessage,
-    reconnect = true,
-    reconnectInterval = 3000,
-    reconnectAttempts = 5,
-  } = options;
-
-  const [connected, setConnected] = useState(false);
-  const [readyState, setReadyState] = useState<number>(WebSocket.CONNECTING);
-  const wsRef = useRef<WebSocket | null>(null);
-  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const reconnectAttemptsRef = useRef(0);
-  const shouldReconnectRef = useRef(reconnect);
+export function useLiveRefresh(path: string | undefined, user: string | undefined, refresh: () => void) {
+  const onRefresh = useRef(refresh);
+  useEffect(() => { onRefresh.current = refresh; }, [refresh]);
 
   useEffect(() => {
-    if (!url) {
-      setConnected(false);
-      setReadyState(WebSocket.CLOSED);
-      return;
+    if (!path || !user) return;
+    const url = new URL(path, location.href);
+    url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+    let disposed = false;
+    let retryDelay = 500;
+    let socket: WebSocket | undefined;
+    let retryTimer: ReturnType<typeof setTimeout>;
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+
+    function connect() {
+      socket = new WebSocket(url);
+      socket.onmessage = () => {
+        if (disposed || refreshTimer !== undefined) return;
+        retryDelay = 500;
+        refreshTimer = setTimeout(() => {
+          refreshTimer = undefined;
+          onRefresh.current();
+        }, 80);
+      };
+      socket.onclose = () => {
+        if (disposed) return;
+        retryTimer = setTimeout(connect, retryDelay);
+        retryDelay = Math.min(15_000, retryDelay * 2);
+      };
     }
 
-    const connect = () => {
-      const ws = new WebSocket(url);
-      wsRef.current = ws;
-
-      ws.onopen = () => {
-        setConnected(true);
-        setReadyState(WebSocket.OPEN);
-        reconnectAttemptsRef.current = 0;
-        shouldReconnectRef.current = reconnect;
-      };
-
-      ws.onmessage = (event) => {
-        onMessage?.(event.data);
-      };
-
-      ws.onerror = (error) => {
-        console.error('WebSocket error:', error);
-      };
-
-      ws.onclose = () => {
-        setConnected(false);
-        setReadyState(WebSocket.CLOSED);
-
-        if (shouldReconnectRef.current && reconnectAttemptsRef.current < reconnectAttempts) {
-          reconnectAttemptsRef.current += 1;
-          reconnectTimerRef.current = setTimeout(connect, reconnectInterval);
-        }
-      };
-    };
-
-    connect();
-
+    retryTimer = setTimeout(connect, 0);
+    const fallback = setInterval(() => {
+      if (socket?.readyState !== WebSocket.OPEN) onRefresh.current();
+    }, 10_000);
     return () => {
-      shouldReconnectRef.current = false;
-      if (reconnectTimerRef.current) {
-        clearTimeout(reconnectTimerRef.current);
-      }
-      if (wsRef.current) {
-        wsRef.current.close();
-      }
+      disposed = true;
+      clearTimeout(retryTimer);
+      clearTimeout(refreshTimer);
+      clearInterval(fallback);
+      socket?.close();
     };
-  }, [url, onMessage, reconnect, reconnectInterval, reconnectAttempts]);
-
-  const sendMessage = (data: WebSocketMessage) => {
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.send(data);
-      return true;
-    }
-    return false;
-  };
-
-  const close = () => {
-    shouldReconnectRef.current = false;
-    if (wsRef.current) {
-      wsRef.current.close();
-    }
-  };
-
-  return { connected, readyState, sendMessage, close };
+  }, [path, user]);
 }

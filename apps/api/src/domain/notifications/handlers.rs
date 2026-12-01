@@ -1,14 +1,33 @@
 use axum::{
-    extract::{Path, State},
-    http::StatusCode,
+    extract::{ws::WebSocketUpgrade, Path, State},
+    http::{HeaderMap, StatusCode},
+    response::Response,
     Json,
 };
 use uuid::Uuid;
 
 use crate::{
-    common::{auth::AuthenticatedUser, error::AppError, state::AppState},
+    common::{auth::AuthenticatedUser, error::AppError, live, state::AppState},
     domain::notifications::dto::NotificationResponse,
 };
+
+pub async fn live_notifications(
+    user: AuthenticatedUser,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+) -> Result<Response, AppError> {
+    live::require_origin(
+        &headers,
+        &state.config.client_origin,
+        state.config.app_env == "development",
+    )?;
+    Ok(live::refresh_socket(
+        ws,
+        state.events.subscribe(),
+        live::LiveEvent::Notifications(user.id),
+    ))
+}
 
 #[utoipa::path(get,path="/api/v1/notifications",responses((status=200,body=[NotificationResponse])))]
 pub async fn list_notifications(

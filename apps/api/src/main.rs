@@ -51,7 +51,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         config.database_url.clone(),
     ));
     let state = AppState::new(pool, config.clone());
-    tokio::spawn(domain::issues::live::listen(
+    tokio::spawn(rusttrack_api::common::live::listen(
         state.pool.clone(),
         state.events.clone(),
     ));

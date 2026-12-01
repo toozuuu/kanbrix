@@ -35,6 +35,7 @@ export function MembersPage() {
   const [invitation, setInvitation] = useState<{
     link: string;
     sent: boolean;
+    notified: boolean;
   }>();
   const [removingMember, setRemovingMember] = useState<WorkspaceMember | null>(null);
   const [removingBusy, setRemovingBusy] = useState(false);
@@ -56,9 +57,10 @@ export function MembersPage() {
       setInvitation({
         link: result.invitation_link,
         sent: result.email_sent,
+        notified: result.notified_existing_user,
       });
       toast(
-        result.email_sent ? "Invitation emailed." : "Invitation created.",
+        result.notified_existing_user ? "Invitation sent to Notifications." : result.email_sent ? "Invitation emailed." : "Invitation created.",
         "success",
       );
     } catch (err: any) {
@@ -168,12 +170,14 @@ export function MembersPage() {
         isOpen={isModalOpen}
         onClose={() => { if (!isLoading) closeInvite(); }}
         title="Invite Member to Workspace"
-        description="Invitees open their link and sign in or register before accepting in Notifications."
+        description="Existing accounts receive an invitation in Notifications. New users open their link first."
       >
         {invitation ? (
           <div className="space-y-4">
             <p role="status" className="text-sm">
-              {invitation.sent
+              {invitation.notified
+                ? "The invitee can accept in Notifications. This invitation expires in 7 days."
+                : invitation.sent
                 ? "Invitation emailed. The link expires in 7 days."
                 : "Share this link privately with the invitee. It expires in 7 days."}
             </p>

@@ -53,6 +53,9 @@ def main():
     invitee("/auth/register", "POST", signup)
     assert all(row["id"] != workspace_id for row in invitee("/workspaces"))
     assert not any(row["type"] == "workspace.invitation" for row in invitee("/notifications"))
+    invitation = admin(route, "POST", {"email": email, "role": "Viewer"})
+    assert not invitation["notified_existing_user"]
+    assert not any(row["type"] == "workspace.invitation" for row in invitee("/notifications"))
     login = {key: signup[key] for key in ("email", "password")}
     previous_token = parse_qs(urlsplit(previous_invitation["invitation_link"]).fragment)["invite"][0]
     reject(400, lambda: invitee("/auth/login", "POST", {**login, "invitation_token": previous_token}))

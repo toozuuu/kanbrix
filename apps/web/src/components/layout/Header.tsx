@@ -15,6 +15,7 @@ import { Notification } from "../../types";
 import { formatRelativeTime } from "../../lib/utils";
 import { projectDocPath } from "../../lib/docLinks";
 import { isUuid, issuePath } from "../../lib/issueLinks";
+import { useLiveRefresh } from "../../lib/useWebSocket";
 
 function mentionDestination(notification: Notification) {
   const { issue_id, comment_id, doc_id, project_id, title } = notification.payload ?? {};
@@ -74,7 +75,9 @@ export function Header({
     queryKey: notificationKey,
     queryFn: api.notifications.list,
     enabled: !!user,
-    refetchInterval: 30_000,
+  });
+  useLiveRefresh("/api/v1/notifications/live", user?.id, () => {
+    void client.invalidateQueries({ queryKey: notificationKey });
   });
   const notifications = notificationQuery.data ?? [];
   const [showNotifications, setShowNotifications] = useState(false);
