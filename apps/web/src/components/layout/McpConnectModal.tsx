@@ -12,6 +12,7 @@ interface McpConnectModalProps {
 
 const assistants = ["Cursor", "GitHub Copilot", "Claude Code", "ChatGPT"] as const;
 const guideUrl = "https://github.com/toozuuu/kanbrix/blob/main/docs/MCP.md";
+const auth0GuideUrl = "https://github.com/toozuuu/kanbrix/blob/main/docs/MCP-AUTH0-CHATGPT.md";
 const envArg = "--env-file=/absolute/path/kanbrix.env";
 const serverPath = "/absolute/path/kanbrix/apps/mcp/dist/server.js";
 const nodeCommand = `node "${envArg}" "${serverPath}"`;
@@ -28,9 +29,18 @@ export function McpConnectModal({ isOpen, onClose }: McpConnectModalProps) {
   const { currentWorkspace } = useWorkspace();
   const [assistant, setAssistant] = useState<(typeof assistants)[number]>("Cursor");
   const workspace = currentWorkspace?.slug || currentWorkspace?.id || "your-workspace-slug";
-  const envSnippet = `KANBRIX_URL=${window.location.origin}
+  const boardOrigin = window.location.origin;
+  const mcpUrl = `${boardOrigin}/mcp`;
+  const envSnippet = `KANBRIX_URL=${boardOrigin}
 KANBRIX_WORKSPACE=${workspace}
 KANBRIX_TOKEN=kbx_pat_your-token-here`;
+  const mcpOauthEnvSnippet = `KANBRIX_URL=${boardOrigin}
+KANBRIX_WORKSPACE=${workspace}
+KANBRIX_MCP_URL=${mcpUrl}
+KANBRIX_OAUTH_ISSUER=https://YOUR_TENANT.auth0.com/
+KANBRIX_OAUTH_JWKS_URL=https://YOUR_TENANT.auth0.com/.well-known/jwks.json
+KANBRIX_OAUTH_BINDINGS_FILE=/etc/kanbrix-mcp/oauth-bindings.json
+KANBRIX_MCP_HOST_PORT=8081`;
 
   async function copy(text: string, label: string) {
     try {
@@ -68,17 +78,38 @@ KANBRIX_TOKEN=kbx_pat_your-token-here`;
         {assistant === "ChatGPT" ? (
           <ol className="list-decimal space-y-3 pl-5 text-sm text-muted-foreground">
             <li>
-              Ask your Kanbrix operator for the public HTTPS MCP URL. It should end in <code>/mcp</code>.
-              The connector must already be deployed with an OAuth provider.
+              In <strong>Auth0</strong>, create an API whose identifier (audience) is exactly{" "}
+              <code className="text-foreground">{mcpUrl}</code>, with scopes{" "}
+              <code className="text-foreground">kanbrix.read</code> and{" "}
+              <code className="text-foreground">kanbrix.write</code>. Create a Regular Web Application
+              with Authorization Code + PKCE.
+            </li>
+            <li>
+              On the Kanbrix server, map each Auth0 user <code className="text-foreground">sub</code> to a
+              Kanbrix personal access token in{" "}
+              <code className="text-foreground">/etc/kanbrix-mcp/oauth-bindings.json</code> (uid{" "}
+              <code className="text-foreground">65534</code>, mode <code className="text-foreground">400</code>).
+              Deploy the connector with{" "}
+              <code className="text-foreground">./deploy/install-mcp-oauth.sh</code> and route{" "}
+              <code className="text-foreground">/mcp</code> on this board host to{" "}
+              <code className="text-foreground">127.0.0.1:8081</code>.
+            </li>
+            <li className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-foreground">Server env template</span>
+                <Button type="button" size="xs" variant="outline" className="gap-1" onClick={() => void copy(mcpOauthEnvSnippet, "MCP OAuth env")}>
+                  <Copy className="size-3" aria-hidden="true" />
+                  Copy env
+                </Button>
+              </div>
+              <pre className="overflow-x-auto rounded-md border border-border/60 bg-secondary/20 px-3 py-2 font-mono text-xs text-foreground">
+                {mcpOauthEnvSnippet}
+              </pre>
             </li>
             <li>
               In ChatGPT, open <strong>Plugins</strong> and choose <strong>Add custom MCP server</strong>.
-              Under <strong>Connection</strong>, select <strong>Server URL</strong> and enter the HTTPS address.
-              Set <strong>Authentication</strong> to <strong>OAuth</strong>.
-            </li>
-            <li>
-              Create the plugin and sign in with the OAuth account linked to your Kanbrix account.
-              Your Kanbrix personal access token stays in the connector’s private account mappings.
+              Server URL: <code className="text-foreground">{mcpUrl}</code>. Set authentication to{" "}
+              <strong>OAuth</strong>, then sign in with the Auth0 user listed in the bindings file.
             </li>
           </ol>
         ) : (
@@ -92,7 +123,7 @@ KANBRIX_TOKEN=kbx_pat_your-token-here`;
             </li>
             <li className="space-y-1">
               <p className="font-semibold">Build the connector</p>
-              <p className="text-muted-foreground">Install Node.js 24 or later and run these commands from the Kanbrix checkout.</p>
+              <p className="text-muted-foreground">Install Node.js 24 or later and run these commands from the Kanbrix checkout on your machine (the board on this domain stays as-is).</p>
               <pre className="overflow-x-auto rounded-md border border-border/60 bg-secondary/20 px-3 py-2 font-mono text-xs">
 {`cd apps/mcp
 npm ci
@@ -140,12 +171,12 @@ npm run build`}
         <p className="text-sm text-muted-foreground">To verify the connection, ask “List my Kanbrix projects.”</p>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
           <a
-            href={assistant === "ChatGPT" ? `${guideUrl}#connect-chatgpt-over-https-with-oauth` : guideUrl}
+            href={assistant === "ChatGPT" ? auth0GuideUrl : guideUrl}
             target="_blank"
             rel="noreferrer"
             className="inline-flex items-center gap-1.5 text-sm font-medium text-primary underline underline-offset-2"
           >
-            {assistant === "ChatGPT" ? "OAuth deployment guide" : "Full MCP guide"}
+            {assistant === "ChatGPT" ? "Auth0 + ChatGPT guide" : "Full MCP guide"}
             <ExternalLink className="size-3.5" aria-hidden="true" />
           </a>
           <Button type="button" size="sm" variant="outline" onClick={onClose}>Close</Button>
