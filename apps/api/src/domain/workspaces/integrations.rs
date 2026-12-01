@@ -235,11 +235,19 @@ async fn deliver(pool: &sqlx::PgPool, client: &reqwest::Client) -> Result<(), Ap
         Option<String>,
         chrono::DateTime<chrono::Utc>,
     );
+    type EventRow = (
+        i64,
+        Uuid,
+        String,
+        Value,
+        Vec<String>,
+        chrono::DateTime<chrono::Utc>,
+    );
     let mut tx = pool.begin().await?;
     // Events go to the named primary destination (DB or env) and to every enabled
     // DB destination that existed when the event was created. `delivered_to` makes
     // retries idempotent per destination.
-    let row:Option<(i64,Uuid,String,Value,Vec<String>,chrono::DateTime<chrono::Utc>)>=sqlx::query_as("SELECT e.id,e.workspace_id,e.destination,e.payload,e.delivered_to,e.created_at FROM integration_events e WHERE NOT e.delivered AND e.attempts<5 AND e.next_attempt<=now() AND (e.destination<>'' OR EXISTS(SELECT 1 FROM workspace_webhook_destinations d WHERE d.workspace_id=e.workspace_id AND d.enabled AND d.created_at<=e.created_at)) ORDER BY e.id LIMIT 1 FOR UPDATE OF e SKIP LOCKED").fetch_optional(&mut *tx).await?;
+    let row: Option<EventRow> = sqlx::query_as("SELECT e.id,e.workspace_id,e.destination,e.payload,e.delivered_to,e.created_at FROM integration_events e WHERE NOT e.delivered AND e.attempts<5 AND e.next_attempt<=now() AND (e.destination<>'' OR EXISTS(SELECT 1 FROM workspace_webhook_destinations d WHERE d.workspace_id=e.workspace_id AND d.enabled AND d.created_at<=e.created_at)) ORDER BY e.id LIMIT 1 FOR UPDATE OF e SKIP LOCKED").fetch_optional(&mut *tx).await?;
     if let Some((id, ws, primary, payload, delivered_to, created_at)) = row {
         let db: Vec<Db> = sqlx::query_as("SELECT name,url,bearer_token,created_at FROM workspace_webhook_destinations WHERE workspace_id=$1 AND enabled ORDER BY created_at,name").bind(ws).fetch_all(&mut *tx).await?;
         let from_db = |d: &Db| Resolved {

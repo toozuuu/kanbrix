@@ -15,6 +15,15 @@ use crate::common::{
 };
 use axum_extra::extract::cookie::CookieJar;
 
+type SessionRow = (
+    Uuid,
+    DateTime<Utc>,
+    DateTime<Utc>,
+    Option<String>,
+    Option<String>,
+    String,
+);
+
 #[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
 pub struct SessionSummary {
     pub id: Uuid,
@@ -38,14 +47,7 @@ pub async fn list_sessions(
 ) -> Result<Json<Vec<SessionSummary>>, AppError> {
     let current_hash = session_cookie_value(&jar).map(|value| hash_token(&value));
 
-    let rows: Vec<(
-        Uuid,
-        DateTime<Utc>,
-        DateTime<Utc>,
-        Option<String>,
-        Option<String>,
-        String,
-    )> = sqlx::query_as(
+    let rows: Vec<SessionRow> = sqlx::query_as(
         r#"
             SELECT id, created_at, expires_at, user_agent, ip_address, token_hash
             FROM sessions

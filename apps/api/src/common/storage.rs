@@ -219,7 +219,7 @@ impl Storage for S3Storage {
         let size = Some(result.meta.size as u64);
         let stream = result
             .into_stream()
-            .map_err(|e| io::Error::new(io::ErrorKind::Other, e))
+            .map_err(io::Error::other)
             .boxed();
         Ok(ObjectStream { size, stream })
     }
