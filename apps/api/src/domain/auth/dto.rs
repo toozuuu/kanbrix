@@ -34,6 +34,7 @@ pub struct UserResponse {
     pub email: String,
     pub avatar_url: Option<String>,
     pub created_at: DateTime<Utc>,
+    pub can_manage_instance_backups: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]

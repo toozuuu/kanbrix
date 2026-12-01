@@ -61,7 +61,7 @@ fn uploads_root() -> PathBuf {
 }
 
 fn require_admin(state: &AppState, user_id: Uuid) -> Result<(), AppError> {
-    if state.config.backup_admin_user_id == Some(user_id) {
+    if state.config.can_manage_instance_backups(user_id) {
         Ok(())
     } else {
         Err(AppError::Forbidden(

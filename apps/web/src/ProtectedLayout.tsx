@@ -310,7 +310,7 @@ export default function ProtectedLayout() {
               } />
               <Route path="/my-work" element={<MyWorkPage onSelectIssue={openIssueDetails} />} />
               <Route path="/members" element={<MembersPage />} />
-              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/settings" element={<SettingsPage onOpenMcpConnect={() => setIsMcpConnectOpen(true)} />} />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Routes>
           </Suspense>

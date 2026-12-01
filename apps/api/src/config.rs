@@ -14,6 +14,10 @@ pub struct AppConfig {
 }
 
 impl AppConfig {
+    pub fn can_manage_instance_backups(&self, user_id: Uuid) -> bool {
+        self.backup_admin_user_id == Some(user_id)
+    }
+
     pub fn from_env() -> Self {
         dotenvy::dotenv().ok();
 

@@ -49,7 +49,7 @@ fn public_url(user_id: Uuid) -> String {
     format!("/api/v1/auth/avatars/{}?v={}", user_id, Uuid::new_v4())
 }
 
-async fn user_response(pool: &sqlx::PgPool, user_id: Uuid) -> Result<UserResponse, AppError> {
+async fn user_response(state: &AppState, user_id: Uuid) -> Result<UserResponse, AppError> {
     let row: (
         Uuid,
         String,
@@ -58,10 +58,11 @@ async fn user_response(pool: &sqlx::PgPool, user_id: Uuid) -> Result<UserRespons
         chrono::DateTime<chrono::Utc>,
     ) = sqlx::query_as("SELECT id, name, email, avatar_url, created_at FROM users WHERE id = $1")
         .bind(user_id)
-        .fetch_one(pool)
+        .fetch_one(&state.pool)
         .await?;
     Ok(UserResponse {
         id: row.0,
+        can_manage_instance_backups: state.config.can_manage_instance_backups(user_id),
         name: row.1,
         email: row.2,
         avatar_url: row.3,
@@ -138,7 +139,7 @@ pub async fn upload(
         return Err(e.into());
     }
 
-    Ok(Json(user_response(&state.pool, user.id).await?))
+    Ok(Json(user_response(&state, user.id).await?))
 }
 
 #[utoipa::path(
@@ -160,7 +161,7 @@ pub async fn remove(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Err(storage_error(e)),
     }
-    Ok(Json(user_response(&state.pool, user.id).await?))
+    Ok(Json(user_response(&state, user.id).await?))
 }
 
 #[utoipa::path(

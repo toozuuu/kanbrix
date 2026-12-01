@@ -79,8 +79,8 @@ Set `KANBRIX_WORKSPACE` for that server in the MCP server `env` field (same patt
 Register one server per workspace. Run `claude mcp list` to check the configuration. [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp)
 
 ```sh
-claude mcp add --transport stdio --scope user kanbrix-engineering --env KANBRIX_WORKSPACE=engineering -- node "--env-file=/absolute/path/kanbrix.env" "/absolute/path/kanbrix/apps/mcp/dist/server.js"
-claude mcp add --transport stdio --scope user kanbrix-ops --env KANBRIX_WORKSPACE=ops -- node "--env-file=/absolute/path/kanbrix.env" "/absolute/path/kanbrix/apps/mcp/dist/server.js"
+claude mcp add --env KANBRIX_WORKSPACE=engineering --transport stdio --scope user kanbrix-engineering -- node "--env-file=/absolute/path/kanbrix.env" "/absolute/path/kanbrix/apps/mcp/dist/server.js"
+claude mcp add --env KANBRIX_WORKSPACE=ops --transport stdio --scope user kanbrix-ops -- node "--env-file=/absolute/path/kanbrix.env" "/absolute/path/kanbrix/apps/mcp/dist/server.js"
 ```
 
 ## Deploy the connector with Docker

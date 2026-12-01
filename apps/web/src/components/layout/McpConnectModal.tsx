@@ -1,5 +1,6 @@
-import { Bot, Copy, ExternalLink, Terminal } from "lucide-react";
+import { Copy, ExternalLink } from "lucide-react";
 import { useState } from "react";
+import { useWorkspace } from "../../context/WorkspaceContext";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import { useToast } from "../ui/Toast";
@@ -9,33 +10,26 @@ interface McpConnectModalProps {
   onClose: () => void;
 }
 
-const CURSOR_SNIPPET = `{
-  "mcpServers": {
-    "kanbrix-engineering": {
-      "type": "stdio",
-      "command": "node",
-      "args": [
-        "--env-file=/absolute/path/kanbrix.env",
-        "/absolute/path/kanbrix/apps/mcp/dist/server.js"
-      ],
-      "env": { "KANBRIX_WORKSPACE": "engineering" }
-    },
-    "kanbrix-ops": {
-      "type": "stdio",
-      "command": "node",
-      "args": [
-        "--env-file=/absolute/path/kanbrix.env",
-        "/absolute/path/kanbrix/apps/mcp/dist/server.js"
-      ],
-      "env": { "KANBRIX_WORKSPACE": "ops" }
-    }
-  }
-}`;
+const assistants = ["Cursor", "GitHub Copilot", "Claude Code", "ChatGPT"] as const;
+const guideUrl = "https://github.com/toozuuu/kanbrix/blob/main/docs/MCP.md";
+const envArg = "--env-file=/absolute/path/kanbrix.env";
+const serverPath = "/absolute/path/kanbrix/apps/mcp/dist/server.js";
+const nodeCommand = `node "${envArg}" "${serverPath}"`;
+const localConfigs = {
+  Cursor: JSON.stringify({
+    mcpServers: { kanbrix: { type: "stdio", command: "node", args: [envArg, serverPath] } },
+  }, null, 2),
+  "GitHub Copilot": nodeCommand,
+  "Claude Code": `claude mcp add --transport stdio --scope user kanbrix -- ${nodeCommand}`,
+};
 
 export function McpConnectModal({ isOpen, onClose }: McpConnectModalProps) {
   const { toast } = useToast();
-  const [tab, setTab] = useState<"cursor" | "copilot" | "claude">("cursor");
+  const { currentWorkspace } = useWorkspace();
+  const [assistant, setAssistant] = useState<(typeof assistants)[number]>("Cursor");
+  const workspace = currentWorkspace?.slug || currentWorkspace?.id || "your-workspace-slug";
   const envSnippet = `KANBRIX_URL=${window.location.origin}
+KANBRIX_WORKSPACE=${workspace}
 KANBRIX_TOKEN=kbx_pat_your-token-here`;
 
   async function copy(text: string, label: string) {
@@ -52,144 +46,109 @@ KANBRIX_TOKEN=kbx_pat_your-token-here`;
       isOpen={isOpen}
       onClose={onClose}
       title="Connect an AI assistant"
-      description="Use the local MCP connector so Cursor, Copilot, or Claude Code can work with this workspace."
+      description="Choose an assistant to see how to connect it to Kanbrix."
       maxWidth="2xl"
     >
       <div className="space-y-4">
-        <ol className="space-y-3 text-sm">
-          <li className="rounded-lg border border-border/70 bg-secondary/20 p-3">
-            <div className="mb-1 flex items-center gap-2 font-semibold">
-              <Bot className="h-4 w-4 text-primary" aria-hidden="true" />
-              1. Create a personal access token
-            </div>
-            <p className="text-muted-foreground">
-              Prefer a dedicated bot user invited as <strong>Member</strong> (create/update tickets) or{" "}
-              <strong>Viewer</strong> (read-only). In <strong>Settings → Personal</strong>, create a personal
-              access token and copy it once.
-            </p>
-          </li>
-          <li className="rounded-lg border border-border/70 bg-secondary/20 p-3">
-            <div className="mb-1 flex items-center gap-2 font-semibold">
-              <Terminal className="h-4 w-4 text-primary" aria-hidden="true" />
-              2. Build the connector
-            </div>
-            <pre className="mt-2 overflow-x-auto rounded-md border border-border/60 bg-card px-3 py-2 font-mono text-xs">
+        <div className="flex flex-wrap gap-1" role="group" aria-label="Assistant setup">
+          {assistants.map(name => (
+            <Button
+              key={name}
+              type="button"
+              size="sm"
+              variant={assistant === name ? "default" : "outline"}
+              aria-pressed={assistant === name}
+              onClick={() => setAssistant(name)}
+            >
+              {name}
+            </Button>
+          ))}
+        </div>
+
+        {assistant === "ChatGPT" ? (
+          <ol className="list-decimal space-y-3 pl-5 text-sm text-muted-foreground">
+            <li>
+              Ask your Kanbrix operator for the public HTTPS MCP URL. It should end in <code>/mcp</code>.
+              The connector must already be deployed with an OAuth provider.
+            </li>
+            <li>
+              In ChatGPT, open <strong>Plugins</strong> and choose <strong>Add custom MCP server</strong>.
+              Under <strong>Connection</strong>, select <strong>Server URL</strong> and enter the HTTPS address.
+              Set <strong>Authentication</strong> to <strong>OAuth</strong>.
+            </li>
+            <li>
+              Create the plugin and sign in with the OAuth account linked to your Kanbrix account.
+              Your Kanbrix personal access token stays in the connector’s private account mappings.
+            </li>
+          </ol>
+        ) : (
+          <ol className="list-decimal space-y-4 pl-5 text-sm">
+            <li className="space-y-1">
+              <p className="font-semibold">Create a personal access token</p>
+              <p className="text-muted-foreground">
+                Open <strong>Settings → Personal → Personal access tokens</strong> and copy the token when you create it.
+                Use a <strong>Viewer</strong> account for read-only access or a <strong>Member</strong> account to make changes.
+              </p>
+            </li>
+            <li className="space-y-1">
+              <p className="font-semibold">Build the connector</p>
+              <p className="text-muted-foreground">Install Node.js 24 or later and run these commands from the Kanbrix checkout.</p>
+              <pre className="overflow-x-auto rounded-md border border-border/60 bg-secondary/20 px-3 py-2 font-mono text-xs">
 {`cd apps/mcp
 npm ci
 npm run build`}
-            </pre>
-          </li>
-          <li className="rounded-lg border border-border/70 bg-secondary/20 p-3">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 font-semibold">
-              <span>3. Create a local env file</span>
-              <Button
-                type="button"
-                size="xs"
-                variant="secondary"
-                className="gap-1"
-                onClick={() => void copy(envSnippet, "Env template")}
-              >
-                <Copy className="h-3 w-3" aria-hidden="true" />
-                Copy
-              </Button>
-            </div>
-            <pre className="overflow-x-auto rounded-md border border-border/60 bg-card px-3 py-2 font-mono text-xs whitespace-pre-wrap">
-              {envSnippet}
-            </pre>
-          </li>
-        </ol>
-
-        <div className="space-y-2">
-          <p className="text-sm font-semibold">4. Connect your assistant</p>
-          <div className="inline-flex rounded-lg border border-border/70 bg-secondary/40 p-0.5" role="tablist" aria-label="Assistant setup">
-            {(
-              [
-                ["cursor", "Cursor"],
-                ["copilot", "Copilot"],
-                ["claude", "Claude Code"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={tab === id}
-                onClick={() => setTab(id)}
-                className={
-                  tab === id
-                    ? "rounded-md bg-card px-2.5 py-1.5 text-xs font-semibold shadow-sm"
-                    : "rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
-                }
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {tab === "cursor" && (
-            <div className="space-y-2 rounded-lg border border-border/70 p-3">
-              <p className="text-sm text-muted-foreground">
-                Add this to <code className="rounded bg-muted px-1">~/.cursor/mcp.json</code>. Share one env file for URL/token; set{" "}
-                <code className="rounded bg-muted px-1">KANBRIX_WORKSPACE</code> per entry.
-              </p>
-              <div className="flex justify-end">
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="secondary"
-                  className="gap-1"
-                  onClick={() => void copy(CURSOR_SNIPPET, "Cursor config")}
-                >
-                  <Copy className="h-3 w-3" aria-hidden="true" />
-                  Copy config
+              </pre>
+            </li>
+            <li className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-semibold">Save a private environment file</p>
+                <Button type="button" size="xs" variant="outline" className="gap-1" onClick={() => void copy(envSnippet, "Env template")}>
+                  <Copy className="size-3" aria-hidden="true" />
+                  Copy env template
                 </Button>
               </div>
-              <pre className="overflow-x-auto rounded-md border border-border/60 bg-card px-3 py-2 font-mono text-xs whitespace-pre">
-                {CURSOR_SNIPPET}
-              </pre>
-            </div>
-          )}
-
-          {tab === "copilot" && (
-            <div className="space-y-2 rounded-lg border border-border/70 p-3 text-sm text-muted-foreground">
-              <p>
-                In VS Code, run <strong>MCP: Add Server</strong>, choose <strong>Command (stdio)</strong>, then use:
+              <p className="text-muted-foreground">
+                Save this as <code>kanbrix.env</code> outside shared repositories. Replace the token placeholder with your token.
               </p>
-              <pre className="overflow-x-auto rounded-md border border-border/60 bg-card px-3 py-2 font-mono text-xs text-foreground whitespace-pre-wrap">
-{`node "--env-file=/absolute/path/kanbrix.env" "/absolute/path/kanbrix/apps/mcp/dist/server.js"`}
+              <pre className="overflow-x-auto rounded-md border border-border/60 bg-secondary/20 px-3 py-2 font-mono text-xs">
+                {envSnippet}
               </pre>
-              <p>
-                Add one server per workspace, name it after the workspace, set{" "}
-                <code className="rounded bg-muted px-1">KANBRIX_WORKSPACE</code> in that server&apos;s env, and save to Copilot Global.
+            </li>
+            <li className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-semibold">Add Kanbrix to {assistant}</p>
+                <Button type="button" size="xs" variant="outline" className="gap-1" onClick={() => void copy(localConfigs[assistant], "MCP configuration")}>
+                  <Copy className="size-3" aria-hidden="true" />
+                  {assistant === "Cursor" ? "Copy config" : "Copy command"}
+                </Button>
+              </div>
+              <p className="text-muted-foreground">
+                {assistant === "Cursor"
+                  ? <>Merge this entry into <code>~/.cursor/mcp.json</code>.</>
+                  : assistant === "GitHub Copilot"
+                    ? <>In VS Code, run <strong>MCP: Add Server</strong>, select <strong>Command (stdio)</strong>, and save it under your user configuration.</>
+                    : <>Run this command in your terminal, then use <code>claude mcp list</code> to confirm.</>}
+                {" "}Replace the example paths with your absolute paths.
               </p>
-            </div>
-          )}
-
-          {tab === "claude" && (
-            <div className="space-y-2 rounded-lg border border-border/70 p-3 text-sm text-muted-foreground">
-              <p>Register one server per workspace (shared env file, workspace via <code className="rounded bg-muted px-1">--env</code>):</p>
-              <pre className="overflow-x-auto rounded-md border border-border/60 bg-card px-3 py-2 font-mono text-xs text-foreground whitespace-pre-wrap">
-{`claude mcp add --transport stdio --scope user kanbrix-engineering --env KANBRIX_WORKSPACE=engineering -- node "--env-file=/absolute/path/kanbrix.env" "/absolute/path/kanbrix/apps/mcp/dist/server.js"
-claude mcp add --transport stdio --scope user kanbrix-ops --env KANBRIX_WORKSPACE=ops -- node "--env-file=/absolute/path/kanbrix.env" "/absolute/path/kanbrix/apps/mcp/dist/server.js"`}
+              <pre className="overflow-x-auto rounded-md border border-border/60 bg-secondary/20 px-3 py-2 font-mono text-xs">
+                {localConfigs[assistant]}
               </pre>
-              <p>Then run <code className="rounded bg-muted px-1">claude mcp list</code> to confirm.</p>
-            </div>
-          )}
-        </div>
+            </li>
+          </ol>
+        )}
 
+        <p className="text-sm text-muted-foreground">To verify the connection, ask “List my Kanbrix projects.”</p>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
           <a
-            href="https://github.com/toozuuu/kanbrix/blob/main/docs/MCP.md"
+            href={assistant === "ChatGPT" ? `${guideUrl}#connect-chatgpt-over-https-with-oauth` : guideUrl}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-primary underline underline-offset-2"
           >
-            Full MCP guide
-            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            {assistant === "ChatGPT" ? "OAuth deployment guide" : "Full MCP guide"}
+            <ExternalLink className="size-3.5" aria-hidden="true" />
           </a>
-          <Button type="button" size="sm" variant="outline" onClick={onClose}>
-            Close
-          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={onClose}>Close</Button>
         </div>
       </div>
     </Modal>

@@ -498,7 +498,8 @@ export function IssueDetailModal({
                 <IssueRelationsPanel
                   issue={issue}
                   statuses={statuses}
-                  readOnly={!draft}
+                  config={cfg}
+                  readOnly={!canEditIssues}
                   onChanged={() => onIssueUpdated(issue)}
                 />
               </section>

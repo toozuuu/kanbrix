@@ -13,6 +13,7 @@ interface DateFieldProps {
   min?: string;
   max?: string;
   required?: boolean;
+  nativeValidation?: boolean;
   help?: string;
   error?: string;
   hideLabel?: boolean;
@@ -56,6 +57,7 @@ export function DateField({
   min,
   max,
   required,
+  nativeValidation = true,
   help,
   error,
   hideLabel,
@@ -232,7 +234,7 @@ export function DateField({
           id={id}
           type="text"
           readOnly
-          required={required}
+          required={nativeValidation && required}
           value={shown}
           placeholder={displayFormat}
           aria-invalid={error ? true : undefined}

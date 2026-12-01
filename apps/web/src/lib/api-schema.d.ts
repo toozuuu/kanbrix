@@ -929,6 +929,7 @@ export interface components {
         };
         UserResponse: {
             avatar_url?: string | null;
+            can_manage_instance_backups: boolean;
             /** Format: date-time */
             created_at: string;
             email: string;

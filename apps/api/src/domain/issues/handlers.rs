@@ -16,9 +16,13 @@ use crate::{
     },
     domain::labels::dto::Label,
     domain::notifications::mentions::{notify_new_mentions, MentionTarget},
+    domain::workspaces::configuration::Configuration,
 };
 
-async fn fetch_issue_labels(issue_id: Uuid, pool: &sqlx::PgPool) -> Result<Vec<Label>, AppError> {
+async fn fetch_issue_labels<'e>(
+    issue_id: Uuid,
+    executor: impl sqlx::PgExecutor<'e>,
+) -> Result<Vec<Label>, AppError> {
     sqlx::query_as::<_, Label>(
         r#"
         SELECT l.id, l.workspace_id, l.name, l.color
@@ -29,7 +33,7 @@ async fn fetch_issue_labels(issue_id: Uuid, pool: &sqlx::PgPool) -> Result<Vec<L
         "#,
     )
     .bind(issue_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(AppError::DatabaseError)
 }
@@ -246,7 +250,7 @@ pub async fn create_issue(
     auth_user: AuthenticatedUser,
     Path(project_id): Path<Uuid>,
     State(state): State<AppState>,
-    Json(payload): Json<CreateIssueRequest>,
+    Json(mut payload): Json<CreateIssueRequest>,
 ) -> Result<(StatusCode, Json<IssueResponse>), AppError> {
     payload
         .validate()
@@ -283,6 +287,67 @@ pub async fn create_issue(
     let cfg =
         crate::domain::workspaces::configuration::effective(&mut tx, proj.workspace_id, project_id)
             .await?;
+    let subtasks = std::mem::take(&mut payload.subtasks);
+    let links = std::mem::take(&mut payload.links);
+    let parent = create_issue_in_transaction(
+        &mut tx,
+        &auth_user,
+        project_id,
+        proj.workspace_id,
+        &proj.project_key,
+        &cfg,
+        payload,
+    )
+    .await?;
+
+    for link in links {
+        super::relations::insert_link(&mut tx, proj.workspace_id, parent.id, link).await?;
+    }
+
+    let default_subtask_type = cfg
+        .types
+        .iter()
+        .find(|kind| kind.eq_ignore_ascii_case("subtask"))
+        .or_else(|| cfg.types.iter().find(|kind| kind.as_str() == "Task"));
+    let default_subtask_priority = cfg
+        .priorities
+        .iter()
+        .find(|priority| priority.as_str() == "Medium");
+    for subtask in subtasks {
+        create_issue_in_transaction(
+            &mut tx,
+            &auth_user,
+            project_id,
+            proj.workspace_id,
+            &proj.project_key,
+            &cfg,
+            CreateIssueRequest {
+                title: subtask.title,
+                r#type: subtask.r#type.or_else(|| default_subtask_type.cloned()),
+                priority: subtask
+                    .priority
+                    .or_else(|| default_subtask_priority.cloned()),
+                custom_values: subtask.custom_values,
+                status_id: parent.status_id,
+                parent_issue_id: Some(parent.id),
+                ..Default::default()
+            },
+        )
+        .await?;
+    }
+    tx.commit().await.map_err(AppError::DatabaseError)?;
+    Ok((StatusCode::CREATED, Json(parent)))
+}
+
+async fn create_issue_in_transaction(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    auth_user: &AuthenticatedUser,
+    project_id: Uuid,
+    workspace_id: Uuid,
+    project_key: &str,
+    cfg: &Configuration,
+    payload: CreateIssueRequest,
+) -> Result<IssueResponse, AppError> {
     let issue_type = payload.r#type.unwrap_or_else(|| cfg.types[0].clone());
     let issue_priority = payload
         .priority
@@ -294,7 +359,7 @@ pub async fn create_issue(
         .custom_values
         .unwrap_or_else(|| serde_json::json!({}));
     crate::domain::workspaces::configuration::validate_values(
-        &cfg,
+        cfg,
         &issue_type,
         &values,
         &serde_json::Value::Null,
@@ -309,14 +374,14 @@ pub async fn create_issue(
         "#,
         project_id
     )
-    .fetch_one(&mut *tx)
+    .fetch_one(&mut **tx)
     .await
     .map_err(AppError::DatabaseError)?;
 
     let issue_number = updated_proj.issue_counter;
 
     let new_pos = if let Some(before_issue_id) = payload.before_issue_id {
-        issue_position_before(&mut tx, project_id, payload.status_id, before_issue_id).await?
+        issue_position_before(tx, project_id, payload.status_id, before_issue_id).await?
     } else {
         let max_pos_row = sqlx::query!(
             r#"
@@ -326,7 +391,7 @@ pub async fn create_issue(
         "#,
             payload.status_id
         )
-        .fetch_one(&mut *tx)
+        .fetch_one(&mut **tx)
         .await?;
         max_pos_row.max_pos.unwrap_or(0.0) + 1000.0
     };
@@ -359,7 +424,7 @@ pub async fn create_issue(
         payload.due_date,
         values
     )
-    .fetch_one(&mut *tx)
+    .fetch_one(&mut **tx)
     .await
     .map_err(AppError::DatabaseError)?;
 
@@ -375,21 +440,21 @@ pub async fn create_issue(
         INSERT INTO activity_logs (workspace_id, actor_id, entity_type, entity_id, action, metadata)
         VALUES ($1, $2, 'issue', $3, 'created', $4)
         "#,
-        proj.workspace_id,
+        workspace_id,
         auth_user.id,
         issue.id,
         log_metadata
     )
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await
     .map_err(AppError::DatabaseError)?;
 
     // Handle labels if provided
     if let Some(label_ids) = payload.labels {
         crate::domain::labels::handlers::replace_issue_labels(
-            &mut tx,
+            tx,
             issue.id,
-            proj.workspace_id,
+            workspace_id,
             &label_ids,
             false,
         )
@@ -397,7 +462,7 @@ pub async fn create_issue(
     }
 
     notify_new_mentions(
-        &mut tx,
+        tx,
         auth_user.id,
         project_id,
         MentionTarget::Issue {
@@ -408,20 +473,19 @@ pub async fn create_issue(
         issue.description.as_deref().unwrap_or_default(),
     )
     .await?;
-    tx.commit().await.map_err(AppError::DatabaseError)?;
 
     // Fetch status name and details
     let status_info = sqlx::query!(
         "SELECT name, category FROM issue_statuses WHERE id = $1",
         issue.status_id
     )
-    .fetch_one(&state.pool)
+    .fetch_one(&mut **tx)
     .await
     .map_err(AppError::DatabaseError)?;
 
     let (assignee_name, assignee_avatar_url) = if let Some(aid) = issue.assignee_id {
         match sqlx::query!("SELECT name, avatar_url FROM users WHERE id = $1", aid)
-            .fetch_optional(&state.pool)
+            .fetch_optional(&mut **tx)
             .await
             .map_err(AppError::DatabaseError)?
         {
@@ -433,40 +497,37 @@ pub async fn create_issue(
     };
 
     // Fetch labels for the issue
-    let labels = fetch_issue_labels(issue.id, &state.pool).await?;
+    let labels = fetch_issue_labels(issue.id, &mut **tx).await?;
 
-    Ok((
-        StatusCode::CREATED,
-        Json(IssueResponse {
-            id: issue.id,
-            project_id: issue.project_id,
-            project_key: proj.project_key.clone(),
-            issue_number: issue.issue_number,
-            identifier: format!("{}-{}", proj.project_key, issue.issue_number),
-            title: issue.title,
-            description: issue.description,
-            r#type: issue.r#type,
-            priority: issue.priority,
-            status_id: issue.status_id,
-            status_name: status_info.name,
-            status_category: status_info.category,
-            assignee_id: issue.assignee_id,
-            assignee_name,
-            assignee_avatar_url,
-            reporter_id: issue.reporter_id,
-            reporter_name: auth_user.name,
-            reporter_avatar_url: auth_user.avatar_url,
-            parent_issue_id: issue.parent_issue_id,
-            sprint_id: issue.sprint_id,
-            story_points: issue.story_points,
-            position: issue.position,
-            custom_values: issue.custom_values,
-            due_date: issue.due_date,
-            created_at: issue.created_at,
-            updated_at: issue.updated_at,
-            labels,
-        }),
-    ))
+    Ok(IssueResponse {
+        id: issue.id,
+        project_id: issue.project_id,
+        project_key: project_key.to_owned(),
+        issue_number: issue.issue_number,
+        identifier: format!("{project_key}-{}", issue.issue_number),
+        title: issue.title,
+        description: issue.description,
+        r#type: issue.r#type,
+        priority: issue.priority,
+        status_id: issue.status_id,
+        status_name: status_info.name,
+        status_category: status_info.category,
+        assignee_id: issue.assignee_id,
+        assignee_name,
+        assignee_avatar_url,
+        reporter_id: issue.reporter_id,
+        reporter_name: auth_user.name.clone(),
+        reporter_avatar_url: auth_user.avatar_url.clone(),
+        parent_issue_id: issue.parent_issue_id,
+        sprint_id: issue.sprint_id,
+        story_points: issue.story_points,
+        position: issue.position,
+        custom_values: issue.custom_values,
+        due_date: issue.due_date,
+        created_at: issue.created_at,
+        updated_at: issue.updated_at,
+        labels,
+    })
 }
 
 #[utoipa::path(get,path="/api/v1/issues/{issue_id}",params(("issue_id"=Uuid,Path,description="issue id")),responses((status=200,body=IssueResponse)))]

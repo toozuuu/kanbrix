@@ -4,8 +4,10 @@ use axum::{
     http::StatusCode,
     Json,
 };
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use uuid::Uuid;
+
+use super::dto::CreateIssueLinkRequest;
 
 #[derive(Serialize)]
 pub struct SubtaskSummary {
@@ -31,12 +33,6 @@ pub struct LinkedIssueSummary {
 pub struct IssueRelationsResponse {
     pub subtasks: Vec<SubtaskSummary>,
     pub links: Vec<LinkedIssueSummary>,
-}
-
-#[derive(Deserialize)]
-pub struct CreateIssueLinkRequest {
-    pub target_identifier: String,
-    pub link_type: String,
 }
 
 async fn ensure_issue_access(
@@ -153,6 +149,17 @@ pub async fn add_link(
         return Err(AppError::Forbidden("Viewers cannot link issues".into()));
     }
 
+    let mut connection = state.pool.acquire().await?;
+    insert_link(&mut connection, workspace_id, issue_id, req).await?;
+    Ok(StatusCode::CREATED)
+}
+
+pub(super) async fn insert_link(
+    connection: &mut sqlx::PgConnection,
+    workspace_id: Uuid,
+    issue_id: Uuid,
+    req: CreateIssueLinkRequest,
+) -> Result<(), AppError> {
     let link_type = req.link_type.trim();
     if !matches!(
         link_type,
@@ -180,7 +187,7 @@ pub async fn add_link(
     .bind(workspace_id)
     .bind(proj_key)
     .bind(issue_num)
-    .fetch_optional(&state.pool)
+    .fetch_optional(&mut *connection)
     .await
     .map_err(AppError::DatabaseError)?
     .ok_or_else(|| AppError::NotFound(format!("Issue {ident} not found in workspace")))?;
@@ -201,11 +208,11 @@ pub async fn add_link(
     .bind(issue_id)
     .bind(target_id)
     .bind(link_type)
-    .execute(&state.pool)
+    .execute(connection)
     .await
     .map_err(AppError::DatabaseError)?;
 
-    Ok(StatusCode::CREATED)
+    Ok(())
 }
 
 pub async fn remove_link(

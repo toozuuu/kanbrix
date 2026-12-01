@@ -3,6 +3,7 @@ export type User = {
   name: string;
   email: string;
   avatar_url?: string | null;
+  can_manage_instance_backups?: boolean;
   created_at: string;
 };
 
