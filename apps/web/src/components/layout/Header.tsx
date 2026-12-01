@@ -152,7 +152,7 @@ export function Header({
   const unreadCount = notifications.filter(n => !n.read_at).length;
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-card pr-2 sm:gap-4 sm:pr-4 md:gap-0">
+    <header className="glass-bar flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border/80 pr-2 sm:gap-4 sm:pr-4 md:gap-0">
       <Link
         to="/dashboard"
         aria-label={cfg?.brand || "Kanbrix"}

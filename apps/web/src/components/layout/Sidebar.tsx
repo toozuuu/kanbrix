@@ -108,7 +108,9 @@ export function Sidebar({ collapsed, onCollapsedChange }: {
               onClick={closeMobileNavigation}
               className={({isActive}) => cn("relative flex min-h-10 items-center gap-3 rounded-xl text-sm transition-all duration-150",
                 collapsed ? "justify-center" : "px-3",
-                isActive ? "bg-primary/10 font-semibold text-primary shadow-sm" : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground")}>
+                isActive
+                  ? "bg-primary/10 font-semibold text-primary shadow-sm before:absolute before:bottom-2 before:left-0 before:top-2 before:w-1 before:rounded-r-full before:bg-primary"
+                  : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground")}>
               <Icon size={18}/>{!collapsed && label}
             </NavLink>)}
           </section>)}

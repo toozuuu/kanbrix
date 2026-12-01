@@ -98,7 +98,7 @@ export function KanbanColumn({
       ref={setNodeRef}
       aria-label={status.name}
       className={cn(
-        "board-column motion-board-column flex min-w-[min(16rem,78vw)] grow basis-0 cursor-default flex-col p-3",
+        "board-column group/col motion-board-column flex min-w-[min(16rem,78vw)] grow basis-0 cursor-default flex-col p-3",
         overWip && "ring-2 ring-inset ring-destructive/60 bg-destructive/[0.03]",
       )}
     >
@@ -123,7 +123,7 @@ export function KanbanColumn({
         {onEditColumn ? (
           <button
             type="button"
-            className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="rounded-md p-1 text-muted-foreground opacity-40 transition-opacity hover:bg-accent hover:text-foreground group-hover/col:opacity-100 focus-visible:opacity-100"
             aria-label={`Edit column ${status.name}`}
             title="Edit column"
             disabled={columnBusy}
@@ -206,6 +206,18 @@ export function KanbanColumn({
               </div>
             ))}
           </SortableContext>
+          {issues.length === 0 && (
+            <div
+              className={cn(
+                "flex min-h-20 items-center justify-center rounded-lg border border-dashed px-3 py-4 text-center text-xs transition-colors",
+                isOver
+                  ? "border-primary bg-primary/10 font-medium text-primary"
+                  : "border-border/70 text-muted-foreground/80",
+              )}
+            >
+              {isOver ? "Drop to move here" : dragging ? "Drop issue here" : "No issues in this column"}
+            </div>
+          )}
 
         </div>
       </div>

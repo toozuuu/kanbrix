@@ -694,11 +694,20 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
         <div
           role="region"
           aria-label="Bulk actions"
-          className="sticky bottom-4 z-30 mx-auto flex w-fit max-w-full flex-wrap items-center gap-2 rounded-xl border border-primary/40 bg-card/95 px-4 py-2.5 shadow-xl backdrop-blur-md"
+          className="glass-bar sticky bottom-4 z-30 mx-auto flex w-fit max-w-full flex-wrap items-center gap-2 rounded-2xl border border-primary/35 px-4 py-2.5 shadow-[var(--shadow-xl)]"
         >
-          <span className="text-xs font-semibold text-foreground">
+          <span className="inline-flex items-center rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-semibold text-primary tabular-nums">
             {selectedIssueIds.size} selected
           </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={bulkBusy}
+            onClick={() => setSelectedIssueIds(new Set(issues.map((i) => i.id)))}
+          >
+            Select all ({issues.length})
+          </Button>
           <SelectBox
             aria-label="Bulk set status"
             value=""

@@ -73,6 +73,34 @@ export function IssueCard({
   };
 
   const priorityStyle = getPriorityColor(issue.priority);
+  const priorityAccent = (() => {
+    switch (issue.priority.toLowerCase()) {
+      case "urgent":
+        return "border-l-[3px] border-l-destructive";
+      case "high":
+        return "border-l-[3px] border-l-warning";
+      case "medium":
+        return "border-l-[3px] border-l-primary/65";
+      case "low":
+      case "lowest":
+        return "border-l-[3px] border-l-muted-foreground/30";
+      default:
+        return "";
+    }
+  })();
+
+  const dueState = (() => {
+    if (!issue.due_date || issue.status_category === "Done") return "normal" as const;
+    const due = new Date(issue.due_date);
+    if (Number.isNaN(due.getTime())) return "normal" as const;
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const dueDay = new Date(due.getFullYear(), due.getMonth(), due.getDate()).getTime();
+    if (dueDay < todayStart) return "overdue" as const;
+    if (dueDay === todayStart) return "today" as const;
+    return "normal" as const;
+  })();
+
   const issueSummary = <>
     <span className="board-card-key block">{issue.identifier}</span>
     <span className="board-card-title mt-1 line-clamp-3 break-words text-foreground">{issue.title}</span>
@@ -85,7 +113,8 @@ export function IssueCard({
       data-issue-card
       aria-hidden={isOverlay || undefined}
       className={cn(
-        "board-card relative flex flex-col gap-2 p-3 transition-colors hover:border-primary/45",
+        "board-card group relative flex flex-col gap-2 p-3",
+        priorityAccent,
         selected && "border-primary ring-2 ring-primary/30 bg-primary/[0.03]",
         isDragging && "opacity-30 border-dashed border-primary",
         isOverlay && "rotate-2 scale-105 shadow-2xl border-primary ring-2 ring-primary/20 z-50"
@@ -119,7 +148,7 @@ export function IssueCard({
             {...listeners}
             aria-label={`Drag issue ${issue.identifier}`}
             disabled={moving}
-            className="grid size-8 shrink-0 touch-none cursor-grab place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary active:cursor-grabbing"
+            className="grid size-8 shrink-0 touch-none cursor-grab place-items-center rounded-md text-muted-foreground opacity-40 transition-opacity hover:bg-muted hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary active:cursor-grabbing"
           >
             <GripVertical size={16} aria-hidden="true" />
           </button>
@@ -138,8 +167,20 @@ export function IssueCard({
       )}
 
       {issue.due_date && (
-        <span className="flex items-center gap-1 text-xs text-muted-foreground">
-          <Calendar size={13} aria-hidden="true" /> {formatDate(issue.due_date)}
+        <span
+          className={cn(
+            "inline-flex w-fit items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium",
+            dueState === "overdue"
+              ? "bg-destructive/12 text-destructive ring-1 ring-destructive/25"
+              : dueState === "today"
+                ? "bg-warning/15 text-warning ring-1 ring-warning/25"
+                : "text-muted-foreground px-0 py-0 font-normal",
+          )}
+          title={dueState === "overdue" ? "Overdue" : dueState === "today" ? "Due today" : undefined}
+        >
+          <Calendar size={12} aria-hidden="true" />
+          {formatDate(issue.due_date)}
+          {dueState === "overdue" ? " · Overdue" : dueState === "today" ? " · Today" : ""}
         </span>
       )}
 

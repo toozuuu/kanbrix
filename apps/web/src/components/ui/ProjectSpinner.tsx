@@ -8,7 +8,37 @@ export interface ProjectSpinnerProps {
   className?: string;
 }
 
-const markSizes = { sm: "size-5", md: "size-14", lg: "size-[4.5rem]" };
+const markSizes = { sm: "size-4", md: "size-12", lg: "size-16" };
+
+export function SpinnerArc({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={cn("project-spinner-svg", className)}
+    >
+      <circle
+        cx="12"
+        cy="12"
+        r="9.5"
+        stroke="currentColor"
+        strokeOpacity="0.18"
+        strokeWidth="2.5"
+      />
+      <circle
+        cx="12"
+        cy="12"
+        r="9.5"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeDasharray="42 60"
+        className="project-spinner-arc"
+      />
+    </svg>
+  );
+}
 
 export function ProjectSpinner({
   message = "Loading project…",
@@ -20,18 +50,38 @@ export function ProjectSpinner({
   const inline = size === "sm" && !fullScreen;
   const markSize = fullScreen && size === "md" ? "lg" : size;
   const status = (
-    <div role="status" className={cn(
-      "flex min-w-0 items-center",
-      inline ? "min-h-10 gap-2.5 text-sm text-muted-foreground" : "flex-col gap-4 text-center",
-      className,
-    )}>
+    <div
+      role="status"
+      aria-live="polite"
+      className={cn(
+        "flex min-w-0 items-center",
+        inline ? "min-h-9 gap-2 text-sm text-muted-foreground" : "flex-col gap-3.5 text-center",
+        className,
+      )}
+    >
       <span className={cn("project-loader-mark", markSizes[markSize])} aria-hidden="true">
-        <span className="project-loader-orbit" />
-        {!inline && <span className="project-loader-board"><i /><i /><i /></span>}
+        {inline ? (
+          <SpinnerArc className="size-full text-primary" />
+        ) : (
+          <>
+            <SpinnerArc className="size-full text-primary" />
+            <span className="project-loader-board">
+              <i />
+              <i />
+              <i />
+            </span>
+          </>
+        )}
       </span>
       <span className="min-w-0 break-words">
-        <span className={cn("block", !inline && "font-semibold tracking-tight text-foreground")}>{message}</span>
-        {subMessage && <small className="mt-1 block max-w-xs text-xs text-muted-foreground">{subMessage}</small>}
+        <span className={cn("block", !inline && "text-sm font-semibold tracking-tight text-foreground")}>
+          {message}
+        </span>
+        {subMessage && (
+          <small className="mt-1 block max-w-xs text-xs leading-relaxed text-muted-foreground">
+            {subMessage}
+          </small>
+        )}
       </span>
     </div>
   );
@@ -39,8 +89,8 @@ export function ProjectSpinner({
   if (inline) return status;
   if (fullScreen) {
     return (
-      <div className="fixed inset-0 z-50 grid place-items-center bg-background p-6">
-        <div className="w-full max-w-xs rounded-2xl border border-border bg-card px-6 py-8 shadow-sm">
+      <div className="fixed inset-0 z-50 grid place-items-center bg-background/85 p-6 backdrop-blur-sm">
+        <div className="w-full max-w-xs rounded-2xl border border-border/80 bg-card px-6 py-8 shadow-[var(--shadow-lg)]">
           {status}
         </div>
       </div>

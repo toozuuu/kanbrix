@@ -27,7 +27,7 @@ export const SelectBox = forwardRef<HTMLSelectElement, SelectBoxProps>(
           {missingValue && <option value={value} disabled>{unavailableLabel ?? (value === "" ? "Choose an option" : "Selection unavailable")}</option>}
           {children}
         </select>
-        <ChevronDown aria-hidden="true" size={16} className="select-box-arrow" />
+        <ChevronDown aria-hidden="true" size={15} className="select-box-arrow transition-transform duration-150" />
       </span>
     );
   }

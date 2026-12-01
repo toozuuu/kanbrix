@@ -25,12 +25,13 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
           aria-describedby={error || helperText ? textareaId + "-hint" : undefined}
           ref={ref}
           className={cn(
-            "flex w-full rounded-[var(--input-radius)] border bg-card px-3 py-2 text-sm font-medium shadow-sm",
-            "placeholder:text-muted-foreground",
-            "transition-all duration-200",
-            "disabled:cursor-not-allowed disabled:opacity-50 disabled:bg-secondary",
-            "border-input/80 hover:border-foreground/50",
-            error && "border-destructive",
+            "flex w-full rounded-[var(--input-radius)] border bg-card px-3 py-2 text-sm font-normal text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.04)]",
+            "placeholder:text-muted-foreground/75",
+            "transition-[border-color,box-shadow,background-color] duration-150",
+            "disabled:cursor-not-allowed disabled:opacity-55 disabled:bg-secondary/70",
+            error
+              ? "border-destructive focus-visible:border-destructive"
+              : "border-input hover:border-foreground/35",
             "resize-y",
             className
           )}

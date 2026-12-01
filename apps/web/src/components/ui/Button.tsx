@@ -1,5 +1,6 @@
 import { ButtonHTMLAttributes, forwardRef } from "react";
 import { cn } from "../../lib/utils";
+import { SpinnerArc } from "./ProjectSpinner";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: "default" | "secondary" | "outline" | "ghost" | "destructive" | "success" | "warning";
@@ -12,8 +13,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = "default", size = "md", isLoading, children, disabled, fullWidth, ...props }, ref) => {
     const variants = {
       default: "bg-primary text-primary-foreground shadow-sm hover:bg-primary-hover",
-      secondary: "bg-secondary text-secondary-foreground border border-border/50 hover:bg-secondary/80",
-      outline: "border border-border bg-card shadow-sm hover:bg-accent text-foreground",
+      secondary: "bg-secondary text-secondary-foreground border border-border/75 hover:bg-secondary/80",
+      outline: "border border-input bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04)] hover:border-foreground/35 hover:bg-accent/70 text-foreground",
       ghost: "hover:bg-accent text-foreground hover:text-foreground",
       destructive: "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
       success: "bg-success text-success-foreground shadow-sm hover:bg-success/90",
@@ -44,9 +45,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         {...props}
       >
         {isLoading && (
-          <span aria-hidden="true" className="project-loader-mark me-2 size-4">
-            <span className="project-loader-orbit" />
-          </span>
+          <SpinnerArc className="me-2 size-4 shrink-0" />
         )}
         {children}
       </button>

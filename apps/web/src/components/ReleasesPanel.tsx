@@ -174,10 +174,20 @@ export function ReleasesPanel({ projectId }: ReleasesPanelProps) {
           </button>
         </p>
       )}
-      {releasesQuery.isSuccess && releases.length === 0 && (
-        <p className="px-4 py-8 text-sm text-muted-foreground sm:px-5">
-          No releases yet. Create a version to track progress and generate release notes.
-        </p>
+      {releasesQuery.isSuccess && releases.length === 0 && !showCreate && (
+        <div className="flex flex-col items-center justify-center gap-2 px-4 py-9 text-center sm:px-5">
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
+            <Rocket className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <p className="text-sm font-medium text-foreground">No releases yet</p>
+          <p className="max-w-sm text-xs text-muted-foreground">
+            Create a version to track issue progress and auto-generate Markdown release notes.
+          </p>
+          <Button type="button" size="sm" variant="outline" onClick={() => setShowCreate(true)} className="mt-1 gap-1.5">
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            Create first release
+          </Button>
+        </div>
       )}
 
       {releases.length > 0 && (
@@ -188,7 +198,7 @@ export function ReleasesPanel({ projectId }: ReleasesPanelProps) {
               : 0;
             const isReleased = release.status.toLowerCase() === "released";
             return (
-              <li key={release.id} className="space-y-2.5 px-4 py-3.5 sm:px-5">
+              <li key={release.id} className="space-y-2.5 px-4 py-3.5 transition-colors hover:bg-accent/35 sm:px-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">

@@ -14,6 +14,7 @@ import { Button } from "../components/ui/Button";
 import { LabelBadge } from "../components/ui/LabelBadge";
 import { ProjectEmptyState } from "../components/ui/ProjectEmptyState";
 import { ProjectSpinner } from "../components/ui/ProjectSpinner";
+import { DashboardSkeleton } from "../components/ui/Skeleton";
 import { ReleasesPanel } from "../components/ReleasesPanel";
 import { useToast } from "../components/ui/Toast";
 import { useCalendar } from "./PersonalSettings";
@@ -116,7 +117,7 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
 
       {projectId && (
         <>
-          {issueQuery.isPending && <ProjectSpinner size="sm" message="Loading project issues…" />}
+          {issueQuery.isPending && <DashboardSkeleton />}
           {issueQuery.isError && (
             <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">
               Could not load project issues.{" "}
@@ -126,16 +127,21 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
             </div>
           )}
           {issueQuery.data && (
-            <dl aria-label="Project overview" className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-4">
+            <dl aria-label="Project overview" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {metrics.map(({ label, value, icon: Icon }, index) => (
-                <div className="min-w-0 bg-card p-3 sm:p-4 lg:px-5" key={label}>
-                  <dt className="flex items-start gap-2 text-xs font-medium text-muted-foreground sm:text-sm">
-                    <Icon className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                    <span>{label}</span>
+                <div
+                  className="saas-card saas-card-interactive min-w-0 p-4 lg:px-5"
+                  key={label}
+                >
+                  <dt className="flex items-center gap-2.5 text-xs font-medium text-muted-foreground sm:text-sm">
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                    <span className="truncate">{label}</span>
                   </dt>
-                  <dd className="mt-2 text-3xl font-semibold leading-none tracking-tight tabular-nums">{value}</dd>
+                  <dd className="mt-3 text-3xl font-semibold leading-none tracking-tight tabular-nums">{value}</dd>
                   {index === metrics.length - 1 && (
-                    <dd className="mt-2.5 flex items-center gap-2">
+                    <dd className="mt-3 flex items-center gap-2">
                       <div
                         className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted"
                         role="progressbar"
@@ -144,9 +150,12 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
                         aria-valuemin={0}
                         aria-valuemax={100}
                       >
-                        <div className="h-full rounded-full bg-primary" style={{ width: completionPct + "%" }} />
+                        <div
+                          className="h-full rounded-full bg-primary transition-[width] duration-300 ease-out"
+                          style={{ width: completionPct + "%" }}
+                        />
                       </div>
-                      <span className="text-xs font-medium tabular-nums text-muted-foreground">{completionPct}%</span>
+                      <span className="text-xs font-semibold tabular-nums text-muted-foreground">{completionPct}%</span>
                     </dd>
                   )}
                 </div>
