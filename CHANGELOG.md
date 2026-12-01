@@ -5,6 +5,17 @@ All notable changes to Kanbrix will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.2] - 2026-12-01
+
+### Added
+
+- Create and revoke personal access tokens in Settings for API and MCP access.
+- Deploy the MCP connector in Docker and connect over SSH.
+
+### Changed
+
+- Configure one MCP entry per workspace and share the site URL and access token across entries.
+
 ## [0.2.1] - 2026-12-01
 
 ### Fixed
