@@ -205,7 +205,7 @@ fn map_os(e: object_store::Error) -> StorageError {
 #[async_trait]
 impl Storage for S3Storage {
     async fn put(&self, key: &str, bytes: Bytes) -> StorageResult<()> {
-        use object_store::ObjectStore;
+        use object_store::ObjectStoreExt;
         self.store
             .put(&Self::path(key)?, object_store::PutPayload::from(bytes))
             .await
@@ -214,7 +214,7 @@ impl Storage for S3Storage {
     }
 
     async fn get_stream(&self, key: &str) -> StorageResult<ObjectStream> {
-        use object_store::ObjectStore;
+        use object_store::ObjectStoreExt;
         let result = self.store.get(&Self::path(key)?).await.map_err(map_os)?;
         let size = Some(result.meta.size as u64);
         let stream = result.into_stream().map_err(io::Error::other).boxed();
@@ -222,7 +222,7 @@ impl Storage for S3Storage {
     }
 
     async fn delete(&self, key: &str) -> StorageResult<()> {
-        use object_store::ObjectStore;
+        use object_store::ObjectStoreExt;
         match self.store.delete(&Self::path(key)?).await {
             Ok(()) | Err(object_store::Error::NotFound { .. }) => Ok(()),
             Err(e) => Err(map_os(e)),

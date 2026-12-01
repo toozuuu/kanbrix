@@ -33,8 +33,11 @@ redis = { version = "0.27", features = ["tokio-comp"] }
 async-trait = "0.1"
 bytes = "1"
 futures-util = "0.3"
-# S3-compatible storage (AWS S3, MinIO, R2, ...). Shares reqwest 0.12 with the rest of the stack.
-object_store = { version = "0.12", default-features = false, features = ["aws"] }
+# S3-compatible storage (AWS S3, MinIO, R2, ...). 0.14+ pulls quick-xml >=0.41 (RUSTSEC-2026-0194/0195).
+# Avoid the meta `aws` feature (forces aws-lc-rs/cmake). Use ring for signing, and
+# rustls-no-provider so TLS crypto comes from sqlx's existing rustls+ring stack.
+object_store = { version = "0.14", default-features = false, features = ["aws-base", "reqwest", "ring"] }
+object-store-reqwest = { package = "reqwest", version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 scraper = { version = "0.29.0", default-features = false }
 jsonwebtoken = "9"
 base64 = "0.22"
