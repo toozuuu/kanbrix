@@ -934,6 +934,7 @@ pub async fn import_project(
                 .await
                 .map_err(AppError::DatabaseError)?;
         }
+        crate::domain::projects::boards::insert_default_board(&mut *tx, created.0, user.id).await?;
         created
     };
 

@@ -110,4 +110,80 @@ describe("issue Markdown",()=>{
    expect(await screen.findByTestId("mermaid-svg")).toBeInTheDocument();
    await waitFor(() => expect(screen.queryByText("Rendering diagram…")).toBeNull());
  });
+ it("applies prose styling so imported markdown reads as documentation", () => {
+   const { container } = renderWithRouter(<Markdown text={"## Release\n\nA **ready** note"} />);
+   expect(container.firstElementChild).toHaveClass("prose");
+   expect(screen.getByRole("heading", { level: 2, name: "Release" })).toBeInTheDocument();
+   expect(screen.getByText("ready").tagName).toBe("STRONG");
+ });
+});
+
+describe("docs MarkdownEditor", () => {
+  it("opens markdown pages in Markdown mode with Visual and HTML source tabs", () => {
+    function Editor() {
+      const [value, setValue] = useState("## Imported\n\nHello **world**");
+      return (
+        <MarkdownEditor
+          label="Page content"
+          variant="docs"
+          value={value}
+          onChange={setValue}
+          mentionMembers={[]}
+          mentionDocs={[]}
+        />
+      );
+    }
+    renderWithRouter(<Editor />);
+    expect(screen.getByRole("button", { name: "Visual" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Markdown" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "HTML source" })).toBeEnabled();
+    expect((screen.getByRole("textbox", { name: "Page content" }) as HTMLTextAreaElement).value).toContain("## Imported");
+  });
+
+  it("previews markdown and switches to the visual editor for WYSIWYG editing", async () => {
+    function Editor() {
+      const [value, setValue] = useState("**Ready**");
+      return (
+        <MarkdownEditor
+          label="Page content"
+          variant="docs"
+          value={value}
+          onChange={setValue}
+          mentionMembers={[]}
+          mentionDocs={[]}
+        />
+      );
+    }
+    renderWithRouter(<Editor />);
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    expect(screen.getByText("Ready").tagName).toBe("STRONG");
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    fireEvent.click(screen.getByRole("button", { name: "Visual" }));
+    expect(await screen.findByRole("textbox", { name: "Page content" }, { timeout: 10_000 })).toHaveAttribute(
+      "contenteditable",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Visual" })).toHaveAttribute("aria-pressed", "true");
+  }, 15_000);
+
+  it("opens rich HTML pages in Visual mode and blocks lossy markdown editing", async () => {
+    renderWithRouter(
+      <MarkdownEditor
+        label="Page content"
+        variant="docs"
+        value={"<p>Architecture overview</p>"}
+        onChange={() => {}}
+        mentionMembers={[]}
+        mentionDocs={[]}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Visual" })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByRole("textbox", { name: "Page content" }, { timeout: 10_000 })).toHaveAttribute(
+      "contenteditable",
+      "true",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Markdown" }));
+    expect(screen.getByText(/stored as rich HTML/i)).toBeInTheDocument();
+    expect(screen.getByText("Architecture overview")).toBeInTheDocument();
+  }, 15_000);
 });

@@ -515,6 +515,7 @@ export function ProjectDocsPage() {
 
               <MarkdownEditor
                 label="Page content"
+                variant="docs"
                 defaultMode="rich"
                 value={draftContent}
                 onChange={setDraftContent}
@@ -736,7 +737,7 @@ export function ProjectDocsPage() {
                             </Button>
                           )}
                         </div>
-                        <div className="prose-sm max-w-none text-foreground">
+                        <div className="max-w-none text-foreground">
                           <Markdown
                             text={previewVersion.content || "*Empty version content.*"}
                           />
@@ -748,7 +749,7 @@ export function ProjectDocsPage() {
                   </div>
                 </div>
               ) : (
-                <div className="prose-sm max-w-none text-foreground">
+                <div className="max-w-none text-foreground">
                   <Markdown
                     text={activeDoc.content || "*This page is empty. Click Edit to add content.*"}
                   />

@@ -7,7 +7,7 @@ Kanbrix uses the documented behavior of Jira Cloud company-managed software proj
 | Area | Kanbrix coverage | Remaining compatibility work |
 | --- | --- | --- |
 | Board filters | Project saved filters, current assignee, and the rolling 24-hour update filter | Board-level JQL, sub-filters, and administrator-managed custom filters |
-| Board configuration | Workflow columns and issue ordering | Multi-project boards, swimlanes, column constraints, and card layout settings |
+| Board configuration | Workflow columns, issue ordering, and multiple same-project boards (filtered views) | Multi-project boards, swimlanes, column constraints, and card layout settings |
 | Planning | Backlog and sprint lifecycle | Parallel sprint behavior, versions and releases, and epic planning |
 | Administration | Workspace roles, configurable issue fields, and project workflows | Shared schemes, granular project permissions, workflow conditions, validators, and post-functions |
 | Reporting and integrations | Project reports, API, Jira import, and Git webhook transitions | Report comparisons against Jira fixtures and configurable automation rules |

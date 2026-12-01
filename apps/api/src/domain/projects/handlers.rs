@@ -173,6 +173,7 @@ pub async fn create_project(
         .bind(proj.id)
         .execute(&mut *tx)
         .await?;
+    crate::domain::projects::boards::insert_default_board(&mut *tx, proj.id, auth_user.id).await?;
     tx.commit().await.map_err(AppError::DatabaseError)?;
 
     Ok((

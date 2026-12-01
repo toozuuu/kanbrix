@@ -12,7 +12,7 @@ import { Input } from "../components/ui/Input";
 import { Avatar } from "../components/ui/Avatar";
 import { useToast } from "../components/ui/Toast";
 import { formatDate } from "../lib/utils";
-import { UserPlus, Shield, UserMinus } from "lucide-react";
+import { UserPlus, Shield, UserMinus, Crown } from "lucide-react";
 import type { WorkspaceMember } from "../types";
 
 type EditableRole = Exclude<WorkspaceMember["role"], "Owner">;
@@ -23,7 +23,7 @@ const roleOptions: Record<EditableRole, string> = {
 };
 
 export function MembersPage() {
-  const { currentWorkspace } = useWorkspace();
+  const { currentWorkspace, refreshWorkspaces } = useWorkspace();
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const workspaceId = currentWorkspace?.id;
@@ -46,6 +46,8 @@ export function MembersPage() {
   }>();
   const [removingMember, setRemovingMember] = useState<WorkspaceMember | null>(null);
   const [removingBusy, setRemovingBusy] = useState(false);
+  const [transferMember, setTransferMember] = useState<WorkspaceMember | null>(null);
+  const [transferBusy, setTransferBusy] = useState(false);
   const [roleEdit, setRoleEdit] = useState<{
     workspaceId: string;
     member: WorkspaceMember;
@@ -95,6 +97,24 @@ export function MembersPage() {
       toast(err.message || "Failed to remove member", "error");
     } finally {
       setRemovingBusy(false);
+    }
+  };
+
+  const handleTransferOwnership = async () => {
+    if (!currentWorkspace || !transferMember) return;
+    try {
+      setTransferBusy(true);
+      await api.workspaces.transferOwnership(currentWorkspace.id, transferMember.user_id);
+      toast(`Ownership transferred to ${transferMember.name}. You are now an Admin.`, "success");
+      setTransferMember(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: memberKey }),
+        refreshWorkspaces(),
+      ]);
+    } catch (err: any) {
+      toast(err.message || "Failed to transfer ownership", "error");
+    } finally {
+      setTransferBusy(false);
     }
   };
 
@@ -193,6 +213,17 @@ export function MembersPage() {
                             }}
                           >
                             Change role
+                          </Button>
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="ghost"
+                            className="gap-1"
+                            aria-label={`Transfer ownership to ${m.name}`}
+                            onClick={() => setTransferMember(m)}
+                          >
+                            <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+                            Transfer ownership
                           </Button>
                           <Button
                             type="button"
@@ -324,6 +355,23 @@ export function MembersPage() {
         confirmText="Remove member"
         variant="destructive"
         isLoading={removingBusy}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(transferMember)}
+        onClose={() => {
+          if (!transferBusy) setTransferMember(null);
+        }}
+        onConfirm={() => void handleTransferOwnership()}
+        title="Transfer workspace ownership"
+        description={
+          transferMember
+            ? `Make ${transferMember.name} (${transferMember.email}) the owner of this workspace? You will become an Admin and can no longer transfer ownership until they transfer it back.`
+            : undefined
+        }
+        confirmText="Transfer ownership"
+        variant="destructive"
+        isLoading={transferBusy}
       />
     </div>
   );

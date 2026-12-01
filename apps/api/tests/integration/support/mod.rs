@@ -130,6 +130,15 @@ pub async fn fixture(pool: &PgPool, role: &str) -> Fixture {
     .execute(pool)
     .await
     .unwrap();
+    sqlx::query(
+        "INSERT INTO project_boards(project_id, name, position, filter_params, is_default, created_by)
+         VALUES ($1, 'Board', 1000, '{}'::jsonb, true, $2)",
+    )
+    .bind(project_id)
+    .bind(user_id)
+    .execute(pool)
+    .await
+    .unwrap();
     sqlx::query("INSERT INTO issues(id,project_id,issue_number,title,status_id,reporter_id) VALUES($1,$2,1,'Endpoint test issue',$3,$4)")
         .bind(issue_id)
         .bind(project_id)

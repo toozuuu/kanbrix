@@ -1,3 +1,4 @@
+pub mod boards;
 pub mod docs;
 pub mod dto;
 pub mod handlers;
@@ -35,6 +36,14 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/{project_id}/filters/{filter_id}",
             delete(handlers::delete_filter),
+        )
+        .route(
+            "/{project_id}/boards",
+            get(boards::list_boards).post(boards::create_board),
+        )
+        .route(
+            "/{project_id}/boards/{board_id}",
+            axum::routing::patch(boards::update_board).delete(boards::delete_board),
         )
         .route(
             "/{project_id}",

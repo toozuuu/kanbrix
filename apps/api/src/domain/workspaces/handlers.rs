@@ -17,7 +17,8 @@ use crate::{
     },
     domain::workspaces::dto::{
         CreateWorkspaceRequest, InviteMemberRequest, InviteMemberResponse,
-        UpdateWorkspaceMemberRoleRequest, UpdateWorkspaceRequest, WorkspaceMemberResponse,
+        TransferWorkspaceOwnershipRequest, UpdateWorkspaceMemberRoleRequest, UpdateWorkspaceRequest,
+        WorkspaceMemberResponse,
         WorkspaceResponse,
     },
 };
@@ -366,6 +367,99 @@ pub async fn update_member_role(
             "Member not found in this workspace".into(),
         ));
     }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/workspaces/{workspace_id}/transfer-ownership",
+    params(("workspace_id" = Uuid, Path, description = "Workspace ID")),
+    request_body = TransferWorkspaceOwnershipRequest,
+    responses((status = 204), (status = 400), (status = 403), (status = 404))
+)]
+pub async fn transfer_ownership(
+    auth_user: AuthenticatedUser,
+    Path(workspace_id): Path<Uuid>,
+    State(state): State<AppState>,
+    Json(payload): Json<TransferWorkspaceOwnershipRequest>,
+) -> Result<StatusCode, AppError> {
+    let actor_role = verify_workspace_membership(&state.pool, workspace_id, auth_user.id).await?;
+    let owner_id: Uuid = sqlx::query_scalar("SELECT owner_id FROM workspaces WHERE id = $1")
+        .bind(workspace_id)
+        .fetch_optional(&state.pool)
+        .await
+        .map_err(AppError::DatabaseError)?
+        .ok_or_else(|| AppError::NotFound("Workspace not found".into()))?;
+
+    if actor_role != WorkspaceRole::Owner || owner_id != auth_user.id {
+        return Err(AppError::Forbidden(
+            "Only the workspace owner can transfer ownership".into(),
+        ));
+    }
+    if payload.user_id == owner_id {
+        return Err(AppError::BadRequest(
+            "You already own this workspace".into(),
+        ));
+    }
+
+    let mut tx = state.pool.begin().await.map_err(AppError::DatabaseError)?;
+
+    let target_role: Option<String> = sqlx::query_scalar(
+        "SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2 FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(payload.user_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(AppError::DatabaseError)?;
+    let Some(target_role) = target_role else {
+        return Err(AppError::NotFound(
+            "Member not found in this workspace".into(),
+        ));
+    };
+    if target_role == "Owner" {
+        return Err(AppError::BadRequest(
+            "That member already owns this workspace".into(),
+        ));
+    }
+
+    let ownership = sqlx::query(
+        "UPDATE workspaces SET owner_id = $2, updated_at = NOW()
+         WHERE id = $1 AND owner_id = $3",
+    )
+    .bind(workspace_id)
+    .bind(payload.user_id)
+    .bind(auth_user.id)
+    .execute(&mut *tx)
+    .await
+    .map_err(AppError::DatabaseError)?;
+    if ownership.rows_affected() == 0 {
+        return Err(AppError::Forbidden(
+            "Only the workspace owner can transfer ownership".into(),
+        ));
+    }
+
+    sqlx::query(
+        "UPDATE workspace_members SET role = 'Owner'
+         WHERE workspace_id = $1 AND user_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(payload.user_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    sqlx::query(
+        "UPDATE workspace_members SET role = 'Admin'
+         WHERE workspace_id = $1 AND user_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(auth_user.id)
+    .execute(&mut *tx)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    tx.commit().await.map_err(AppError::DatabaseError)?;
     Ok(StatusCode::NO_CONTENT)
 }
 

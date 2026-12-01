@@ -369,7 +369,7 @@ hr {
   outline: var(--focus-width) solid hsl(var(--ring));
   outline-offset: var(--focus-offset);
 }
-.select-box > select:open { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+.select-box > select:open { outline: 2px solid hsl(var(--ring)); outline-offset: 0; }
 .select-box > select:open + svg { transform: translateY(-50%) rotate(180deg); }
 .select-box > select:disabled { color: hsl(var(--muted-foreground)); background: hsl(var(--secondary)); cursor: not-allowed; }
 .select-box > select[aria-invalid="true"],
@@ -412,7 +412,7 @@ hr {
     .select-box > select { align-items: center; }
     .select-box > select::picker-icon { display: none; }
     .select-box > select::picker(select) {
-      margin-block: .25rem;
+      margin-block: 0;
       padding: .3rem;
       min-width: min(anchor-size(width), calc(100vw - 1rem));
       max-width: calc(100vw - 1rem);

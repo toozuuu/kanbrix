@@ -120,6 +120,18 @@ export type SavedFilter = {
   query_params: Record<string, string>;
 };
 
+export type ProjectBoard = {
+  id: string;
+  project_id: string;
+  name: string;
+  description?: string | null;
+  position: number;
+  filter_params: Record<string, string>;
+  is_default: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
 export type Comment = {
   id: string;
   issue_id: string;

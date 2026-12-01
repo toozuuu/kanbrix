@@ -151,6 +151,11 @@ export const api = {
         method: "PATCH",
         body: JSON.stringify({ role }),
       }),
+    transferOwnership: (workspaceId: string, userId: string) =>
+      request<void>(`/workspaces/${workspaceId}/transfer-ownership`, {
+        method: "POST",
+        body: JSON.stringify({ user_id: userId }),
+      }),
     removeMember: (workspaceId: string, userId: string) =>
       request<void>(`/workspaces/${workspaceId}/members/${userId}`, {
         method: "DELETE",
@@ -205,6 +210,43 @@ export const api = {
         }),
       delete: (projectId: string, filterId: string) =>
         request<void>(`/projects/${projectId}/filters/${filterId}`, {
+          method: "DELETE",
+        }),
+    },
+    boards: {
+      list: (projectId: string) =>
+        request<import("../types").ProjectBoard[]>(`/projects/${projectId}/boards`),
+      create: (
+        projectId: string,
+        body: {
+          name: string;
+          description?: string;
+          filter_params?: Record<string, string>;
+          position?: number;
+          is_default?: boolean;
+        },
+      ) =>
+        request<import("../types").ProjectBoard>(`/projects/${projectId}/boards`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      update: (
+        projectId: string,
+        boardId: string,
+        body: {
+          name?: string;
+          description?: string | null;
+          filter_params?: Record<string, string>;
+          position?: number;
+          is_default?: boolean;
+        },
+      ) =>
+        request<import("../types").ProjectBoard>(`/projects/${projectId}/boards/${boardId}`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+      delete: (projectId: string, boardId: string) =>
+        request<void>(`/projects/${projectId}/boards/${boardId}`, {
           method: "DELETE",
         }),
     },

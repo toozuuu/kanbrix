@@ -136,6 +136,7 @@ function readFileAsDataUrl(file: File): Promise<string> {
 export default function RichText({
   initialContent, onChange, label, placeholder, compact = false, autoFocus = false,
   disabled = false, mentionMembers, mentionDocs, showMentionShortcuts = false, convertMarkdown = false,
+  hideViewSwitcher = false,
 }: {
   initialContent: string;
   onChange: (value: string) => void;
@@ -148,6 +149,7 @@ export default function RichText({
   mentionDocs?: MentionDoc[];
   showMentionShortcuts?: boolean;
   convertMarkdown?: boolean;
+  hideViewSwitcher?: boolean;
 }) {
   const [linkOpen, setLinkOpen] = useState(false);
   const [htmlSource, setHtmlSource] = useState<string | null>(null);
@@ -352,7 +354,7 @@ export default function RichText({
 
   return (
     <div onKeyDownCapture={handleMentionKeys} className={cn("rich-editor-surface relative min-w-0 border border-input bg-card", compact ? "rounded-lg" : "rounded-xl")}>
-      {!compact && <div role="group" aria-label="Editor view" className="flex gap-1 rounded-t-[inherit] border-b border-border bg-muted/60 p-1.5">
+      {!compact && !hideViewSwitcher && <div role="group" aria-label="Editor view" className="flex gap-1 rounded-t-[inherit] border-b border-border bg-muted/60 p-1.5">
         <button type="button" className={buttonClass} aria-pressed={htmlSource === null} onClick={() => setHtmlSource(null)}>
           Visual editor
         </button>

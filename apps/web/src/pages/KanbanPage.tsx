@@ -3,16 +3,17 @@ import { SelectBox } from "../components/ui/SelectBox";
 import {useLiveBoard} from "../context/useLiveBoard";
 import { useIssueForm } from "../context/useIssueForm";
 import { useConfiguration } from "../context/useConfiguration";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCalendar } from "./PersonalSettings";
 import { useAuth } from "../context/AuthContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { api } from "../lib/api";
-import { Issue } from "../types";
+import { Issue, ProjectBoard } from "../types";
 import { KanbanBoard } from "../components/kanban/KanbanBoard";
 import { BoardSummary } from "../components/kanban/BoardSummary";
+import { BoardSwitcher } from "../components/kanban/BoardSwitcher";
 import { IssueList } from "../components/kanban/IssueList";
 import { FilterBar } from "../components/issues/FilterBar";
 import { MemberAvatarFilter } from "../components/issues/MemberAvatarFilter";
@@ -30,6 +31,33 @@ interface KanbanPageProps {
 
 const filterKeys = ["q", "priority", "type", "assignment", "assignees", "due", "updated", "field", "value", "label", "labels", "sprint"];
 const pageSize = 50;
+
+function boardFilterParams(board: ProjectBoard): Record<string, string> {
+  const raw = board.filter_params ?? {};
+  const out: Record<string, string> = {};
+  for (const key of filterKeys) {
+    const value = raw[key];
+    if (typeof value === "string" && value) out[key] = value;
+  }
+  return out;
+}
+
+function currentUrlFilterParams(params: URLSearchParams): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const key of filterKeys) {
+    const value = params.get(key);
+    if (value) out[key] = value;
+  }
+  return out;
+}
+
+function applyBoardToParams(board: ProjectBoard, params: URLSearchParams) {
+  const next = new URLSearchParams(params);
+  next.set("board", board.id);
+  filterKeys.forEach((key) => next.delete(key));
+  Object.entries(boardFilterParams(board)).forEach(([key, value]) => next.set(key, value));
+  return next;
+}
 
 function subscribeToViewport(onChange: () => void) {
   window.addEventListener("resize", onChange);
@@ -73,6 +101,11 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
     queryFn: () => api.projects.filters.list(projectId!),
     enabled: !!projectId,
   });
+  const boardsQuery = useQuery({
+    queryKey: ["project-boards", projectId],
+    queryFn: () => api.projects.boards.list(projectId!),
+    enabled: !!projectId,
+  });
   const sprints = useQuery({
     queryKey: ["project-sprints", projectId],
     queryFn: () => api.sprints.list(projectId!),
@@ -94,6 +127,20 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
   const role = currentWorkspace?.role;
   const canEdit = !!role && role !== "Viewer" && (role === "Owner" || !permissions?.[role]?.includes("edit_issues"));
   const canManageWorkflow = role === "Owner";
+  const canManageBoards = role === "Owner" || role === "Admin";
+  const boards = boardsQuery.data ?? [];
+  const boardParam = params.get("board");
+  const activeBoard =
+    boards.find((board) => board.id === boardParam) ??
+    boards.find((board) => board.is_default) ??
+    boards[0] ??
+    null;
+
+  useEffect(() => {
+    if (!activeBoard) return;
+    if (boardParam === activeBoard.id) return;
+    setParams((prev) => applyBoardToParams(activeBoard, prev), { replace: true });
+  }, [activeBoard, boardParam, setParams]);
 
   async function refreshWorkflowQueries() {
     await Promise.all([
@@ -209,9 +256,14 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
   };
 
   function clearFilters() {
+    if (activeBoard) return applyBoardToParams(activeBoard, params);
     const next = new URLSearchParams(params);
     filterKeys.forEach(key => next.delete(key));
     return next;
+  }
+
+  function selectBoard(board: ProjectBoard) {
+    setParams(applyBoardToParams(board, params), { replace: true });
   }
 
   const handleSelectedLabelsChange = (labelIds: string[]) => {
@@ -252,10 +304,26 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
           <h1 className="page-heading">{currentProject.name}</h1>
         </div>
 
-        {canEdit && <Button size="sm" onClick={() => onAddIssueToStatus()} className="gap-1.5">
-          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>{"New Issue"}</span>
-        </Button>}
+        <div className="flex flex-wrap items-center gap-2">
+          {boardsQuery.isError ? (
+            <button type="button" className="text-sm text-primary underline" onClick={() => void boardsQuery.refetch()}>
+              Retry boards
+            </button>
+          ) : boards.length > 0 ? (
+            <BoardSwitcher
+              projectId={projectId!}
+              boards={boards}
+              activeBoard={activeBoard}
+              canManage={canManageBoards}
+              currentFilterParams={currentUrlFilterParams(params)}
+              onSelectBoard={selectBoard}
+            />
+          ) : null}
+          {canEdit && <Button size="sm" onClick={() => onAddIssueToStatus()} className="gap-1.5">
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{"New Issue"}</span>
+          </Button>}
+        </div>
       </div>
       <nav aria-label="Project views" className="flex flex-wrap items-center gap-2 text-sm">
         <div role="group" aria-label="Issue view" className="inline-flex rounded-lg border border-border bg-secondary/40 p-0.5">

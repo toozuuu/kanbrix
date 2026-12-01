@@ -63,6 +63,11 @@ pub struct UpdateWorkspaceMemberRoleRequest {
     pub role: String,
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct TransferWorkspaceOwnershipRequest {
+    pub user_id: Uuid,
+}
+
 #[derive(Debug, Deserialize, Validate, ToSchema)]
 pub struct InviteMemberRequest {
     #[validate(email(message = "Invalid email format"))]
