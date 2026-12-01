@@ -10,7 +10,7 @@ import { useDocumentMeta } from "../lib/useDocumentMeta";
 import { version as featuredVersion } from "../../package.json";
 import "./landing.css";
 
-const stableVersion = "0.2.2";
+const stableVersion = "0.2.3";
 
 export const LANDING_DESCRIPTION =
   "Self-host Kanbrix, an open-source Jira alternative with Kanban and Scrum boards, project docs, built-in time tracking, and an MCP connector.";
