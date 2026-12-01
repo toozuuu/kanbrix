@@ -156,7 +156,9 @@ impl FromRequestParts<AppState> for AuthenticatedUser {
             .fetch_optional(&state.pool)
             .await
             .map_err(AppError::DatabaseError)?
-            .ok_or_else(|| AppError::Unauthorized("Personal access token is invalid or revoked".into()))?;
+            .ok_or_else(|| {
+                AppError::Unauthorized("Personal access token is invalid or revoked".into())
+            })?;
 
             let pool = state.pool.clone();
             let pat_id = row.pat_id;
