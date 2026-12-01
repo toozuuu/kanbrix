@@ -217,10 +217,7 @@ impl Storage for S3Storage {
         use object_store::ObjectStore;
         let result = self.store.get(&Self::path(key)?).await.map_err(map_os)?;
         let size = Some(result.meta.size as u64);
-        let stream = result
-            .into_stream()
-            .map_err(io::Error::other)
-            .boxed();
+        let stream = result.into_stream().map_err(io::Error::other).boxed();
         Ok(ObjectStream { size, stream })
     }
 
