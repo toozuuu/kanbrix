@@ -4,6 +4,7 @@ pub mod bulk;
 pub mod deadlines;
 pub mod dto;
 pub mod handlers;
+pub mod interactions;
 pub mod live;
 pub mod relations;
 pub mod report;
@@ -48,6 +49,17 @@ pub fn routes() -> Router<AppState> {
             "/{issue_id}/links/{link_id}",
             delete(relations::remove_link),
         )
+        .route("/{issue_id}/interactions", get(interactions::get_interactions))
+        .route(
+            "/{issue_id}/watch",
+            post(interactions::watch).delete(interactions::unwatch),
+        )
+        .route(
+            "/{issue_id}/vote",
+            post(interactions::vote).delete(interactions::unvote),
+        )
+        .route("/{issue_id}/clone", post(interactions::clone_issue))
+        .route("/{issue_id}/move", post(interactions::move_issue))
 }
 
 pub fn project_routes() -> Router<AppState> {
@@ -55,6 +67,10 @@ pub fn project_routes() -> Router<AppState> {
         .route("/{project_id}/deadlines", get(deadlines::list))
         .route("/{project_id}/report", get(report::report))
         .route("/{project_id}/reports/velocity", get(report::velocity))
+        .route(
+            "/{project_id}/reports/created-vs-resolved",
+            get(report::created_vs_resolved),
+        )
         .route("/{project_id}/live", get(live::board))
         .route("/{project_id}/issue-counts", get(handlers::issue_counts))
         .route(

@@ -1,6 +1,9 @@
+import { useState } from "react";
 import { SelectBox } from "../ui/SelectBox";
 import { Sprint, Issue } from "../../types";
 import { Button } from "../ui/Button";
+import { Input } from "../ui/Input";
+import { Modal } from "../ui/Modal";
 import { Avatar } from "../ui/Avatar";
 import { api } from "../../lib/api";
 import { useToast } from "../ui/Toast";
@@ -37,6 +40,12 @@ export function SprintPlanning({
   const canEditIssues =
     !!role && role !== "Viewer" && (role === "Owner" || !restrictions?.[role]?.includes("edit_issues"));
 
+  const [completingSprint, setCompletingSprint] = useState<Sprint | null>(null);
+  const [rolloverTarget, setRolloverTarget] = useState<"backlog" | "next_sprint" | "new_sprint">("backlog");
+  const [targetSprintId, setTargetSprintId] = useState("");
+  const [newSprintName, setNewSprintName] = useState("");
+  const [completeBusy, setCompleteBusy] = useState(false);
+
   const handleStartSprint = async (sprintId: string) => {
     try {
       await api.sprints.start(sprintId);
@@ -47,13 +56,41 @@ export function SprintPlanning({
     }
   };
 
-  const handleCompleteSprint = async (sprintId: string) => {
+  const openCompleteModal = (sprint: Sprint) => {
+    const firstPlanned = plannedSprints[0];
+    setCompletingSprint(sprint);
+    setRolloverTarget(firstPlanned ? "next_sprint" : "backlog");
+    setTargetSprintId(firstPlanned?.id ?? "");
+    setNewSprintName(`${sprint.name} (Next)`);
+  };
+
+  const handleConfirmCompleteSprint = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!completingSprint || completeBusy) return;
+    if (rolloverTarget === "new_sprint" && !newSprintName.trim()) {
+      toast("Enter a name for the new sprint", "error");
+      return;
+    }
+    setCompleteBusy(true);
     try {
-      await api.sprints.complete(sprintId);
-      toast("Sprint completed! Unfinished items moved to backlog.", "success");
+      await api.sprints.complete(completingSprint.id, {
+        move_incomplete_to: rolloverTarget,
+        ...(rolloverTarget === "next_sprint" && targetSprintId ? { target_sprint_id: targetSprintId } : {}),
+        ...(rolloverTarget === "new_sprint" ? { new_sprint_name: newSprintName.trim() } : {}),
+      });
+      const destMsg =
+        rolloverTarget === "next_sprint"
+          ? "unfinished items moved to the selected sprint."
+          : rolloverTarget === "new_sprint"
+            ? `unfinished items moved to "${newSprintName.trim()}".`
+            : "unfinished items moved to backlog.";
+      toast(`Sprint completed! ${destMsg}`, "success");
+      setCompletingSprint(null);
       onRefresh();
-    } catch (e: any) {
-      toast(e.message || "Failed to complete sprint", "error");
+    } catch (err: any) {
+      toast(err.message || "Failed to complete sprint", "error");
+    } finally {
+      setCompleteBusy(false);
     }
   };
 
@@ -129,7 +166,7 @@ export function SprintPlanning({
               variant="outline"
               disabled={!canManageSprints}
               title={!canManageSprints ? "You do not have permission to manage sprints" : undefined}
-              onClick={() => handleCompleteSprint(activeSprint.id)}
+              onClick={() => openCompleteModal(activeSprint)}
               className="gap-1.5 text-xs border-primary/40 hover:bg-primary/10 hover:border-primary/50"
             >
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
@@ -333,6 +370,121 @@ export function SprintPlanning({
           )}
         </div>
       </div>
+
+      {completingSprint && (() => {
+        const sprintIssues = bySprint.get(completingSprint.id) ?? [];
+        const completedCount = sprintIssues.filter((i) => i.status_category.toLowerCase() === "done").length;
+        const incompleteCount = sprintIssues.length - completedCount;
+
+        return (
+          <Modal
+            isOpen={Boolean(completingSprint)}
+            onClose={() => !completeBusy && setCompletingSprint(null)}
+            title={`Complete ${completingSprint.name}`}
+            description={`${completedCount} completed · ${incompleteCount} unfinished`}
+            maxWidth="md"
+          >
+            <form onSubmit={(e) => void handleConfirmCompleteSprint(e)} className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                {incompleteCount > 0
+                  ? `Choose where to move ${incompleteCount} unfinished ${incompleteCount === 1 ? "issue" : "issues"}:`
+                  : "All issues in this sprint are done! Confirm to close this sprint."}
+              </p>
+
+              {incompleteCount > 0 && (
+                <fieldset className="space-y-2.5" disabled={completeBusy}>
+                  <legend className="sr-only">Move unfinished issues to</legend>
+
+                  <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border/75 bg-secondary/20 p-3 text-sm hover:border-primary/40">
+                    <input
+                      type="radio"
+                      name="rolloverTarget"
+                      value="backlog"
+                      checked={rolloverTarget === "backlog"}
+                      onChange={() => setRolloverTarget("backlog")}
+                      className="mt-0.5 accent-primary"
+                    />
+                    <span>
+                      <span className="block font-medium text-foreground">Backlog</span>
+                      <span className="text-xs text-muted-foreground">Return incomplete issues to the project backlog.</span>
+                    </span>
+                  </label>
+
+                  <label
+                    className={`flex items-start gap-2.5 rounded-lg border border-border/75 bg-secondary/20 p-3 text-sm ${
+                      plannedSprints.length === 0 ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:border-primary/40"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="rolloverTarget"
+                      value="next_sprint"
+                      disabled={plannedSprints.length === 0}
+                      checked={rolloverTarget === "next_sprint"}
+                      onChange={() => {
+                        setRolloverTarget("next_sprint");
+                        if (!targetSprintId && plannedSprints[0]) setTargetSprintId(plannedSprints[0].id);
+                      }}
+                      className="mt-0.5 accent-primary"
+                    />
+                    <span className="min-w-0 flex-1 space-y-2">
+                      <span className="block font-medium text-foreground">Next planned sprint</span>
+                      {plannedSprints.length > 0 ? (
+                        <SelectBox
+                          fullWidth
+                          aria-label="Target planned sprint"
+                          value={targetSprintId}
+                          disabled={rolloverTarget !== "next_sprint" || completeBusy}
+                          onChange={(e) => setTargetSprintId(e.target.value)}
+                        >
+                          {plannedSprints.map((s) => (
+                            <option key={s.id} value={s.id}>{s.name}</option>
+                          ))}
+                        </SelectBox>
+                      ) : (
+                        <span className="block text-xs text-muted-foreground">No planned sprints available.</span>
+                      )}
+                    </span>
+                  </label>
+
+                  <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border/75 bg-secondary/20 p-3 text-sm hover:border-primary/40">
+                    <input
+                      type="radio"
+                      name="rolloverTarget"
+                      value="new_sprint"
+                      checked={rolloverTarget === "new_sprint"}
+                      onChange={() => setRolloverTarget("new_sprint")}
+                      className="mt-0.5 accent-primary"
+                    />
+                    <span className="min-w-0 flex-1 space-y-2">
+                      <span className="block font-medium text-foreground">Create new sprint</span>
+                      {rolloverTarget === "new_sprint" && (
+                        <Input
+                          label="New sprint name"
+                          value={newSprintName}
+                          onChange={(e) => setNewSprintName(e.target.value)}
+                          placeholder="e.g. Sprint 14"
+                          maxLength={80}
+                          required
+                        />
+                      )}
+                    </span>
+                  </label>
+                </fieldset>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" size="sm" disabled={completeBusy} onClick={() => setCompletingSprint(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" size="sm" isLoading={completeBusy}>
+                  Complete sprint
+                </Button>
+              </div>
+            </form>
+          </Modal>
+        );
+      })()}
     </div>
   );
 }

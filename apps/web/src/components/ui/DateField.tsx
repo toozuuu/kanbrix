@@ -249,8 +249,8 @@ export function DateField({
             }
           }}
           className={cn(
-            "w-full cursor-pointer rounded-md border bg-card ps-9 pe-9 text-sm transition-all",
-            error ? "border-destructive" : "border-input",
+            "w-full cursor-pointer rounded-[var(--input-radius)] border bg-card ps-9 pe-9 text-sm transition-[border-color,box-shadow,background-color] duration-150",
+            error ? "border-destructive" : "border-input hover:border-foreground/35",
           )}
         />
         {value && (

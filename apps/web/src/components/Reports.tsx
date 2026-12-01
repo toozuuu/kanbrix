@@ -5,7 +5,7 @@ import {useQuery} from "@tanstack/react-query";
 import {Area,AreaChart,Bar,BarChart,CartesianGrid,Legend,Line,LineChart,ResponsiveContainer,Tooltip,XAxis,YAxis} from "recharts";
 import {api} from "../lib/api";
 import {apiHooks} from "../lib/generated-api";
-const stages=[["backlog","Backlog","var(--chart-backlog)"],["todo","To do","var(--chart-todo)"],["active","In progress","var(--chart-active)"],["review","In review","var(--chart-secondary)"],["done","Done","var(--chart-main)"]] as const;
+const stages=[["done","Done","var(--chart-main)"],["review","In review","var(--chart-secondary)"],["active","In progress","var(--chart-active)"],["todo","To do","var(--chart-todo)"],["backlog","Backlog","var(--chart-backlog)"]] as const;
 export default function Reports({project}:{project:string}){
     const [sprint,setSprint]=useState("");const [view,setView]=useState("Flow");
   const sprints=useQuery({queryKey:["report-sprints",project],queryFn:()=>api.sprints.list(project)});
@@ -14,6 +14,11 @@ export default function Reports({project}:{project:string}){
     queryFn:()=>api.reports.velocity(project),
     enabled:Boolean(project && api.reports?.velocity),
   });
+  const createdVsResolved=useQuery({
+    queryKey:["report-created-vs-resolved",project],
+    queryFn:()=>api.reports.createdVsResolved(project),
+    enabled:Boolean(project && api.reports?.createdVsResolved),
+  });
   const rows=apiHooks.useQuery("get","/api/v1/projects/{project}/report",{params:{path:{project},query:sprint?{sprint_id:sprint}:{}}});
   const data=(rows.data??[]).map(r=>({...r,remaining:r.backlog+r.todo+r.active+r.review}));
   const series: {key: keyof (typeof data)[number]; name: string}[] = view === "Flow"
@@ -21,23 +26,51 @@ export default function Reports({project}:{project:string}){
     : view === "Burndown" ? [{key:"remaining", name:"Open issues"}]
     : [{key:"lead_days", name:"Lead time (days)"}, {key:"cycle_days", name:"Cycle time (days)"}];
   const tick = {fill:"hsl(var(--muted-foreground))", fontSize:12};
+  const tooltipStyle = {backgroundColor:"hsl(var(--popover))",color:"hsl(var(--popover-foreground))",borderColor:"hsl(var(--border))",borderRadius:"0.75rem",boxShadow:"var(--shadow-md)"};
   const axes = <>
     <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="3 4"/>
     <XAxis dataKey="day" tick={tick} tickLine={false} minTickGap={28} tickFormatter={day => String(day).slice(5)}/>
     <YAxis tick={tick} width={40} axisLine={false} tickLine={false} allowDecimals={view === "Lead and cycle time"}/>
-    <Tooltip contentStyle={{backgroundColor:"hsl(var(--popover))",color:"hsl(var(--popover-foreground))",borderColor:"hsl(var(--border))",borderRadius:"0.75rem",boxShadow:"var(--shadow-md)"}}
+    <Tooltip contentStyle={tooltipStyle}
       itemStyle={{color:"hsl(var(--foreground))"}}/>
     <Legend wrapperStyle={{fontSize:12}}/>
   </>;
   return <section className="min-w-0 space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="text-base font-semibold tracking-tight text-foreground">{"Project reports"}</h2>
-      <div className="flex flex-wrap gap-2"><SelectBox aria-label="Chart" value={view} onChange={e=>setView(e.target.value)}>{["Flow","Burndown","Lead and cycle time"].map(v=><option value={v} key={v}>{v}</option>)}</SelectBox>
+      <div className="flex flex-wrap gap-2"><SelectBox aria-label="Chart" value={view} onChange={e=>setView(e.target.value)}>
+        <option value="Flow">Cumulative Flow (CFD)</option>
+        <option value="Burndown">Burndown</option>
+        <option value="Lead and cycle time">Lead and cycle time</option>
+        <option value="Created vs. Resolved">Created vs. Resolved</option>
+      </SelectBox>
       <SelectBox aria-label="Report sprint" value={sprint} onChange={e=>setSprint(e.target.value)}><option value="">{"All project issues"}</option>{sprints.data?.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</SelectBox></div>
     </div>
     {sprints.isError && <p role="alert" className="text-sm">Could not load sprint choices. <button className="underline" onClick={() => void sprints.refetch()}>Retry sprints</button></p>}
-    <p className="text-xs text-muted-foreground">{view==="Flow"?"Issues in each workflow category at the end of each UTC day.":view==="Burndown"?"Remaining open issues. Select a sprint to track its changing scope.":"Daily averages for first completions. Lead time starts at creation. Cycle time starts at first entry into In Progress."} History starts when tracking was enabled and shows up to 90 days.</p>
-    {rows.isError?<button onClick={()=>rows.refetch()}>Retry report</button>:rows.isPending?<ProjectSpinner size="sm" message={"Loading report."}/>:!data.length?(
+    <p className="text-xs text-muted-foreground">{view==="Flow"?"Cumulative Flow Diagram: issues in each workflow category at the end of each UTC day.":view==="Burndown"?"Remaining open issues. Select a sprint to track its changing scope.":view==="Created vs. Resolved"?"Daily comparison of newly created vs. resolved issues over time.":"Daily averages for first completions. Lead time starts at creation. Cycle time starts at first entry into In Progress."} History starts when tracking was enabled and shows up to 90 days.</p>
+    {view === "Created vs. Resolved" ? (
+      createdVsResolved.isError ? (
+        <button type="button" className="text-sm text-primary underline" onClick={() => void createdVsResolved.refetch()}>Retry Created vs. Resolved</button>
+      ) : createdVsResolved.isPending ? (
+        <ProjectSpinner size="sm" message="Loading Created vs. Resolved report." />
+      ) : !createdVsResolved.data?.length ? (
+        <p className="py-8 text-sm text-muted-foreground">No created or resolved issue history yet.</p>
+      ) : (
+        <div className="min-w-0 space-y-3">
+          <ResponsiveContainer key="created-vs-resolved" className="motion-report" width="100%" height={280}>
+            <LineChart data={createdVsResolved.data} accessibilityLayer margin={{ left: 0, right: 12 }}>
+              <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="3 4" />
+              <XAxis dataKey="day" tick={tick} tickLine={false} minTickGap={28} tickFormatter={day => String(day).slice(5)} />
+              <YAxis tick={tick} width={40} axisLine={false} tickLine={false} allowDecimals={false} />
+              <Tooltip contentStyle={tooltipStyle} itemStyle={{ color: "hsl(var(--foreground))" }} />
+              <Legend wrapperStyle={{ fontSize: 12 }} />
+              <Line dataKey="created" name="Created" stroke="var(--chart-secondary)" strokeWidth={2.5} dot={{ r: 2 }} isAnimationActive={false} />
+              <Line dataKey="resolved" name="Resolved" stroke="var(--chart-main)" strokeWidth={2.5} dot={{ r: 2 }} isAnimationActive={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      )
+    ) : rows.isError?<button onClick={()=>rows.refetch()}>Retry report</button>:rows.isPending?<ProjectSpinner size="sm" message={"Loading report."}/>:!data.length?(
       <p className="py-8 text-sm text-muted-foreground">No recorded history yet.</p>
     ):
     <div className="min-w-0 space-y-3">
@@ -77,6 +110,25 @@ export default function Reports({project}:{project:string}){
         </div>
       </details>
     </div>}
+    {view !== "Created vs. Resolved" && createdVsResolved.data && createdVsResolved.data.length > 0 && (
+      <div className="min-w-0 space-y-2 border-t border-border/75 pt-4">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold tracking-tight text-foreground">Created vs. Resolved</h3>
+          <span className="text-xs text-muted-foreground">Daily created vs. resolved issues</span>
+        </div>
+        <ResponsiveContainer width="100%" height={200}>
+          <LineChart data={createdVsResolved.data} accessibilityLayer margin={{ left: 0, right: 12 }}>
+            <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="3 4" />
+            <XAxis dataKey="day" tick={tick} tickLine={false} minTickGap={28} tickFormatter={day => String(day).slice(5)} />
+            <YAxis tick={tick} width={40} axisLine={false} tickLine={false} allowDecimals={false} />
+            <Tooltip contentStyle={tooltipStyle} itemStyle={{ color: "hsl(var(--foreground))" }} />
+            <Legend wrapperStyle={{ fontSize: 12 }} />
+            <Line dataKey="created" name="Created" stroke="var(--chart-secondary)" strokeWidth={2.5} dot={{ r: 2 }} isAnimationActive={false} />
+            <Line dataKey="resolved" name="Resolved" stroke="var(--chart-main)" strokeWidth={2.5} dot={{ r: 2 }} isAnimationActive={false} />
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+    )}
     {velocity.data && velocity.data.length > 0 && (
       <div className="min-w-0 space-y-2 border-t border-border/75 pt-4">
         <div className="flex items-center justify-between gap-2">

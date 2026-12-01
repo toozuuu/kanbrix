@@ -6,7 +6,9 @@ import { LabelBadge } from "../ui/LabelBadge";
 import { SelectBox } from "../ui/SelectBox";
 import { cn, formatDate, getPriorityColor } from "../../lib/utils";
 import { IssueTypeBadge } from "../issues/IssueTypeIcon";
-import { Calendar, GripVertical, ListChecks, UserRound } from "lucide-react";
+import { Calendar, CheckCircle2, GripVertical, ListChecks, UserRound } from "lucide-react";
+
+export type BoardDensity = "comfortable" | "compact";
 
 interface IssueCardProps {
   issue: Issue;
@@ -18,6 +20,7 @@ interface IssueCardProps {
   selectable?: boolean;
   selected?: boolean;
   onToggleSelect?: (issueId: string) => void;
+  density?: BoardDensity;
 }
 
 export function IssueStatusSelect({ issue, statuses, onMove, moving, compact = false }: {
@@ -52,7 +55,9 @@ export function IssueCard({
   selectable = false,
   selected = false,
   onToggleSelect,
+  density = "comfortable",
 }: IssueCardProps) {
+  const compact = density === "compact";
   const {
     attributes,
     listeners,
@@ -103,7 +108,7 @@ export function IssueCard({
 
   const issueSummary = <>
     <span className="board-card-key block">{issue.identifier}</span>
-    <span className="board-card-title mt-1 line-clamp-3 break-words text-foreground">{issue.title}</span>
+    <span className={cn("board-card-title break-words text-foreground", compact ? "mt-0.5 line-clamp-2 text-[13px]" : "mt-1 line-clamp-3")}>{issue.title}</span>
   </>;
 
   return (
@@ -111,9 +116,11 @@ export function IssueCard({
       ref={setNodeRef}
       style={style}
       data-issue-card
+      data-density={density}
       aria-hidden={isOverlay || undefined}
       className={cn(
-        "board-card group relative flex flex-col gap-2 p-3",
+        "board-card group relative flex flex-col",
+        compact ? "gap-1.5 p-2" : "gap-2 p-3",
         priorityAccent,
         selected && "border-primary ring-2 ring-primary/30 bg-primary/[0.03]",
         isDragging && "opacity-30 border-dashed border-primary",
@@ -135,7 +142,10 @@ export function IssueCard({
           <button
             type="button"
             onClick={() => onClick(issue)}
-            className="min-h-10 min-w-0 flex-1 rounded text-left hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className={cn(
+              "min-w-0 flex-1 rounded text-left hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+              compact ? "min-h-8" : "min-h-10",
+            )}
           >
             {issueSummary}
           </button>
@@ -155,7 +165,7 @@ export function IssueCard({
         )}
       </div>
 
-      {!!issue.labels?.length && (
+      {!compact && !!issue.labels?.length && (
         <div className="flex flex-wrap items-center gap-1">
           {issue.labels.slice(0, 3).map(label => (
             <LabelBadge key={label.id} label={label} className="max-w-full truncate text-xs" />
@@ -166,7 +176,7 @@ export function IssueCard({
         </div>
       )}
 
-      {issue.due_date && (
+      {!compact && issue.due_date && (
         <span
           className={cn(
             "inline-flex w-fit items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium",
@@ -184,10 +194,19 @@ export function IssueCard({
         </span>
       )}
 
-      <div className="flex flex-wrap items-center gap-1.5 border-t border-border/40 pt-2 text-xs">
+      <div className={cn("flex flex-wrap items-center gap-1.5 text-xs", compact ? "pt-0.5" : "border-t border-border/40 pt-2")}>
         <IssueTypeBadge type={issue.type} className="py-0" />
+        {issue.resolution && (
+          <span
+            className="inline-flex items-center gap-1 rounded bg-emerald-500/12 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400"
+            title={`Resolution: ${issue.resolution}`}
+          >
+            <CheckCircle2 size={11} aria-hidden="true" />
+            {issue.resolution}
+          </span>
+        )}
         <div className="ml-auto flex items-center gap-1.5">
-          {(issue.subtask_count ?? 0) > 0 && (
+          {!compact && (issue.subtask_count ?? 0) > 0 && (
             <span
               className={cn(
                 "inline-flex items-center gap-1 rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px] font-medium",
@@ -216,7 +235,7 @@ export function IssueCard({
           )}
         </div>
       </div>
-      {onMove && statuses && !isOverlay && <IssueStatusSelect issue={issue} statuses={statuses} onMove={onMove} moving={moving} compact />}
+      {!compact && onMove && statuses && !isOverlay && <IssueStatusSelect issue={issue} statuses={statuses} onMove={onMove} moving={moving} compact />}
     </div>
   );
 }

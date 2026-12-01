@@ -196,41 +196,51 @@ pub async fn start_sprint(
     Ok(StatusCode::OK)
 }
 
+#[derive(Debug, Default, serde::Deserialize, utoipa::ToSchema)]
+pub struct CompleteSprintRequest {
+    pub move_incomplete_to: Option<String>, // "backlog" | "next_sprint" | "new_sprint"
+    pub target_sprint_id: Option<Uuid>,
+    pub new_sprint_name: Option<String>,
+}
+
 #[utoipa::path(post,path="/api/v1/sprints/{sprint_id}/complete",params(("sprint_id"=Uuid,Path,description="sprint id")),responses((status=200)))]
 pub async fn complete_sprint(
     auth_user: AuthenticatedUser,
     Path(sprint_id): Path<Uuid>,
     State(state): State<AppState>,
+    payload: Option<Json<CompleteSprintRequest>>,
 ) -> Result<StatusCode, AppError> {
-    let existing = sqlx::query!(
-        r#"
-        SELECT p.workspace_id, wm.role,p.sprint_enabled
-        FROM sprints s
-        JOIN projects p ON s.project_id = p.id
-        JOIN workspace_members wm ON p.workspace_id = wm.workspace_id
-        WHERE s.id = $1 AND wm.user_id = $2
-        "#,
-        sprint_id,
-        auth_user.id
-    )
-    .fetch_optional(&state.pool)
-    .await
-    .map_err(AppError::DatabaseError)?
-    .ok_or_else(|| AppError::NotFound("Sprint not found".into()))?;
+    let (project_id, workspace_id, role, _sprint_enabled): (Uuid, Uuid, String, bool) =
+        sqlx::query_as(
+            r#"
+            SELECT s.project_id, p.workspace_id, wm.role, p.sprint_enabled
+            FROM sprints s
+            JOIN projects p ON s.project_id = p.id
+            JOIN workspace_members wm ON p.workspace_id = wm.workspace_id
+            WHERE s.id = $1 AND wm.user_id = $2
+            "#,
+        )
+        .bind(sprint_id)
+        .bind(auth_user.id)
+        .fetch_optional(&state.pool)
+        .await
+        .map_err(AppError::DatabaseError)?
+        .ok_or_else(|| AppError::NotFound("Sprint not found".into()))?;
 
     crate::domain::workspaces::configuration::permit(
         &state.pool,
-        existing.workspace_id,
-        &existing.role,
+        workspace_id,
+        &role,
         "manage_sprints",
     )
     .await?;
-    if existing.role == "Viewer" {
+    if role == "Viewer" {
         return Err(AppError::Forbidden(
             "Viewers cannot complete sprints".into(),
         ));
     }
 
+    let req = payload.map(|Json(p)| p).unwrap_or_default();
     let mut tx = state.pool.begin().await?;
     let changed = sqlx::query!(
         r#"
@@ -244,12 +254,58 @@ pub async fn complete_sprint(
     .execute(&mut *tx)
     .await?;
     if changed.rows_affected() > 0 {
+        let next_sprint_id: Option<Uuid> = match req.move_incomplete_to.as_deref() {
+            Some("next_sprint") => {
+                if let Some(tid) = req.target_sprint_id {
+                    let valid: bool = sqlx::query_scalar(
+                        "SELECT EXISTS(SELECT 1 FROM sprints WHERE id = $1 AND project_id = $2 AND status <> 'completed')",
+                    )
+                    .bind(tid)
+                    .bind(project_id)
+                    .fetch_one(&mut *tx)
+                    .await?;
+                    if !valid {
+                        return Err(AppError::BadRequest(
+                            "Target sprint not found or already completed".into(),
+                        ));
+                    }
+                    Some(tid)
+                } else {
+                    sqlx::query_scalar(
+                        "SELECT id FROM sprints WHERE project_id = $1 AND id <> $2 AND status = 'planned' ORDER BY created_at ASC LIMIT 1",
+                    )
+                    .bind(project_id)
+                    .bind(sprint_id)
+                    .fetch_optional(&mut *tx)
+                    .await?
+                }
+            }
+            Some("new_sprint") => {
+                let name = req
+                    .new_sprint_name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("Next Sprint");
+                let created_id: Uuid = sqlx::query_scalar(
+                    "INSERT INTO sprints (project_id, name, status) VALUES ($1, $2, 'planned') RETURNING id",
+                )
+                .bind(project_id)
+                .bind(name)
+                .fetch_one(&mut *tx)
+                .await?;
+                Some(created_id)
+            }
+            _ => None,
+        };
+
         sqlx::query(
-            "UPDATE issues i SET sprint_id = NULL, updated_at = NOW()
+            "UPDATE issues i SET sprint_id = $2, updated_at = NOW()
             FROM issue_statuses s WHERE i.status_id = s.id AND i.sprint_id = $1
             AND workflow_category_bucket(i.project_id, s.category) <> 'Done' AND i.archived_at IS NULL",
         )
         .bind(sprint_id)
+        .bind(next_sprint_id)
         .execute(&mut *tx)
         .await?;
     }

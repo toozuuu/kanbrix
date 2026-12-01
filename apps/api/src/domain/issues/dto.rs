@@ -22,9 +22,14 @@ pub struct CreateIssueRequest {
     pub assignee_id: Option<Uuid>,
     pub parent_issue_id: Option<Uuid>,
     pub sprint_id: Option<Uuid>,
+    pub release_id: Option<Uuid>,
+    pub component_id: Option<Uuid>,
     pub story_points: Option<i32>,
     pub before_issue_id: Option<Uuid>,
+    pub start_date: Option<DateTime<Utc>>,
     pub due_date: Option<DateTime<Utc>>,
+    pub resolution: Option<String>,
+    pub security_level: Option<String>,
     pub labels: Option<Vec<Uuid>>,
     #[serde(default)]
     #[validate(nested)]
@@ -60,9 +65,18 @@ pub struct UpdateIssueRequest {
     pub assignee_id: Option<Option<Uuid>>,
     #[serde(default, deserialize_with = "explicit_nullable")]
     pub sprint_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "explicit_nullable")]
+    pub release_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "explicit_nullable")]
+    pub component_id: Option<Option<Uuid>>,
     pub position: Option<f64>,
     #[serde(default, deserialize_with = "explicit_nullable")]
+    pub start_date: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "explicit_nullable")]
     pub due_date: Option<Option<DateTime<Utc>>>,
+    #[serde(default, deserialize_with = "explicit_nullable")]
+    pub resolution: Option<Option<String>>,
+    pub security_level: Option<String>,
     #[serde(default, deserialize_with = "explicit_nullable")]
     pub story_points: Option<Option<i32>>,
     pub labels: Option<Vec<Uuid>>,
@@ -164,8 +178,12 @@ pub struct IssueResponse {
     pub parent_issue_id: Option<Uuid>,
     pub sprint_id: Option<Uuid>,
     pub release_id: Option<Uuid>,
+    pub component_id: Option<Uuid>,
+    pub resolution: Option<String>,
+    pub security_level: String,
     pub story_points: Option<i32>,
     pub position: f64,
+    pub start_date: Option<DateTime<Utc>>,
     pub due_date: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,

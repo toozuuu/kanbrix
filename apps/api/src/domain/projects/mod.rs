@@ -1,7 +1,9 @@
 pub mod boards;
+pub mod components;
 pub mod docs;
 pub mod dto;
 pub mod handlers;
+pub mod intake;
 pub mod releases;
 pub mod templates;
 pub mod workflow;
@@ -68,11 +70,33 @@ pub fn routes() -> Router<AppState> {
             axum::routing::patch(templates::update_template).delete(templates::delete_template),
         )
         .route(
+            "/{project_id}/components",
+            get(components::list_components).post(components::create_component),
+        )
+        .route(
+            "/{project_id}/components/{component_id}",
+            axum::routing::patch(components::update_component).delete(components::delete_component),
+        )
+        .route(
+            "/{project_id}/forms",
+            get(intake::list_forms).post(intake::create_form),
+        )
+        .route(
+            "/{project_id}/forms/{form_id}",
+            axum::routing::patch(intake::update_form).delete(intake::delete_form),
+        )
+        .route(
             "/{project_id}",
             get(handlers::get_project)
                 .patch(handlers::update_project)
                 .delete(handlers::delete_project),
         )
+}
+
+pub fn public_form_routes() -> Router<AppState> {
+    Router::new()
+        .route("/{slug}", get(intake::get_public_form))
+        .route("/{slug}/submit", axum::routing::post(intake::submit_public_form))
 }
 
 pub fn workspace_routes() -> Router<AppState> {

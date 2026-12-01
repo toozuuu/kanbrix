@@ -1,0 +1,461 @@
+use axum::{
+    extract::{Path, State},
+    http::StatusCode,
+    Json,
+};
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use crate::common::{auth::AuthenticatedUser, error::AppError, state::AppState};
+
+#[derive(Debug, Serialize, sqlx::FromRow, ToSchema)]
+pub struct WatcherInfo {
+    pub user_id: Uuid,
+    pub name: String,
+    pub avatar_url: Option<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct IssueInteractionsResponse {
+    pub watcher_count: i64,
+    pub watching: bool,
+    pub vote_count: i64,
+    pub voted: bool,
+    pub watchers: Vec<WatcherInfo>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CloneIssueRequest {
+    pub title: Option<String>,
+    #[serde(default)]
+    pub include_subtasks: bool,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct MoveIssueRequest {
+    pub target_project_id: Uuid,
+    pub target_status_id: Uuid,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct IssueKeySummary {
+    pub id: Uuid,
+    pub project_id: Uuid,
+    pub identifier: String,
+}
+
+async fn ensure_issue_access(
+    pool: &sqlx::PgPool,
+    issue_id: Uuid,
+    user_id: Uuid,
+) -> Result<(Uuid, Uuid, String), AppError> {
+    let row: Option<(Uuid, Uuid, String)> = sqlx::query_as(
+        r#"
+        SELECT p.workspace_id, i.project_id, wm.role
+        FROM issues i
+        JOIN projects p ON p.id = i.project_id
+        JOIN workspace_members wm ON wm.workspace_id = p.workspace_id
+        WHERE i.id = $1 AND wm.user_id = $2 AND i.archived_at IS NULL
+        "#,
+    )
+    .bind(issue_id)
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(AppError::DatabaseError)?;
+    row.ok_or_else(|| AppError::NotFound("Issue not found or access denied".into()))
+}
+
+pub async fn get_interactions(
+    user: AuthenticatedUser,
+    Path(issue_id): Path<Uuid>,
+    State(state): State<AppState>,
+) -> Result<Json<IssueInteractionsResponse>, AppError> {
+    ensure_issue_access(&state.pool, issue_id, user.id).await?;
+    let watchers = sqlx::query_as::<_, WatcherInfo>(
+        r#"
+        SELECT u.id AS user_id, u.name, u.avatar_url
+        FROM issue_watchers w
+        JOIN users u ON u.id = w.user_id
+        WHERE w.issue_id = $1
+        ORDER BY w.created_at ASC
+        "#,
+    )
+    .bind(issue_id)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    let vote_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*)::bigint FROM issue_votes WHERE issue_id = $1")
+            .bind(issue_id)
+            .fetch_one(&state.pool)
+            .await
+            .map_err(AppError::DatabaseError)?;
+    let voted: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM issue_votes WHERE issue_id = $1 AND user_id = $2)",
+    )
+    .bind(issue_id)
+    .bind(user.id)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    let watching = watchers.iter().any(|w| w.user_id == user.id);
+    Ok(Json(IssueInteractionsResponse {
+        watcher_count: watchers.len() as i64,
+        watching,
+        vote_count,
+        voted,
+        watchers,
+    }))
+}
+
+pub async fn watch(
+    user: AuthenticatedUser,
+    Path(issue_id): Path<Uuid>,
+    State(state): State<AppState>,
+) -> Result<StatusCode, AppError> {
+    ensure_issue_access(&state.pool, issue_id, user.id).await?;
+    sqlx::query(
+        "INSERT INTO issue_watchers (issue_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+    )
+    .bind(issue_id)
+    .bind(user.id)
+    .execute(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn unwatch(
+    user: AuthenticatedUser,
+    Path(issue_id): Path<Uuid>,
+    State(state): State<AppState>,
+) -> Result<StatusCode, AppError> {
+    ensure_issue_access(&state.pool, issue_id, user.id).await?;
+    sqlx::query("DELETE FROM issue_watchers WHERE issue_id = $1 AND user_id = $2")
+        .bind(issue_id)
+        .bind(user.id)
+        .execute(&state.pool)
+        .await
+        .map_err(AppError::DatabaseError)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn vote(
+    user: AuthenticatedUser,
+    Path(issue_id): Path<Uuid>,
+    State(state): State<AppState>,
+) -> Result<StatusCode, AppError> {
+    ensure_issue_access(&state.pool, issue_id, user.id).await?;
+    sqlx::query(
+        "INSERT INTO issue_votes (issue_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+    )
+    .bind(issue_id)
+    .bind(user.id)
+    .execute(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn unvote(
+    user: AuthenticatedUser,
+    Path(issue_id): Path<Uuid>,
+    State(state): State<AppState>,
+) -> Result<StatusCode, AppError> {
+    ensure_issue_access(&state.pool, issue_id, user.id).await?;
+    sqlx::query("DELETE FROM issue_votes WHERE issue_id = $1 AND user_id = $2")
+        .bind(issue_id)
+        .bind(user.id)
+        .execute(&state.pool)
+        .await
+        .map_err(AppError::DatabaseError)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn clone_issue(
+    user: AuthenticatedUser,
+    Path(issue_id): Path<Uuid>,
+    State(state): State<AppState>,
+    Json(req): Json<CloneIssueRequest>,
+) -> Result<(StatusCode, Json<IssueKeySummary>), AppError> {
+    let (workspace_id, project_id, role) =
+        ensure_issue_access(&state.pool, issue_id, user.id).await?;
+    crate::domain::workspaces::configuration::permit(
+        &state.pool,
+        workspace_id,
+        &role,
+        "edit_issues",
+    )
+    .await?;
+    if role == "Viewer" {
+        return Err(AppError::Forbidden("Viewers cannot clone issues".into()));
+    }
+
+    let mut tx = state.pool.begin().await.map_err(AppError::DatabaseError)?;
+    let (project_key, next_num): (String, i32) = sqlx::query_as(
+        "UPDATE projects SET issue_counter = issue_counter + 1 WHERE id = $1 RETURNING project_key, issue_counter",
+    )
+    .bind(project_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    let src: (
+        String,
+        Option<String>,
+        String,
+        String,
+        Uuid,
+        Option<Uuid>,
+        Option<Uuid>,
+        Option<Uuid>,
+        Option<i32>,
+        serde_json::Value,
+        String,
+    ) = sqlx::query_as(
+        r#"
+        SELECT title, description, type, priority, status_id, assignee_id,
+               component_id, release_id, story_points, custom_values, security_level
+        FROM issues
+        WHERE id = $1 AND archived_at IS NULL
+        "#,
+    )
+    .bind(issue_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    let cloned_title = req
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("Copy of {}", src.0));
+
+    let max_pos: f64 = sqlx::query_scalar(
+        "SELECT COALESCE(MAX(position), 0)::float8 FROM issues WHERE project_id = $1 AND status_id = $2",
+    )
+    .bind(project_id)
+    .bind(src.4)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    let new_id: Uuid = sqlx::query_scalar(
+        r#"
+        INSERT INTO issues (
+            project_id, issue_number, title, description, type, priority, status_id,
+            assignee_id, reporter_id, component_id, release_id, story_points,
+            position, custom_values, security_level
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+        RETURNING id
+        "#,
+    )
+    .bind(project_id)
+    .bind(next_num)
+    .bind(&cloned_title)
+    .bind(&src.1)
+    .bind(&src.2)
+    .bind(&src.3)
+    .bind(src.4)
+    .bind(src.5)
+    .bind(user.id)
+    .bind(src.6)
+    .bind(src.7)
+    .bind(src.8)
+    .bind(max_pos + 1000.0)
+    .bind(&src.9)
+    .bind(&src.10)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    // Copy labels
+    sqlx::query(
+        "INSERT INTO issue_labels (issue_id, label_id) SELECT $1, label_id FROM issue_labels WHERE issue_id = $2 ON CONFLICT DO NOTHING",
+    )
+    .bind(new_id)
+    .bind(issue_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    if req.include_subtasks {
+        let subtasks: Vec<(String, String, String, Uuid)> = sqlx::query_as(
+            "SELECT title, type, priority, status_id FROM issues WHERE parent_issue_id = $1 AND archived_at IS NULL ORDER BY position, id",
+        )
+        .bind(issue_id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(AppError::DatabaseError)?;
+
+        for (idx, (st_title, st_type, st_priority, st_status)) in subtasks.into_iter().enumerate() {
+            let st_num: i32 = sqlx::query_scalar(
+                "UPDATE projects SET issue_counter = issue_counter + 1 WHERE id = $1 RETURNING issue_counter",
+            )
+            .bind(project_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(AppError::DatabaseError)?;
+            sqlx::query(
+                r#"
+                INSERT INTO issues (
+                    project_id, issue_number, title, type, priority, status_id,
+                    reporter_id, parent_issue_id, position
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                "#,
+            )
+            .bind(project_id)
+            .bind(st_num)
+            .bind(st_title)
+            .bind(st_type)
+            .bind(st_priority)
+            .bind(st_status)
+            .bind(user.id)
+            .bind(new_id)
+            .bind(((idx + 1) as f64) * 1000.0)
+            .execute(&mut *tx)
+            .await
+            .map_err(AppError::DatabaseError)?;
+        }
+    }
+
+    tx.commit().await.map_err(AppError::DatabaseError)?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(IssueKeySummary {
+            id: new_id,
+            project_id,
+            identifier: format!("{project_key}-{next_num}"),
+        }),
+    ))
+}
+
+pub async fn move_issue(
+    user: AuthenticatedUser,
+    Path(issue_id): Path<Uuid>,
+    State(state): State<AppState>,
+    Json(req): Json<MoveIssueRequest>,
+) -> Result<Json<IssueKeySummary>, AppError> {
+    let (workspace_id, current_project_id, role) =
+        ensure_issue_access(&state.pool, issue_id, user.id).await?;
+    crate::domain::workspaces::configuration::permit(
+        &state.pool,
+        workspace_id,
+        &role,
+        "edit_issues",
+    )
+    .await?;
+    if role == "Viewer" {
+        return Err(AppError::Forbidden("Viewers cannot move issues".into()));
+    }
+    if req.target_project_id == current_project_id {
+        return Err(AppError::BadRequest(
+            "Issue is already in the selected project".into(),
+        ));
+    }
+
+    let mut tx = state.pool.begin().await.map_err(AppError::DatabaseError)?;
+
+    // Verify target project is in the same workspace and not archived
+    let target_ok: Option<(String, i32)> = sqlx::query_as(
+        r#"
+        UPDATE projects
+        SET issue_counter = issue_counter + 1
+        WHERE id = $1 AND workspace_id = $2 AND archived_at IS NULL
+        RETURNING project_key, issue_counter
+        "#,
+    )
+    .bind(req.target_project_id)
+    .bind(workspace_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(AppError::DatabaseError)?;
+    let (target_key, new_number) =
+        target_ok.ok_or_else(|| AppError::NotFound("Target project not found in workspace".into()))?;
+
+    let status_valid: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM issue_statuses WHERE id = $1 AND project_id = $2)",
+    )
+    .bind(req.target_status_id)
+    .bind(req.target_project_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(AppError::DatabaseError)?;
+    if !status_valid {
+        return Err(AppError::BadRequest(
+            "Target status does not belong to target project".into(),
+        ));
+    }
+
+    let (old_key, old_number): (String, i32) = sqlx::query_as(
+        "SELECT p.project_key, i.issue_number FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.id = $1",
+    )
+    .bind(issue_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    sqlx::query(
+        r#"
+        INSERT INTO issue_key_redirects (workspace_id, old_key, issue_id)
+        VALUES ($1, $2, $3)
+        ON CONFLICT (workspace_id, old_key) DO UPDATE SET issue_id = EXCLUDED.issue_id
+        "#,
+    )
+    .bind(workspace_id)
+    .bind(format!("{old_key}-{old_number}"))
+    .bind(issue_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    let max_pos: f64 = sqlx::query_scalar(
+        "SELECT COALESCE(MAX(position), 0)::float8 FROM issues WHERE project_id = $1 AND status_id = $2",
+    )
+    .bind(req.target_project_id)
+    .bind(req.target_status_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    sqlx::query(
+        r#"
+        UPDATE issues
+        SET project_id = $2,
+            issue_number = $3,
+            status_id = $4,
+            sprint_id = NULL,
+            release_id = NULL,
+            component_id = NULL,
+            parent_issue_id = NULL,
+            position = $5,
+            updated_at = NOW()
+        WHERE id = $1
+        "#,
+    )
+    .bind(issue_id)
+    .bind(req.target_project_id)
+    .bind(new_number)
+    .bind(req.target_status_id)
+    .bind(max_pos + 1000.0)
+    .execute(&mut *tx)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    tx.commit().await.map_err(AppError::DatabaseError)?;
+
+    Ok(Json(IssueKeySummary {
+        id: issue_id,
+        project_id: req.target_project_id,
+        identifier: format!("{target_key}-{new_number}"),
+    }))
+}

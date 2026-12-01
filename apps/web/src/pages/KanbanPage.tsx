@@ -15,13 +15,15 @@ import { KanbanBoard } from "../components/kanban/KanbanBoard";
 import { BoardSummary } from "../components/kanban/BoardSummary";
 import { BoardSwitcher } from "../components/kanban/BoardSwitcher";
 import { IssueList } from "../components/kanban/IssueList";
+import { TimelineView } from "../components/kanban/TimelineView";
+import type { BoardDensity } from "../components/kanban/IssueCard";
 import { FilterBar } from "../components/issues/FilterBar";
 import { MemberAvatarFilter } from "../components/issues/MemberAvatarFilter";
 import { Button } from "../components/ui/Button";
 import { Avatar } from "../components/ui/Avatar";
 import { ProjectSpinner } from "../components/ui/ProjectSpinner";
 import { useToast } from "../components/ui/Toast";
-import { Plus, Kanban as KanbanIcon, List, ListTree, LayoutDashboard, Bookmark, X, BarChart3, FileText, CheckSquare, Archive } from "lucide-react";
+import { Plus, Kanban as KanbanIcon, List, ListTree, LayoutDashboard, Bookmark, X, BarChart3, FileText, CheckSquare, Archive, CalendarRange, Rows3 } from "lucide-react";
 import { editBoardColumn } from "../lib/publishProjectWorkflow";
 import { matchesIssueQuery, parseIssueQuery, removeQueryToken } from "../lib/queryFilter";
 
@@ -86,7 +88,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
   const narrowScreen = useSyncExternalStore(subscribeToViewport, () => window.innerWidth < 768);
   const selectedView = params.get("view");
   const view =
-    selectedView === "board" || selectedView === "list" || selectedView === "summary"
+    selectedView === "board" || selectedView === "list" || selectedView === "timeline" || selectedView === "summary"
       ? selectedView
       : narrowScreen
         ? "list"
@@ -94,6 +96,24 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
   const group = params.get("group");
   const groupBy = group === "assignee" || group === "priority" || group === "type" ? group : "none";
   const useSwimlanes = view === "board" && groupBy !== "none";
+  const [density, setDensity] = useState<BoardDensity>(() => {
+    try {
+      return localStorage.getItem("kanbrix-board-density") === "compact" ? "compact" : "comfortable";
+    } catch {
+      return "comfortable";
+    }
+  });
+  const toggleDensity = () => {
+    setDensity((prev) => {
+      const next: BoardDensity = prev === "compact" ? "comfortable" : "compact";
+      try {
+        localStorage.setItem("kanbrix-board-density", next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
   const [movingIssueIds, setMovingIssueIds] = useState<Set<string>>(new Set());
   const [columnBusy, setColumnBusy] = useState(false);
   const [bulkMode, setBulkMode] = useState(false);
@@ -116,6 +136,11 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
     queryKey: ["project-sprints", projectId],
     queryFn: () => api.sprints.list(projectId!),
     enabled: !!projectId,
+  });
+  const releases = useQuery({
+    queryKey: ["project-releases", projectId],
+    queryFn: () => api.releases.list(projectId!),
+    enabled: view === "timeline" && Boolean(projectId && api.releases?.list),
   });
   const workspaceMembers = useQuery({
     queryKey: ["workspace-members", currentWorkspace?.id],
@@ -437,6 +462,10 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
             className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 font-medium text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm">
             <List size={15} aria-hidden="true" /> List
           </button>
+          <button type="button" aria-label="Timeline view" aria-pressed={view === "timeline"} onClick={() => updateFilter("view", "timeline")}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 font-medium text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm">
+            <CalendarRange size={15} aria-hidden="true" /> Timeline
+          </button>
           <button type="button" aria-label="Summary view" aria-pressed={view === "summary"} onClick={() => updateFilter("view", "summary")}
             className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 font-medium text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm">
             <BarChart3 size={15} aria-hidden="true" /> Summary
@@ -451,7 +480,20 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
         <Link to="/docs" className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-accent">
           <FileText size={15} aria-hidden="true" /> Docs
         </Link>
-        {view === "board" && <div className="sm:ml-auto">
+        {view === "board" && <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={toggleDensity}
+            aria-pressed={density === "compact"}
+            aria-label="Toggle board card density"
+            title={density === "compact" ? "Switch to comfortable cards" : "Switch to compact cards"}
+            className="gap-1.5"
+          >
+            <Rows3 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{density === "compact" ? "Compact" : "Comfortable"}</span>
+          </Button>
           <SelectBox aria-label="Group board by swimlane" value={groupBy} onChange={event => updateFilter("group", event.target.value === "none" ? undefined : event.target.value)}>
             <option value="none">No swimlanes</option>
             <option value="assignee">Swimlanes: Assignee</option>
@@ -608,6 +650,13 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
           </div>
         ) : view === "summary" ? (
           <BoardSummary issues={issues} statuses={statuses} onIssueClick={onIssueClick} />
+        ) : view === "timeline" ? (
+          <TimelineView
+            issues={issues}
+            sprints={sprints.data ?? []}
+            releases={releases.data ?? []}
+            onIssueClick={onIssueClick}
+          />
         ) : view === "list" ? (
           <IssueList issues={issues} statuses={statuses} movingIssueIds={movingIssueIds}
             onIssueClick={onIssueClick} onMoveIssue={canEdit ? moveIssue : undefined} />
@@ -630,6 +679,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
           selectable={bulkMode}
           selectedIssueIds={selectedIssueIds}
           onToggleSelect={toggleSelectIssue}
+          density={density}
         /> : (
           <div className="space-y-6 pr-1">
             {Array.from(
@@ -670,6 +720,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
                   selectable={bulkMode}
                   selectedIssueIds={selectedIssueIds}
                   onToggleSelect={toggleSelectIssue}
+                  density={density}
                 />
               </div>
             ))}

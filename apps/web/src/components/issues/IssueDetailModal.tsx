@@ -27,7 +27,14 @@ import { api } from "../../lib/api";
 import { issuePath } from "../../lib/issueLinks";
 import { useToast } from "../ui/Toast";
 import { cn, formatDate, formatRelativeTime } from "../../lib/utils";
-import { History, Link2, Pencil, Trash2, MessageSquare, UserRound } from "lucide-react";
+import { ArrowRightLeft, Copy, Eye, History, Link2, Lock, Pencil, ThumbsUp, Trash2, MessageSquare, UserRound } from "lucide-react";
+
+const RESOLUTION_OPTIONS = ["Fixed", "Won't Do", "Duplicate", "Cannot Reproduce", "Done"] as const;
+const SECURITY_LEVELS: Array<{ value: "workspace" | "members" | "admins"; label: string }> = [
+  { value: "workspace", label: "Workspace" },
+  { value: "members", label: "Members only" },
+  { value: "admins", label: "Admins only" },
+];
 
 type IssueDraft = {
   title: string;
@@ -37,7 +44,12 @@ type IssueDraft = {
   status_id: string;
   assignee_id: string | null;
   sprint_id: string | null;
+  release_id: string | null;
+  component_id: string | null;
+  resolution: string | null;
+  start_date: string | null;
   due_date: string | null;
+  security_level: "workspace" | "members" | "admins";
   story_points: number | null;
   custom_values: Values;
   labels: string[];
@@ -52,7 +64,12 @@ function createDraft(issue: Issue): IssueDraft {
     status_id: issue.status_id,
     assignee_id: issue.assignee_id ?? null,
     sprint_id: issue.sprint_id ?? null,
+    release_id: issue.release_id ?? null,
+    component_id: issue.component_id ?? null,
+    resolution: issue.resolution ?? null,
+    start_date: issue.start_date?.slice(0, 10) ?? null,
     due_date: issue.due_date?.slice(0, 10) ?? null,
+    security_level: issue.security_level ?? "workspace",
     story_points: issue.story_points ?? null,
     custom_values: issue.custom_values ?? {},
     labels: (issue.labels ?? []).map(label => label.id).sort(),
@@ -135,6 +152,37 @@ export function IssueDetailModal({
     queryKey: ["project-docs", projectId],
     queryFn: () => api.projects.docs.list(projectId!),
     enabled: isOpen && !!projectId,
+  });
+  const components = useQuery({
+    queryKey: ["project-components", projectId],
+    queryFn: () => api.components.list(projectId!),
+    enabled: isOpen && Boolean(projectId && api.components?.list),
+  });
+  const releases = useQuery({
+    queryKey: ["project-releases", projectId],
+    queryFn: () => api.releases.list(projectId!),
+    enabled: isOpen && Boolean(projectId && api.releases?.list),
+  });
+  const interactions = useQuery({
+    queryKey: ["issue-interactions", issue?.id],
+    queryFn: () => api.issues.interactions(issue!.id),
+    enabled: isOpen && Boolean(issue?.id && api.issues?.interactions),
+  });
+  const [interactionBusy, setInteractionBusy] = useState(false);
+  const [cloneBusy, setCloneBusy] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [targetProjectId, setTargetProjectId] = useState("");
+  const [targetStatusId, setTargetStatusId] = useState("");
+  const [moveBusy, setMoveBusy] = useState(false);
+  const workspaceProjects = useQuery({
+    queryKey: ["workspace-projects", workspaceId],
+    queryFn: () => api.projects.list(workspaceId!),
+    enabled: isOpen && moveOpen && Boolean(workspaceId && api.projects?.list),
+  });
+  const targetProjectDetail = useQuery({
+    queryKey: ["project-workflow", targetProjectId],
+    queryFn: () => api.projects.get(targetProjectId),
+    enabled: isOpen && moveOpen && Boolean(targetProjectId && api.projects?.get),
   });
   const [comments, setComments] = useState<Comment[]>([]);
   const linkedCommentRef = useRef<HTMLElement>(null);
@@ -219,8 +267,89 @@ export function IssueDetailModal({
     ?? issue.status_name;
   const sprintName = sprints.data?.find(sprint => sprint.id === (draft?.sprint_id ?? issue.sprint_id))?.name
     ?? (issue.sprint_id ? "Current sprint" : "No sprint");
+  const componentName = components.data?.find(c => c.id === (draft?.component_id ?? issue.component_id))?.name
+    ?? (issue.component_id ? "Assigned component" : "None");
+  const releaseName = releases.data?.find(r => r.id === (draft?.release_id ?? issue.release_id))?.name
+    ?? (issue.release_id ? "Assigned release" : "None");
+  const securityLabel = SECURITY_LEVELS.find(s => s.value === (draft?.security_level ?? issue.security_level ?? "workspace"))?.label
+    ?? "Workspace";
+  const otherProjects = (workspaceProjects.data ?? []).filter(p => p.id !== issue.project_id);
+  const targetStatuses = targetProjectDetail.data?.statuses ?? [];
   const visibleFields = cfg?.fields.filter(field => !field.issue_type || field.issue_type === (draft?.type ?? issue.type)) ?? [];
   const archivedValues = Object.entries(issue.custom_values ?? {}).filter(([id]) => cfg && !cfg.fields.some(field => field.id === id));
+
+  const handleToggleWatch = async () => {
+    if (interactionBusy || !api.issues?.watch || !api.issues?.unwatch) return;
+    setInteractionBusy(true);
+    try {
+      if (interactions.data?.watching) {
+        await api.issues.unwatch(issue.id);
+      } else {
+        await api.issues.watch(issue.id);
+      }
+      await client.invalidateQueries({ queryKey: ["issue-interactions", issue.id] });
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not update watch status", "error");
+    } finally {
+      setInteractionBusy(false);
+    }
+  };
+
+  const handleToggleVote = async () => {
+    if (interactionBusy || !api.issues?.vote || !api.issues?.unvote) return;
+    setInteractionBusy(true);
+    try {
+      if (interactions.data?.voted) {
+        await api.issues.unvote(issue.id);
+      } else {
+        await api.issues.vote(issue.id);
+      }
+      await client.invalidateQueries({ queryKey: ["issue-interactions", issue.id] });
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not update vote", "error");
+    } finally {
+      setInteractionBusy(false);
+    }
+  };
+
+  const handleClone = async () => {
+    if (!canEditIssues || cloneBusy || !api.issues?.clone) return;
+    setCloneBusy(true);
+    try {
+      const cloned = await api.issues.clone(issue.id, { include_subtasks: true });
+      await client.invalidateQueries({ queryKey: ["board-issues"] });
+      await client.invalidateQueries({ queryKey: ["dashboard-issues"] });
+      toast(`Cloned as ${cloned.identifier}`, "success");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not clone issue", "error");
+    } finally {
+      setCloneBusy(false);
+    }
+  };
+
+  const handleMoveAcrossProjects = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!canEditIssues || moveBusy || !targetProjectId || !targetStatusId || !api.issues?.move) return;
+    setMoveBusy(true);
+    try {
+      const moved = await api.issues.move(issue.id, {
+        target_project_id: targetProjectId,
+        target_status_id: targetStatusId,
+      });
+      await client.invalidateQueries({ queryKey: ["board-issues"] });
+      await client.invalidateQueries({ queryKey: ["dashboard-issues"] });
+      toast(`Moved to ${moved.identifier}`, "success");
+      setMoveOpen(false);
+      setTargetProjectId("");
+      setTargetStatusId("");
+      onIssueDeleted();
+      onClose();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not move issue", "error");
+    } finally {
+      setMoveBusy(false);
+    }
+  };
 
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -238,6 +367,7 @@ export function IssueDetailModal({
       return;
     }
     if (fields.due_date) fields.due_date += "T00:00:00Z";
+    if (fields.start_date) fields.start_date += "T00:00:00Z";
 
     setSaveError("");
     setIsUpdating(true);
@@ -379,6 +509,17 @@ export function IssueDetailModal({
                       <span>{draft?.type ?? issue.type}</span>
                     </span>
                   </MetaChip>
+                  {(draft?.resolution ?? issue.resolution) && (
+                    <MetaChip>{draft?.resolution ?? issue.resolution}</MetaChip>
+                  )}
+                  {(draft?.security_level ?? issue.security_level) && (draft?.security_level ?? issue.security_level) !== "workspace" && (
+                    <MetaChip>
+                      <span className="inline-flex items-center gap-1">
+                        <Lock className="h-3 w-3" aria-hidden="true" />
+                        <span>{securityLabel}</span>
+                      </span>
+                    </MetaChip>
+                  )}
                   {draft && isDirty && (
                     <span className="inline-flex items-center rounded-md border border-warning/30 bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning">
                       Unsaved changes
@@ -387,7 +528,39 @@ export function IssueDetailModal({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-end gap-2">
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                {interactions.data && (
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={interactions.data.watching ? "secondary" : "outline"}
+                      disabled={interactionBusy}
+                      aria-pressed={interactions.data.watching}
+                      aria-label={interactions.data.watching ? "Stop watching issue" : "Watch issue"}
+                      title={interactions.data.watching ? "Stop watching" : "Watch issue"}
+                      onClick={() => void handleToggleWatch()}
+                      className="gap-1.5"
+                    >
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="tabular-nums">{interactions.data.watcher_count}</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={interactions.data.voted ? "secondary" : "outline"}
+                      disabled={interactionBusy}
+                      aria-pressed={interactions.data.voted}
+                      aria-label={interactions.data.voted ? "Remove vote" : "Vote for issue"}
+                      title={interactions.data.voted ? "Remove vote" : "Vote for issue"}
+                      onClick={() => void handleToggleVote()}
+                      className="gap-1.5"
+                    >
+                      <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="tabular-nums">{interactions.data.vote_count}</span>
+                    </Button>
+                  </>
+                )}
                 {draft ? (
                   <>
                     <Button type="submit" size="sm" isLoading={isUpdating}>
@@ -409,17 +582,51 @@ export function IssueDetailModal({
                     </Button>
                   </>
                 ) : (
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="gap-1.5"
-                    disabled={!canEditIssues}
-                    title={!canEditIssues ? "You do not have permission to edit issues" : undefined}
-                    onClick={startEditing}
-                  >
-                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                    {"Edit issue"}
-                  </Button>
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="gap-1.5"
+                      disabled={!canEditIssues}
+                      title={!canEditIssues ? "You do not have permission to edit issues" : undefined}
+                      onClick={startEditing}
+                    >
+                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      {"Edit issue"}
+                    </Button>
+                    {canEditIssues && (
+                      <>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={cloneBusy}
+                          isLoading={cloneBusy}
+                          onClick={() => void handleClone()}
+                          className="gap-1.5"
+                          title="Clone issue"
+                        >
+                          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Clone</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setTargetProjectId("");
+                            setTargetStatusId("");
+                            setMoveOpen(true);
+                          }}
+                          className="gap-1.5"
+                          title="Move issue to another project"
+                        >
+                          <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Move</span>
+                        </Button>
+                      </>
+                    )}
+                  </>
                 )}
                 <Button
                   type="button"
@@ -761,6 +968,74 @@ export function IssueDetailModal({
                   ) : sprintName}
                 </PropertyRow>
 
+                <PropertyRow label="Resolution">
+                  {draft ? (
+                    <SelectBox
+                      fullWidth
+                      aria-label="Resolution"
+                      value={draft.resolution ?? ""}
+                      onChange={event => changeDraft({ resolution: event.target.value || null })}
+                      disabled={isUpdating}
+                    >
+                      <option value="">Unresolved</option>
+                      {RESOLUTION_OPTIONS.map(res => (
+                        <option key={res} value={res}>{res}</option>
+                      ))}
+                    </SelectBox>
+                  ) : (
+                    issue.resolution ?? "Unresolved"
+                  )}
+                </PropertyRow>
+
+                <PropertyRow label="Component">
+                  {draft ? (
+                    <SelectBox
+                      fullWidth
+                      aria-label="Component"
+                      value={draft.component_id ?? ""}
+                      unavailableLabel="Assigned component"
+                      disabled={isUpdating || components.isPending}
+                      onChange={event => changeDraft({ component_id: event.target.value || null })}
+                    >
+                      <option value="">{components.isPending ? "Loading components…" : "None"}</option>
+                      {components.data?.map(comp => (
+                        <option key={comp.id} value={comp.id}>{comp.name}</option>
+                      ))}
+                    </SelectBox>
+                  ) : componentName}
+                </PropertyRow>
+
+                <PropertyRow label="Release">
+                  {draft ? (
+                    <SelectBox
+                      fullWidth
+                      aria-label="Release"
+                      value={draft.release_id ?? ""}
+                      unavailableLabel="Assigned release"
+                      disabled={isUpdating || releases.isPending}
+                      onChange={event => changeDraft({ release_id: event.target.value || null })}
+                    >
+                      <option value="">{releases.isPending ? "Loading releases…" : "None"}</option>
+                      {releases.data?.map(rel => (
+                        <option key={rel.id} value={rel.id}>{rel.name}</option>
+                      ))}
+                    </SelectBox>
+                  ) : releaseName}
+                </PropertyRow>
+
+                <PropertyRow label="Start date">
+                  {draft ? (
+                    <DateField
+                      label="Start date"
+                      hideLabel
+                      value={draft.start_date ?? ""}
+                      onChange={date => changeDraft({ start_date: date || null })}
+                    />
+                  ) : (
+                    issue.start_date ? formatDate(issue.start_date.slice(0, 10)) : "—"
+                  )}
+                </PropertyRow>
+
                 <PropertyRow label="Due date">
                   {draft ? (
                     <DateField
@@ -772,6 +1047,22 @@ export function IssueDetailModal({
                   ) : (
                     issue.due_date ? formatDate(issue.due_date.slice(0, 10)) : "—"
                   )}
+                </PropertyRow>
+
+                <PropertyRow label="Security">
+                  {draft ? (
+                    <SelectBox
+                      fullWidth
+                      aria-label="Security level"
+                      value={draft.security_level}
+                      onChange={event => changeDraft({ security_level: event.target.value as "workspace" | "members" | "admins" })}
+                      disabled={isUpdating}
+                    >
+                      {SECURITY_LEVELS.map(level => (
+                        <option key={level.value} value={level.value}>{level.label}</option>
+                      ))}
+                    </SelectBox>
+                  ) : securityLabel}
                 </PropertyRow>
 
                 <PropertyRow label={"Labels"} align="start">
@@ -883,6 +1174,83 @@ export function IssueDetailModal({
           onCancel={() => setConfirmDelete(false)}
           onConfirm={handleDelete}
         />
+      )}
+
+      {moveOpen && (
+        <Modal
+          isOpen={moveOpen}
+          onClose={() => !moveBusy && setMoveOpen(false)}
+          title={`Move ${issue.identifier}`}
+          description="Move this issue to another project in your workspace."
+          maxWidth="md"
+        >
+          <form onSubmit={e => void handleMoveAcrossProjects(e)} className="space-y-4">
+            <label className="block space-y-1.5 text-xs font-semibold text-foreground">
+              <span>Target project</span>
+              <SelectBox
+                fullWidth
+                aria-label="Target project"
+                value={targetProjectId}
+                disabled={moveBusy || workspaceProjects.isPending}
+                onChange={e => {
+                  setTargetProjectId(e.target.value);
+                  setTargetStatusId("");
+                }}
+              >
+                <option value="">
+                  {workspaceProjects.isPending ? "Loading projects…" : "Select a project…"}
+                </option>
+                {otherProjects.map(p => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.project_key})
+                  </option>
+                ))}
+              </SelectBox>
+            </label>
+
+            {targetProjectId && (
+              <label className="block space-y-1.5 text-xs font-semibold text-foreground">
+                <span>Target status</span>
+                <SelectBox
+                  fullWidth
+                  aria-label="Target status"
+                  value={targetStatusId}
+                  disabled={moveBusy || targetProjectDetail.isPending}
+                  onChange={e => setTargetStatusId(e.target.value)}
+                >
+                  <option value="">
+                    {targetProjectDetail.isPending ? "Loading statuses…" : "Select a status…"}
+                  </option>
+                  {targetStatuses.map(s => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </SelectBox>
+              </label>
+            )}
+
+            {workspaceProjects.isSuccess && otherProjects.length === 0 && (
+              <p className="text-xs text-muted-foreground">
+                No other projects exist in this workspace yet.
+              </p>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" size="sm" disabled={moveBusy} onClick={() => setMoveOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                isLoading={moveBusy}
+                disabled={!targetProjectId || !targetStatusId || moveBusy}
+              >
+                Move issue
+              </Button>
+            </div>
+          </form>
+        </Modal>
       )}
     </Modal>
   );

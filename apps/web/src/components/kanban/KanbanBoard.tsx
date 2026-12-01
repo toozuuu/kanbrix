@@ -13,7 +13,7 @@ import {
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { Issue, IssueStatus } from "../../types";
 import { KanbanColumn } from "./KanbanColumn";
-import { IssueCard } from "./IssueCard";
+import { IssueCard, type BoardDensity } from "./IssueCard";
 import { api } from "../../lib/api";
 import { cn } from "../../lib/utils";
 import { useToast } from "../ui/Toast";
@@ -37,6 +37,7 @@ interface KanbanBoardProps {
   selectable?: boolean;
   selectedIssueIds?: ReadonlySet<string>;
   onToggleSelect?: (issueId: string) => void;
+  density?: BoardDensity;
 }
 
 export function KanbanBoard({
@@ -54,6 +55,7 @@ export function KanbanBoard({
   selectable,
   selectedIssueIds,
   onToggleSelect,
+  density = "comfortable",
 }: KanbanBoardProps) {
   const [issues, setIssues] = useState<Issue[]>(initialIssues);
   const [activeIssue, setActiveIssue] = useState<Issue | null>(null);
@@ -245,13 +247,14 @@ export function KanbanBoard({
               selectable={selectable}
               selectedIssueIds={selectedIssueIds}
               onToggleSelect={onToggleSelect}
+              density={density}
             />
           );
         })}
       </div>
 
       <DragOverlay>
-        {activeIssue ? <IssueCard issue={activeIssue} isOverlay /> : null}
+        {activeIssue ? <IssueCard issue={activeIssue} isOverlay density={density} /> : null}
       </DragOverlay>
     </DndContext>
   );

@@ -4,6 +4,7 @@ import { CheckCircle2, Copy, FileText, Plus, Rocket, Trash2 } from "lucide-react
 import { api } from "../lib/api";
 import type { Release, ReleaseNotes } from "../types";
 import { Button } from "./ui/Button";
+import { DateField } from "./ui/DateField";
 import { Input } from "./ui/Input";
 import { Modal } from "./ui/Modal";
 import { ProjectSpinner } from "./ui/ProjectSpinner";
@@ -46,8 +47,8 @@ export function ReleasesPanel({ projectId }: ReleasesPanelProps) {
       await api.releases.create(projectId, {
         name: name.trim(),
         description: description.trim() || undefined,
-        start_date: startDate || undefined,
-        release_date: releaseDate || undefined,
+        start_date: startDate ? `${startDate}T00:00:00Z` : undefined,
+        release_date: releaseDate ? `${releaseDate}T00:00:00Z` : undefined,
       });
       setName("");
       setDescription("");
@@ -144,17 +145,16 @@ export function ReleasesPanel({ projectId }: ReleasesPanelProps) {
               onChange={(e) => setDescription(e.target.value)}
               maxLength={240}
             />
-            <Input
+            <DateField
               label="Start date (optional)"
-              type="date"
               value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
+              onChange={setStartDate}
             />
-            <Input
+            <DateField
               label="Target release date (optional)"
-              type="date"
               value={releaseDate}
-              onChange={(e) => setReleaseDate(e.target.value)}
+              min={startDate || undefined}
+              onChange={setReleaseDate}
             />
           </div>
           <div className="flex justify-end">

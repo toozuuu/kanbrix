@@ -1,6 +1,7 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { SprintPlanning } from "./SprintPlanning";
+import { api } from "../../lib/api";
 import type { Issue, Sprint } from "../../types";
 
 let workspaceRole: "Owner" | "Admin" | "Member" | "Viewer" = "Member";
@@ -104,5 +105,49 @@ describe("SprintPlanning permission disabling", () => {
     expect(screen.getByRole("button", { name: "Complete Sprint" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Start Sprint" })).toBeEnabled();
     expect(screen.getByRole("combobox", { name: "Move Backlog item to sprint" })).toBeEnabled();
+  });
+});
+
+describe("SprintPlanning completion rollover modal", () => {
+  beforeAll(() => {
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
+  });
+
+  it("opens rollover modal and submits selected destination", async () => {
+    workspaceRole = "Owner";
+    restrictions = {};
+    const completeSpy = vi.spyOn(api.sprints, "complete").mockResolvedValue(undefined);
+    const onRefresh = vi.fn();
+
+    const activeIssues: Issue[] = [
+      { ...backlogIssues[0], id: "iss-active", sprint_id: "sp-1", status_category: "Active" },
+    ];
+
+    render(
+      <SprintPlanning
+        sprints={sprints}
+        issues={activeIssues}
+        onIssueClick={vi.fn()}
+        onRefresh={onRefresh}
+        onOpenNewSprint={vi.fn()}
+        onOpenNewIssue={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Complete Sprint" }));
+    expect(screen.getByRole("heading", { name: "Complete Sprint 1" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: /Create new sprint/i }));
+    fireEvent.change(screen.getByLabelText("New sprint name"), { target: { value: "Sprint 3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Complete sprint" }));
+
+    await waitFor(() =>
+      expect(completeSpy).toHaveBeenCalledWith("sp-1", {
+        move_incomplete_to: "new_sprint",
+        new_sprint_name: "Sprint 3",
+      }),
+    );
+    expect(onRefresh).toHaveBeenCalledOnce();
   });
 });

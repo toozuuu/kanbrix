@@ -2,7 +2,10 @@ import {
     ActivityLog,
     AutomationExecution,
     Comment,
+    CreatedResolvedDay,
+    IntakeForm,
     Issue,
+    IssueInteractions,
     IssueTemplate,
     Label,
     MfaConfirmResult,
@@ -10,6 +13,8 @@ import {
     MfaStatus,
     Notification,
     Project,
+    ProjectComponent,
+    PublicIntakeForm,
     Release,
     ReleaseNotes,
     Sprint,
@@ -31,7 +36,7 @@ export interface WebhookDestination {
   created_at: string;
 }
 
-export type AutomationTrigger = "issue.created" | "issue.status_changed";
+export type AutomationTrigger = "issue.created" | "issue.status_changed" | "schedule";
 export type AutomationAction =
   | "webhook"
   | "set_status"
@@ -500,6 +505,11 @@ export const api = {
         assignee_id?: string | null;
         parent_issue_id?: string | null;
         sprint_id?: string | null;
+        release_id?: string | null;
+        component_id?: string | null;
+        resolution?: string | null;
+        start_date?: string | null;
+        security_level?: "workspace" | "members" | "admins";
         story_points?: number | null;
         custom_values?: Values;
         before_issue_id?: string;
@@ -533,6 +543,11 @@ export const api = {
         assignee_id?: string | null;
         parent_issue_id?: string | null;
         sprint_id?: string | null;
+        release_id?: string | null;
+        component_id?: string | null;
+        resolution?: string | null;
+        start_date?: string | null;
+        security_level?: "workspace" | "members" | "admins";
         story_points?: number | null;
         custom_values?: Values;
         due_date?: string | null;
@@ -541,6 +556,26 @@ export const api = {
     ) =>
       request<Issue>(`/issues/${issueId}`, {
         method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+    interactions: (issueId: string) =>
+      request<IssueInteractions>(`/issues/${issueId}/interactions`),
+    watch: (issueId: string) =>
+      request<void>(`/issues/${issueId}/watch`, { method: "POST" }),
+    unwatch: (issueId: string) =>
+      request<void>(`/issues/${issueId}/watch`, { method: "DELETE" }),
+    vote: (issueId: string) =>
+      request<void>(`/issues/${issueId}/vote`, { method: "POST" }),
+    unvote: (issueId: string) =>
+      request<void>(`/issues/${issueId}/vote`, { method: "DELETE" }),
+    clone: (issueId: string, body: { title?: string; include_subtasks?: boolean } = {}) =>
+      request<{ id: string; project_id: string; identifier: string }>(`/issues/${issueId}/clone`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    move: (issueId: string, body: { target_project_id: string; target_status_id: string }) =>
+      request<{ id: string; project_id: string; identifier: string }>(`/issues/${issueId}/move`, {
+        method: "POST",
         body: JSON.stringify(body),
       }),
     reorder: (issueId: string, body: { status_id: string; position: number }) =>
@@ -644,9 +679,91 @@ export const api = {
       request<void>(`/projects/${projectId}/templates/${templateId}`, { method: "DELETE" }),
   },
 
+  // Components
+  components: {
+    list: (projectId: string) => request<ProjectComponent[]>(`/projects/${projectId}/components`),
+    create: (
+      projectId: string,
+      body: { name: string; description?: string; lead_user_id?: string | null },
+    ) =>
+      request<ProjectComponent>(`/projects/${projectId}/components`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    update: (
+      projectId: string,
+      componentId: string,
+      body: { name?: string; description?: string | null; lead_user_id?: string | null },
+    ) =>
+      request<ProjectComponent>(`/projects/${projectId}/components/${componentId}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+    delete: (projectId: string, componentId: string) =>
+      request<void>(`/projects/${projectId}/components/${componentId}`, { method: "DELETE" }),
+  },
+
+  // Intake Forms
+  forms: {
+    list: (projectId: string) => request<IntakeForm[]>(`/projects/${projectId}/forms`),
+    create: (
+      projectId: string,
+      body: {
+        title: string;
+        description?: string;
+        default_status_id?: string | null;
+        default_type?: string;
+        default_priority?: string;
+        is_public?: boolean;
+        enabled?: boolean;
+      },
+    ) =>
+      request<IntakeForm>(`/projects/${projectId}/forms`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    update: (
+      projectId: string,
+      formId: string,
+      body: {
+        title?: string;
+        description?: string | null;
+        default_status_id?: string | null;
+        default_type?: string;
+        default_priority?: string;
+        is_public?: boolean;
+        enabled?: boolean;
+      },
+    ) =>
+      request<IntakeForm>(`/projects/${projectId}/forms/${formId}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+    delete: (projectId: string, formId: string) =>
+      request<void>(`/projects/${projectId}/forms/${formId}`, { method: "DELETE" }),
+    getPublic: (slug: string) => request<PublicIntakeForm>(`/forms/${encodeURIComponent(slug)}`),
+    submitPublic: (
+      slug: string,
+      body: {
+        title: string;
+        description?: string;
+        reporter_name?: string;
+        reporter_email?: string;
+        priority?: string;
+        type?: string;
+      },
+    ) =>
+      request<{ identifier: string; issue_id: string }>(`/forms/${encodeURIComponent(slug)}/submit`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+  },
+
   // Reports
   reports: {
     velocity: (projectId: string) => request<SprintVelocity[]>(`/projects/${projectId}/reports/velocity`),
+    createdVsResolved: (projectId: string) =>
+      request<CreatedResolvedDay[]>(`/projects/${projectId}/reports/created-vs-resolved`),
   },
 
   // Comments
@@ -672,8 +789,18 @@ export const api = {
       }),
     start: (sprintId: string) =>
       request<void>(`/sprints/${sprintId}/start`, { method: "POST" }),
-    complete: (sprintId: string) =>
-      request<void>(`/sprints/${sprintId}/complete`, { method: "POST" }),
+    complete: (
+      sprintId: string,
+      body?: {
+        move_incomplete_to?: "backlog" | "next_sprint" | "new_sprint";
+        target_sprint_id?: string;
+        new_sprint_name?: string;
+      },
+    ) =>
+      request<void>(`/sprints/${sprintId}/complete`, {
+        method: "POST",
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      }),
   },
 
   // Notifications

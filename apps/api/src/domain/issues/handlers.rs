@@ -92,8 +92,12 @@ pub async fn list_project_issues(
         parent_issue_id: Option<Uuid>,
         sprint_id: Option<Uuid>,
         release_id: Option<Uuid>,
+        component_id: Option<Uuid>,
+        resolution: Option<String>,
+        security_level: String,
         story_points: Option<i32>,
         position: f64,
+        start_date: Option<chrono::DateTime<chrono::Utc>>,
         due_date: Option<chrono::DateTime<chrono::Utc>>,
         created_at: chrono::DateTime<chrono::Utc>,
         updated_at: chrono::DateTime<chrono::Utc>,
@@ -108,7 +112,8 @@ pub async fn list_project_issues(
                u_assignee.avatar_url AS assignee_avatar_url,
                i.reporter_id, u_reporter.name AS reporter_name,
                u_reporter.avatar_url AS reporter_avatar_url,
-               i.custom_values, i.parent_issue_id, i.sprint_id, i.release_id, i.story_points, i.position, i.due_date,
+               i.custom_values, i.parent_issue_id, i.sprint_id, i.release_id, i.component_id,
+               i.resolution, i.security_level, i.story_points, i.position, i.start_date, i.due_date,
                i.created_at, i.updated_at
         FROM issues i
         JOIN projects p ON i.project_id = p.id
@@ -242,9 +247,13 @@ pub async fn list_project_issues(
                 parent_issue_id: r.parent_issue_id,
                 sprint_id: r.sprint_id,
                 release_id: r.release_id,
+                component_id: r.component_id,
+                resolution: r.resolution,
+                security_level: r.security_level,
                 story_points: r.story_points,
                 position: r.position,
                 custom_values: r.custom_values,
+                start_date: r.start_date,
                 due_date: r.due_date,
                 created_at: r.created_at,
                 updated_at: r.updated_at,
@@ -580,10 +589,16 @@ async fn create_issue_in_transaction(
         reporter_avatar_url: auth_user.avatar_url.clone(),
         parent_issue_id: issue.parent_issue_id,
         sprint_id: issue.sprint_id,
-        release_id: None,
+        release_id: payload.release_id,
+        component_id: payload.component_id,
+        resolution: payload.resolution,
+        security_level: payload
+            .security_level
+            .unwrap_or_else(|| "workspace".into()),
         story_points: issue.story_points,
         position: issue.position,
         custom_values: issue.custom_values,
+        start_date: payload.start_date,
         due_date: issue.due_date,
         created_at: issue.created_at,
         updated_at: issue.updated_at,
@@ -626,12 +641,34 @@ pub async fn get_issue(
     .ok_or_else(|| AppError::NotFound("Issue not found or access denied".into()))?;
 
     let labels = fetch_issue_labels(r.id, &state.pool).await?;
-    let release_id: Option<Uuid> =
-        sqlx::query_scalar("SELECT release_id FROM issues WHERE id = $1")
-            .bind(r.id)
-            .fetch_one(&state.pool)
-            .await
-            .map_err(AppError::DatabaseError)?;
+    let (release_id, component_id, resolution, security_level, start_date, viewer_role): (
+        Option<Uuid>,
+        Option<Uuid>,
+        Option<String>,
+        String,
+        Option<chrono::DateTime<chrono::Utc>>,
+        String,
+    ) = sqlx::query_as(
+        r#"
+        SELECT i.release_id, i.component_id, i.resolution, i.security_level, i.start_date, wm.role
+        FROM issues i
+        JOIN projects p ON p.id = i.project_id
+        JOIN workspace_members wm ON wm.workspace_id = p.workspace_id AND wm.user_id = $2
+        WHERE i.id = $1
+        "#,
+    )
+    .bind(r.id)
+    .bind(auth_user.id)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    if (security_level == "admins" && !matches!(viewer_role.as_str(), "Owner" | "Admin"))
+        || (security_level == "members" && viewer_role == "Viewer")
+    {
+        return Err(AppError::NotFound("Issue not found or access denied".into()));
+    }
+
     let (subtask_count, subtask_done_count): (i64, i64) = sqlx::query_as(
         r#"
         SELECT COUNT(*)::bigint,
@@ -670,9 +707,13 @@ pub async fn get_issue(
         parent_issue_id: r.parent_issue_id,
         sprint_id: r.sprint_id,
         release_id,
+        component_id,
+        resolution,
+        security_level,
         story_points: r.story_points,
         position: r.position,
         custom_values: r.custom_values,
+        start_date,
         due_date: r.due_date,
         created_at: r.created_at,
         updated_at: r.updated_at,
@@ -806,6 +847,46 @@ pub async fn update_issue(
     .execute(&mut *tx)
     .await
     .map_err(AppError::DatabaseError)?;
+
+    if payload.release_id.is_some()
+        || payload.component_id.is_some()
+        || payload.resolution.is_some()
+        || payload.start_date.is_some()
+        || payload.security_level.is_some()
+    {
+        if let Some(ref level) = payload.security_level {
+            if !matches!(level.as_str(), "workspace" | "members" | "admins") {
+                return Err(AppError::ValidationError(
+                    "Security level must be workspace, members, or admins".into(),
+                ));
+            }
+        }
+        sqlx::query(
+            r#"
+            UPDATE issues
+            SET release_id = CASE WHEN $2 THEN $3 ELSE release_id END,
+                component_id = CASE WHEN $4 THEN $5 ELSE component_id END,
+                resolution = CASE WHEN $6 THEN $7 ELSE resolution END,
+                start_date = CASE WHEN $8 THEN $9 ELSE start_date END,
+                security_level = COALESCE($10, security_level),
+                updated_at = NOW()
+            WHERE id = $1
+            "#,
+        )
+        .bind(issue_id)
+        .bind(payload.release_id.is_some())
+        .bind(payload.release_id.flatten())
+        .bind(payload.component_id.is_some())
+        .bind(payload.component_id.flatten())
+        .bind(payload.resolution.is_some())
+        .bind(payload.resolution.flatten())
+        .bind(payload.start_date.is_some())
+        .bind(payload.start_date.flatten())
+        .bind(payload.security_level.as_deref())
+        .execute(&mut *tx)
+        .await
+        .map_err(AppError::DatabaseError)?;
+    }
 
     // Record audit log
     let audit_meta = serde_json::json!({

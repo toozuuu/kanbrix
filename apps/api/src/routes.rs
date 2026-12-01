@@ -115,6 +115,7 @@ pub fn create_router(state: AppState) -> Router {
         .nest("/projects", projects::routes())
         .nest("/projects", issues::project_routes())
         .nest("/projects", sprints::project_routes())
+        .nest("/forms", projects::public_form_routes())
         .nest("/issues", issues::routes())
         .nest("/issues", comments::routes())
         .nest("/sprints", sprints::routes())

@@ -84,6 +84,10 @@ export type Issue = {
   parent_issue_id?: string | null;
   sprint_id?: string | null;
   release_id?: string | null;
+  component_id?: string | null;
+  resolution?: string | null;
+  start_date?: string | null;
+  security_level?: 'workspace' | 'members' | 'admins';
   story_points?: number | null;
   subtask_count?: number;
   subtask_done_count?: number;
@@ -92,6 +96,53 @@ export type Issue = {
   created_at: string;
   updated_at: string;
   labels: Label[];
+};
+
+export type ProjectComponent = {
+  id: string;
+  project_id: string;
+  name: string;
+  description?: string | null;
+  lead_user_id?: string | null;
+  lead_name?: string | null;
+  issue_count?: number;
+};
+
+export type IssueInteractions = {
+  watcher_count: number;
+  watching: boolean;
+  vote_count: number;
+  voted: boolean;
+  watchers: Array<{ user_id: string; name: string; avatar_url?: string | null }>;
+};
+
+export type IntakeForm = {
+  id: string;
+  project_id: string;
+  slug: string;
+  title: string;
+  description?: string | null;
+  default_status_id?: string | null;
+  default_type: string;
+  default_priority: string;
+  is_public: boolean;
+  enabled: boolean;
+};
+
+export type PublicIntakeForm = {
+  slug: string;
+  title: string;
+  description?: string | null;
+  project_name: string;
+  project_key: string;
+  default_type: string;
+  default_priority: string;
+};
+
+export type CreatedResolvedDay = {
+  day: string;
+  created: number;
+  resolved: number;
 };
 
 export type SubtaskSummary = {

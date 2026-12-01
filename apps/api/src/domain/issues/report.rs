@@ -93,3 +93,61 @@ pub async fn velocity(
     .await?;
     Ok(Json(rows))
 }
+
+#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+pub struct CreatedResolvedDay {
+    pub day: String,
+    pub created: i64,
+    pub resolved: i64,
+}
+
+pub async fn created_vs_resolved(
+    user: AuthenticatedUser,
+    State(s): State<AppState>,
+    Path(project): Path<Uuid>,
+) -> Result<Json<Vec<CreatedResolvedDay>>, AppError> {
+    let permitted: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM projects p JOIN workspace_members m ON m.workspace_id=p.workspace_id WHERE p.id=$1 AND m.user_id=$2)",
+    )
+    .bind(project)
+    .bind(user.id)
+    .fetch_one(&s.pool)
+    .await?;
+    if !permitted {
+        return Err(AppError::NotFound("Project unavailable".into()));
+    }
+    let rows = sqlx::query_as::<_, CreatedResolvedDay>(
+        r#"
+        WITH days AS (
+            SELECT generate_series(
+                (CURRENT_DATE - INTERVAL '29 days')::date,
+                CURRENT_DATE::date,
+                INTERVAL '1 day'
+            )::date AS d
+        )
+        SELECT to_char(days.d, 'YYYY-MM-DD') AS day,
+               COALESCE((
+                   SELECT COUNT(*)::bigint
+                   FROM issues i
+                   WHERE i.project_id = $1
+                     AND i.archived_at IS NULL
+                     AND (i.created_at AT TIME ZONE 'UTC')::date = days.d
+               ), 0) AS created,
+               COALESCE((
+                   SELECT COUNT(*)::bigint
+                   FROM issues i
+                   JOIN issue_statuses st ON st.id = i.status_id
+                   WHERE i.project_id = $1
+                     AND i.archived_at IS NULL
+                     AND workflow_category_bucket(i.project_id, st.category) = 'Done'
+                     AND (i.updated_at AT TIME ZONE 'UTC')::date = days.d
+               ), 0) AS resolved
+        FROM days
+        ORDER BY days.d ASC
+        "#,
+    )
+    .bind(project)
+    .fetch_all(&s.pool)
+    .await?;
+    Ok(Json(rows))
+}

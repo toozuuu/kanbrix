@@ -16,6 +16,7 @@ import { ProjectEmptyState } from "../components/ui/ProjectEmptyState";
 import { ProjectSpinner } from "../components/ui/ProjectSpinner";
 import { DashboardSkeleton } from "../components/ui/Skeleton";
 import { ReleasesPanel } from "../components/ReleasesPanel";
+import { ComponentsAndFormsPanel } from "../components/ComponentsAndFormsPanel";
 import { useToast } from "../components/ui/Toast";
 import { useCalendar } from "./PersonalSettings";
 
@@ -271,6 +272,7 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
           </div>
 
           <ReleasesPanel projectId={projectId} />
+          <ComponentsAndFormsPanel projectId={projectId} workspaceId={workspaceId} />
         </>
       )}
 

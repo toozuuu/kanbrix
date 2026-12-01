@@ -13,6 +13,7 @@ import { useToast } from "./ui/Toast";
 const TRIGGER_LABELS: Record<AutomationTrigger, string> = {
   "issue.created": "Issue created",
   "issue.status_changed": "Issue status changed",
+  "schedule": "On a schedule",
 };
 
 function describeAction(rule: AutomationRule) {

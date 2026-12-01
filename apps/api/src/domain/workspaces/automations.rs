@@ -24,7 +24,7 @@ const MAX_RULES: i64 = 50;
 /// Automation-triggered status moves may cascade this many times before being dropped.
 const MAX_DEPTH: i32 = 3;
 
-const TRIGGERS: [&str; 2] = ["issue.created", "issue.status_changed"];
+const TRIGGERS: [&str; 3] = ["issue.created", "issue.status_changed", "schedule"];
 const ACTIONS: [&str; 6] = [
     "webhook",
     "set_status",

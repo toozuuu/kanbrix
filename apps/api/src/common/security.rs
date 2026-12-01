@@ -92,23 +92,120 @@ fn has_bearer(request: &Request) -> bool {
         })
 }
 
+fn normalize_origin(value: &str) -> &str {
+    value.trim().trim_end_matches('/')
+}
+
+fn loopback_port(value: &str) -> Option<Option<u16>> {
+    let url = reqwest::Url::parse(value).ok()?;
+    (url.scheme() == "http"
+        && matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]")))
+    .then(|| url.port_or_known_default())
+}
+
+fn origin_matches_host(request: &Request, candidate: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(candidate) else {
+        return false;
+    };
+    let Some(origin_host) = url.host_str() else {
+        return false;
+    };
+    let origin_authority = match url.port() {
+        Some(port) => format!("{origin_host}:{port}"),
+        None => origin_host.to_owned(),
+    };
+    let request_host = request
+        .headers()
+        .get("x-forwarded-host")
+        .or_else(|| request.headers().get(header::HOST))
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(',').next())
+        .map(str::trim)
+        .filter(|v| !v.is_empty());
+    let Some(host) = request_host else {
+        return false;
+    };
+    if !origin_authority.eq_ignore_ascii_case(host) {
+        // Also compare host without default ports (80/443)
+        let default_port = match url.scheme() {
+            "https" => Some(443),
+            "http" => Some(80),
+            _ => None,
+        };
+        let normalized_host = match default_port {
+            Some(p) => host
+                .strip_suffix(&format!(":{p}"))
+                .unwrap_or(host),
+            None => host,
+        };
+        if !origin_host.eq_ignore_ascii_case(normalized_host) {
+            return false;
+        }
+    }
+    if let Some(proto) = request
+        .headers()
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(',').next())
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        return url.scheme().eq_ignore_ascii_case(proto);
+    }
+    true
+}
+
+#[cfg(test)]
 fn origin_matches(request: &Request, client_origin: &str) -> bool {
+    origin_matches_env(request, client_origin, false)
+}
+
+fn origin_matches_env(request: &Request, client_origin: &str, development: bool) -> bool {
+    let allowed: Vec<&str> = client_origin
+        .split(',')
+        .map(normalize_origin)
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    let matches_allowed = |candidate: &str| {
+        let candidate = normalize_origin(candidate);
+        if allowed.iter().any(|a| candidate == *a) {
+            return true;
+        }
+        if development {
+            if let Some(port) = loopback_port(candidate) {
+                if allowed.iter().any(|a| loopback_port(a) == Some(port)) {
+                    return true;
+                }
+            }
+        }
+        origin_matches_host(request, candidate)
+    };
+
     if let Some(origin) = request
         .headers()
         .get(header::ORIGIN)
         .and_then(|value| value.to_str().ok())
     {
-        return origin == client_origin;
+        return matches_allowed(origin);
     }
     if let Some(referer) = request
         .headers()
         .get(header::REFERER)
         .and_then(|value| value.to_str().ok())
     {
-        return referer == client_origin
-            || referer
-                .strip_prefix(client_origin)
-                .is_some_and(|rest| rest.starts_with('/'));
+        if let Ok(url) = reqwest::Url::parse(referer) {
+            let ref_origin = url.origin().ascii_serialization();
+            if ref_origin != "null" && matches_allowed(&ref_origin) {
+                return true;
+            }
+        }
+        return allowed.iter().any(|a| {
+            referer == *a
+                || referer
+                    .strip_prefix(*a)
+                    .is_some_and(|rest| rest.starts_with('/'))
+        });
     }
     // Non-browser clients (CLI tools, scripts, API tests) omit both Origin and Referer.
     true
@@ -156,7 +253,11 @@ pub async fn protect(
     if mutating
         && !state.config.is_test()
         && !has_bearer(&request)
-        && !origin_matches(&request, &state.config.client_origin)
+        && !origin_matches_env(
+            &request,
+            &state.config.client_origin,
+            state.config.app_env.eq_ignore_ascii_case("development"),
+        )
     {
         return Err(AppError::Forbidden("Cross-site request blocked".into()));
     }
@@ -214,6 +315,33 @@ mod tests {
                 Some("http://localhost:5173.evil.test/")
             ),
             client
+        ));
+    }
+
+    #[test]
+    fn origin_matches_allows_loopback_in_dev_trailing_slash_and_same_host() {
+        assert!(super::origin_matches_env(
+            &post_with_header(Some(header::ORIGIN), Some("http://127.0.0.1:5173")),
+            "http://localhost:5173/",
+            true
+        ));
+        assert!(!super::origin_matches_env(
+            &post_with_header(Some(header::ORIGIN), Some("http://127.0.0.1:5173")),
+            "http://localhost:5173/",
+            false
+        ));
+        let same_host = Request::builder()
+            .method("POST")
+            .uri("/api/v1/auth/login")
+            .header(header::ORIGIN, "https://board.example.com")
+            .header(header::HOST, "board.example.com")
+            .header("x-forwarded-proto", "https")
+            .body(Body::empty())
+            .unwrap();
+        assert!(super::origin_matches_env(
+            &same_host,
+            "http://localhost:5173",
+            false
         ));
     }
 }
