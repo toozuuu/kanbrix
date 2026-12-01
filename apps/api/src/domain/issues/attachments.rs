@@ -168,6 +168,7 @@ pub async fn upload(
             "Select a nonempty file up to 100 MiB".into(),
         ));
     }
+    drop(field);
     let data = bytes::Bytes::from(buf);
     if form
         .next_field()
