@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Install or refresh the standalone Auth0 ChatGPT MCP connector on a Kanbrix host.
-# Run from the Kanbrix checkout root on the GCP VM.
+# Install or refresh the standalone Auth0 HTTPS MCP connector on a Kanbrix host.
+# Run from the Kanbrix checkout root on any cloud/VPS production host.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -47,4 +47,4 @@ echo
 echo "Connector is up on 127.0.0.1:${KANBRIX_MCP_HOST_PORT:-8081}."
 echo "Ensure Caddy routes /mcp* and /.well-known/oauth-protected-resource* to that port."
 echo "Verify: curl -sS \"$META\""
-echo "ChatGPT server URL: $MCP_URL"
+echo "Public MCP URL for ChatGPT and other HTTPS clients: $MCP_URL"

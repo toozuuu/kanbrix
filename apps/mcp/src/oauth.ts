@@ -11,7 +11,17 @@ type Settings = {
   kanbrixUrl: string;
   workspace: string;
   accounts: ReadonlyMap<string, string>;
+  /** Extra browser Origins allowed besides the MCP resource origin (e.g. ChatGPT, Claude). */
+  allowedOrigins?: readonly string[];
 };
+
+const defaultAssistantOrigins = [
+  "https://chatgpt.com",
+  "https://claude.ai",
+  "https://www.claude.ai",
+  "https://cursor.com",
+  "https://www.cursor.com",
+] as const;
 
 const rootMetadataPath = "/.well-known/oauth-protected-resource";
 const maximumRequestBytes = 256 * 1024;
@@ -44,12 +54,17 @@ export function createOAuthMcpServer(settings: Settings) {
   const metadataPath = rootMetadataPath + settings.resource.pathname;
   const metadata = new URL(metadataPath, settings.resource);
   const jwks = createRemoteJWKSet(settings.jwks, { timeoutDuration: 5_000 });
+  const allowedOrigins = new Set<string>([
+    settings.resource.origin,
+    ...defaultAssistantOrigins,
+    ...(settings.allowedOrigins ?? []),
+  ]);
   const challenge = (error?: "invalid_token" | "insufficient_scope", scope = readScope) =>
     `Bearer resource_metadata="${metadata.href}", scope="${scope}"${error ? `, error="${error}"` : ""}`;
 
   async function handle(request: IncomingMessage, response: ServerResponse) {
     const origin = request.headers.origin;
-    if (origin && origin !== settings.resource.origin && origin !== "https://chatgpt.com") {
+    if (origin && !allowedOrigins.has(origin)) {
       return json(response, 403, { error: "Unrecognized request origin." });
     }
     if (request.method === "GET" && (request.url === metadataPath || request.url === rootMetadataPath)) {

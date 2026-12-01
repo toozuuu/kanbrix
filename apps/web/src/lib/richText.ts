@@ -14,7 +14,7 @@ export function sanitizeRichText(content: string) {
     ],
     ALLOWED_ATTR: [
       "href", "src", "alt", "title", "class", "align", "colspan", "rowspan", "start",
-      "controls", "preload", "type", "width", "height", "data-mention-id",
+      "controls", "preload", "type", "width", "height", "data-mention-id", "data-doc-id",
     ],
     ADD_DATA_URI_TAGS: ["img", "video", "source"],
     ALLOW_DATA_ATTR: false,
@@ -26,11 +26,24 @@ export function sanitizeRichText(content: string) {
     const language = node.tagName === "CODE" &&
       [...node.classList].find(token => /^language-[a-z0-9_-]+$/i.test(token));
     if (language) node.className = language;
+    else if (node.classList.contains("doc-mention")) node.className = "doc-mention";
     else node.removeAttribute("class");
   });
   fragment.querySelectorAll("[data-mention-id]").forEach(node => {
     if (node.tagName !== "SPAN" || !/^[a-z0-9_-]{1,64}$/i.test(node.getAttribute("data-mention-id") ?? "")) {
       node.removeAttribute("data-mention-id");
+    }
+  });
+  fragment.querySelectorAll("[data-doc-id]").forEach(node => {
+    const docId = node.getAttribute("data-doc-id") ?? "";
+    if (!/^[a-z0-9_-]{1,64}$/i.test(docId) || (node.tagName !== "A" && node.tagName !== "SPAN")) {
+      node.removeAttribute("data-doc-id");
+      return;
+    }
+    if (node.tagName === "A") {
+      const href = node.getAttribute("href") ?? "";
+      if (!href.startsWith("/docs?")) node.removeAttribute("href");
+      node.classList.add("doc-mention");
     }
   });
   const wrapper = document.createElement("div");

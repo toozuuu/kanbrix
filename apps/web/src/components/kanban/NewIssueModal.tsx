@@ -82,6 +82,11 @@ export function NewIssueModal({
     queryFn: () => api.workspaces.members(workspaceId!),
     enabled: isOpen && !!workspaceId,
   });
+  const docs = useQuery({
+    queryKey: ["project-docs", currentProject?.id],
+    queryFn: () => api.projects.docs.list(currentProject!.id),
+    enabled: isOpen && !!currentProject,
+  });
   const statuses = suppliedStatuses.length ? suppliedStatuses : workflow.data?.statuses ?? [];
   const [chosenStatus, setStatusId] = useState("");
   const statusId = [chosenStatus, initialStatusId, statuses[0]?.id]
@@ -270,7 +275,9 @@ export function NewIssueModal({
           onChange={setDescription}
           defaultMode="rich"
           mentionMembers={members.data ?? []}
+          mentionDocs={docs.data ?? []}
           disabled={isLoading}
+          placeholder="Write a description… Type @ to mention a member or doc"
         />
 
         <fieldset className="space-y-3 rounded-lg border border-border bg-secondary/40 px-4 pb-4">

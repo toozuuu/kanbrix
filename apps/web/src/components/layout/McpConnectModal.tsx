@@ -10,9 +10,9 @@ interface McpConnectModalProps {
   onClose: () => void;
 }
 
-const assistants = ["Cursor", "GitHub Copilot", "Claude Code", "ChatGPT"] as const;
+const assistants = ["Cursor", "GitHub Copilot", "Claude Code", "HTTPS / ChatGPT"] as const;
 const guideUrl = "https://github.com/toozuuu/kanbrix/blob/main/docs/MCP.md";
-const auth0GuideUrl = "https://github.com/toozuuu/kanbrix/blob/main/docs/MCP-AUTH0-CHATGPT.md";
+const oauthGuideUrl = "https://github.com/toozuuu/kanbrix/blob/main/docs/MCP-OAUTH-HTTPS.md";
 const envArg = "--env-file=/absolute/path/kanbrix.env";
 const serverPath = "/absolute/path/kanbrix/apps/mcp/dist/server.js";
 const nodeCommand = `node "${envArg}" "${serverPath}"`;
@@ -75,22 +75,22 @@ KANBRIX_MCP_HOST_PORT=8081`;
           ))}
         </div>
 
-        {assistant === "ChatGPT" ? (
+        {assistant === "HTTPS / ChatGPT" ? (
           <ol className="list-decimal space-y-3 pl-5 text-sm text-muted-foreground">
             <li>
-              In <strong>Auth0</strong>, create an API whose identifier (audience) is exactly{" "}
+              Deploy on <strong>any cloud or VPS</strong> that already hosts this board. In <strong>Auth0</strong>,
+              create an API whose identifier (audience) is exactly{" "}
               <code className="text-foreground">{mcpUrl}</code>, with scopes{" "}
               <code className="text-foreground">kanbrix.read</code> and{" "}
               <code className="text-foreground">kanbrix.write</code>. Create a Regular Web Application
               with Authorization Code + PKCE.
             </li>
             <li>
-              On the Kanbrix server, map each Auth0 user <code className="text-foreground">sub</code> to a
+              On the production host, map each Auth0 user <code className="text-foreground">sub</code> to a
               Kanbrix personal access token in{" "}
               <code className="text-foreground">/etc/kanbrix-mcp/oauth-bindings.json</code> (uid{" "}
               <code className="text-foreground">65534</code>, mode <code className="text-foreground">400</code>).
-              Deploy the connector with{" "}
-              <code className="text-foreground">./deploy/install-mcp-oauth.sh</code> and route{" "}
+              Deploy with <code className="text-foreground">./deploy/install-mcp-oauth.sh</code> and route{" "}
               <code className="text-foreground">/mcp</code> on this board host to{" "}
               <code className="text-foreground">127.0.0.1:8081</code>.
             </li>
@@ -107,9 +107,10 @@ KANBRIX_MCP_HOST_PORT=8081`;
               </pre>
             </li>
             <li>
-              In ChatGPT, open <strong>Plugins</strong> and choose <strong>Add custom MCP server</strong>.
-              Server URL: <code className="text-foreground">{mcpUrl}</code>. Set authentication to{" "}
-              <strong>OAuth</strong>, then sign in with the Auth0 user listed in the bindings file.
+              <strong>ChatGPT:</strong> Plugins → Add custom MCP server → Server URL{" "}
+              <code className="text-foreground">{mcpUrl}</code> → OAuth.
+              Other remote MCP clients can use the same URL when they support HTTPS + OAuth.
+              Cursor, Copilot, and Claude Code can keep using the local stdio tabs instead.
             </li>
           </ol>
         ) : (
@@ -171,12 +172,12 @@ npm run build`}
         <p className="text-sm text-muted-foreground">To verify the connection, ask “List my Kanbrix projects.”</p>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
           <a
-            href={assistant === "ChatGPT" ? auth0GuideUrl : guideUrl}
+            href={assistant === "HTTPS / ChatGPT" ? oauthGuideUrl : guideUrl}
             target="_blank"
             rel="noreferrer"
             className="inline-flex items-center gap-1.5 text-sm font-medium text-primary underline underline-offset-2"
           >
-            {assistant === "ChatGPT" ? "Auth0 + ChatGPT guide" : "Full MCP guide"}
+            {assistant === "HTTPS / ChatGPT" ? "HTTPS OAuth guide" : "Full MCP guide"}
             <ExternalLink className="size-3.5" aria-hidden="true" />
           </a>
           <Button type="button" size="sm" variant="outline" onClick={onClose}>Close</Button>

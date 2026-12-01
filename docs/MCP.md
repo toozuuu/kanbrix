@@ -2,7 +2,14 @@
 
 Open an issue in Kanbrix and choose **Copy issue link**. The link reopens the ticket for anyone with access to its workspace. If they’re signed out, Kanbrix opens the ticket after sign-in. Existing links in the form `/kanban?project=…&issue=…` also work.
 
-The MCP connector lets assistants read tickets, list projects and workflow statuses, create child tickets, comment, update fields or status, and link related issues in one configured workspace. Run it [locally with Node.js](#set-up-the-connector), [on a Docker host over SSH](#deploy-the-connector-with-docker), or [over HTTPS with OAuth for ChatGPT](#connect-chatgpt-over-https-with-oauth).
+The MCP connector lets assistants read tickets, list projects and workflow statuses, create child tickets, comment, update fields or status, and link related issues in one configured workspace.
+
+| Path | Best for | Guide |
+| --- | --- | --- |
+| **stdio** (Node or Docker) | Cursor, GitHub Copilot, Claude Code on a developer machine or over SSH | [Set up the connector](#set-up-the-connector) · [Docker over SSH](#deploy-the-connector-with-docker) |
+| **HTTPS + OAuth** on your public board URL | ChatGPT and any client that needs a remote MCP URL; runs on any cloud/VPS beside Kanbrix | [MCP-OAUTH-HTTPS.md](MCP-OAUTH-HTTPS.md) · [summary below](#connect-over-https-with-oauth) |
+
+Both paths talk to the **same** hosted Kanbrix site (`KANBRIX_URL`). You do not redeploy the board to add MCP.
 
 ## Recommended workflow
 
@@ -131,11 +138,11 @@ The connector uses stdio. The MCP client starts one container per connection and
 
 5. Connect from your assistant and call `kanbrix_list_projects` to verify workspace access. To update the connector, pull the new code on the Docker host, rebuild the image with the same tag, and reconnect the client.
 
-## Connect ChatGPT over HTTPS with OAuth
+## Connect over HTTPS with OAuth
 
-Run the optional HTTP connector with an external OAuth provider. Each OAuth identity is linked by its exact access token `sub` claim to a separate Kanbrix personal access token. The connector checks both OAuth scopes and that Kanbrix account's permissions in the configured workspace.
+Run the optional HTTP connector with Auth0 (or another OIDC provider that issues RS256/ES256 JWTs). Each OAuth identity is linked by its access token `sub` to a Kanbrix personal access token. Works on **any cloud or VPS** that already hosts Kanbrix.
 
-**Recommended (Path B):** Auth0 + the **same public board URL** at `/mcp` (no second hostname). Full Auth0, bindings, Caddy, and ChatGPT steps: [MCP-AUTH0-CHATGPT.md](MCP-AUTH0-CHATGPT.md).
+**Recommended:** same public board URL at `/mcp` (no second hostname). Full steps for Auth0, bindings, TLS proxy, ChatGPT, and other assistants: [MCP-OAUTH-HTTPS.md](MCP-OAUTH-HTTPS.md).
 
 ### Quick start (Auth0 on the board host)
 
@@ -153,7 +160,7 @@ Run the optional HTTP connector with an external OAuth provider. Each OAuth iden
 
    Install as `/etc/kanbrix-mcp/oauth-bindings.json` owned by `65534` mode `400`. See [deploy/oauth-bindings.json.example](../deploy/oauth-bindings.json.example).
 
-3. On the GCP host, copy [`.env.mcp-oauth.example`](../.env.mcp-oauth.example) to `.env.mcp-oauth` (mode `600`):
+3. On the production host, copy [`.env.mcp-oauth.example`](../.env.mcp-oauth.example) to `.env.mcp-oauth` (mode `600`):
 
    ```dotenv
    KANBRIX_URL=https://YOUR_BOARD
@@ -172,7 +179,7 @@ Run the optional HTTP connector with an external OAuth provider. Each OAuth iden
    # or: docker compose --env-file .env.mcp-oauth -f docker-compose.mcp-oauth.yml up --build --wait
    ```
 
-4. Point Caddy on the **board host** so `/mcp` and OAuth metadata reach the connector. Example: [deploy/caddy-board-with-mcp.caddyfile.example](../deploy/caddy-board-with-mcp.caddyfile.example).
+4. Point your TLS proxy on the **board host** so `/mcp` and OAuth metadata reach the connector. Caddy example: [deploy/caddy-board-with-mcp.caddyfile.example](../deploy/caddy-board-with-mcp.caddyfile.example).
 
    ```caddyfile
    YOUR_BOARD {
@@ -190,7 +197,7 @@ Run the optional HTTP connector with an external OAuth provider. Each OAuth iden
 
    Verify: `curl -sS https://YOUR_BOARD/.well-known/oauth-protected-resource/mcp`
 
-5. In ChatGPT, **Plugins → + → Add custom MCP server**. Server URL: `https://YOUR_BOARD/mcp`. Authentication: **OAuth**. Sign in with the Auth0 user from the bindings file. Test with “List my Kanbrix projects.” [OpenAI connection guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) · [OpenAI OAuth requirements](https://developers.openai.com/plugins/build/auth)
+5. Point assistants at `https://YOUR_BOARD/mcp` with OAuth (required for ChatGPT; optional for clients that support remote MCP). For Cursor / Copilot / Claude Code day-to-day use, [stdio](#connect-your-assistant) against the same `KANBRIX_URL` remains the simplest path.
 
 To revoke access immediately, revoke the linked Kanbrix personal access token. After editing the mappings file, recreate the connector so it loads the updated bindings:
 

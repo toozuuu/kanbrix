@@ -15,6 +15,7 @@ const config = z.object({
   KANBRIX_OAUTH_JWKS_URL: httpsUrl,
   KANBRIX_OAUTH_BINDINGS_FILE: z.string().min(1),
   KANBRIX_MCP_PORT: z.coerce.number().int().min(1).max(65535).default(8081),
+  KANBRIX_MCP_ALLOWED_ORIGINS: z.string().optional(),
 }).safeParse(process.env);
 
 if (!config.success) {
@@ -35,6 +36,10 @@ try {
   if (accounts.size !== entries.length || new Set(accounts.values()).size !== entries.length) {
     throw new Error("Duplicate OAuth subjects or Kanbrix access tokens");
   }
+  const allowedOrigins = (settings.KANBRIX_MCP_ALLOWED_ORIGINS ?? "")
+    .split(",")
+    .map(value => value.trim())
+    .filter(Boolean);
   const server = createOAuthMcpServer({
     resource: new URL(settings.KANBRIX_MCP_URL),
     issuer: settings.KANBRIX_OAUTH_ISSUER,
@@ -42,6 +47,7 @@ try {
     kanbrixUrl: settings.KANBRIX_URL,
     workspace: settings.KANBRIX_WORKSPACE,
     accounts,
+    allowedOrigins,
   });
   server.on("error", () => {
     console.error("Could not start the OAuth MCP server. Check the configured port.");

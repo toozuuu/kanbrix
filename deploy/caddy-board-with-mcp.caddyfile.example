@@ -1,4 +1,4 @@
-# Path B: serve Kanbrix and the OAuth MCP connector on the same public board host.
+# Serve Kanbrix and the OAuth MCP connector on the same public board host (any cloud/VPS).
 # Replace board.example.com with your SITE_URL host. Merge into /etc/caddy/Caddyfile,
 # then: sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
 

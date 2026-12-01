@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { IssueDetailModal } from "./IssueDetailModal";
 import { api } from "../../lib/api";
@@ -32,10 +33,12 @@ const member: WorkspaceMember = {
 function renderIssue(linkedCommentId?: string) {
   const onIssueUpdated = vi.fn();
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <IssueDetailModal isOpen issue={issue} linkedCommentId={linkedCommentId} statuses={[]} onClose={vi.fn()}
-        onIssueUpdated={onIssueUpdated} onIssueDeleted={vi.fn()} />
-    </QueryClientProvider>,
+    <MemoryRouter>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <IssueDetailModal isOpen issue={issue} linkedCommentId={linkedCommentId} statuses={[]} onClose={vi.fn()}
+          onIssueUpdated={onIssueUpdated} onIssueDeleted={vi.fn()} />
+      </QueryClientProvider>
+    </MemoryRouter>,
   );
   return onIssueUpdated;
 }
@@ -49,6 +52,7 @@ describe("issue detail editors", () => {
   beforeEach(() => {
     vi.spyOn(api.sprints, "list").mockResolvedValue([]);
     vi.spyOn(api.workspaces, "members").mockResolvedValue([member]);
+    vi.spyOn(api.projects.docs, "list").mockResolvedValue([]);
     vi.spyOn(api.comments, "list").mockResolvedValue([]);
   });
 
@@ -84,7 +88,7 @@ describe("issue detail editors", () => {
     const onUpdated = renderIssue();
     fireEvent.click(screen.getByRole("button", { name: "Add a description…" }));
     const editor = await screen.findByRole("textbox", { name: "Edit description" });
-    fireEvent.click(await screen.findByRole("button", { name: "Mention a member" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mention a member or doc" }));
     fireEvent.click(await screen.findByRole("button", { name: "Ada Lee" }));
     expect(editor).toHaveTextContent("@Ada Lee");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));

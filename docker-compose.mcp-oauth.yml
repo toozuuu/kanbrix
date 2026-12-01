@@ -17,6 +17,7 @@ services:
       KANBRIX_OAUTH_ISSUER: ${KANBRIX_OAUTH_ISSUER:-}
       KANBRIX_OAUTH_JWKS_URL: ${KANBRIX_OAUTH_JWKS_URL:-}
       KANBRIX_OAUTH_BINDINGS_FILE: /run/secrets/kanbrix_oauth_bindings
+      KANBRIX_MCP_ALLOWED_ORIGINS: ${KANBRIX_MCP_ALLOWED_ORIGINS:-}
     secrets: [kanbrix_oauth_bindings]
     ports:
       - "127.0.0.1:${KANBRIX_MCP_HOST_PORT:-8081}:8081"

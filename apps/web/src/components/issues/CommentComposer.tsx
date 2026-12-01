@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Avatar } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { CompactRichEditor } from "../MarkdownEditor";
+import type { MentionDoc } from "../RichText";
 import type { WorkspaceMember } from "../../types";
 
 const QUICK_REPLIES = [
@@ -20,6 +21,7 @@ interface CommentComposerProps {
   userName: string;
   userAvatarUrl?: string | null;
   members: WorkspaceMember[];
+  docs?: MentionDoc[];
 }
 
 export function CommentComposer({
@@ -32,6 +34,7 @@ export function CommentComposer({
   userName,
   userAvatarUrl,
   members,
+  docs = [],
 }: CommentComposerProps) {
   const prompt = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(open);
@@ -92,10 +95,11 @@ export function CommentComposer({
             label="Write a comment"
             initialContent={value}
             onChange={onChange}
-            placeholder="Write a comment…"
+            placeholder="Write a comment… Type @ to mention a member or doc"
             autoFocus
             disabled={submitting}
             mentionMembers={members}
+            mentionDocs={docs}
             showMentionShortcuts
           />
 

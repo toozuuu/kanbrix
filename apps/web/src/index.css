@@ -603,12 +603,29 @@ hr {
 }
 .rich-editor-content .tableWrapper { overflow-x: auto; }
 .rich-editor-content span[data-mention-id],
-.prose span[data-mention-id] {
+.prose span[data-mention-id],
+.rich-editor-content a[data-doc-id],
+.prose a[data-doc-id],
+.rich-editor-content .doc-mention,
+.prose .doc-mention {
   border-radius: 0.25rem;
   background-color: hsl(var(--primary) / 0.12);
   color: hsl(var(--foreground));
   padding-inline: 0.25em;
   font-weight: 500;
+  text-decoration: none;
+}
+.rich-editor-content a[data-doc-id],
+.prose a[data-doc-id],
+.rich-editor-content .doc-mention,
+.prose .doc-mention {
+  border-bottom: 1px solid hsl(var(--primary) / 0.35);
+}
+.rich-editor-content a[data-doc-id]:hover,
+.prose a[data-doc-id]:hover,
+.rich-editor-content .doc-mention:hover,
+.prose .doc-mention:hover {
+  background-color: hsl(var(--primary) / 0.2);
 }
 .rich-editor-content :is(th, td) {
   min-width: 5rem;

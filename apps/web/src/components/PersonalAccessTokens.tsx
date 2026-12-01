@@ -152,22 +152,23 @@ export function PersonalAccessTokens({ onOpenMcpConnect }: { onOpenMcpConnect: (
               </Button>
             </div>
             <div className="space-y-2">
-              <h3 className="font-semibold">ChatGPT with OAuth (Auth0)</h3>
+              <h3 className="font-semibold">HTTPS MCP with OAuth (any cloud)</h3>
               <p className="text-muted-foreground">
-                Deploy the connector on this board host at <code>/mcp</code>. In ChatGPT, use Server URL{" "}
+                On any VPS or cloud host, deploy the connector at <code>/mcp</code> on this board. Remote assistants
+                (ChatGPT and other HTTPS MCP clients) use{" "}
                 <code>{`${window.location.origin}/mcp`}</code> with <strong>OAuth</strong>. Auth0 API audience must match
-                that URL.
+                that URL. Cursor, Copilot, and Claude Code can keep using the local stdio connector against the same board.
               </p>
               <p className="text-muted-foreground">
                 Keep each user’s Kanbrix token in the server’s Auth0 <code>sub</code> bindings file.
               </p>
               <a
-                href="https://github.com/toozuuu/kanbrix/blob/main/docs/MCP-AUTH0-CHATGPT.md"
+                href="https://github.com/toozuuu/kanbrix/blob/main/docs/MCP-OAUTH-HTTPS.md"
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex min-h-8 items-center gap-1.5 rounded px-0.5 font-medium text-primary underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
               >
-                Auth0 + ChatGPT guide
+                HTTPS OAuth guide
                 <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
               </a>
             </div>

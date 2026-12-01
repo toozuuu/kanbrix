@@ -519,8 +519,9 @@ export function ProjectDocsPage() {
                 value={draftContent}
                 onChange={setDraftContent}
                 mentionMembers={membersQuery.data ?? []}
+                mentionDocs={docs.filter(doc => doc.id !== activeDoc?.id)}
                 disabled={saving}
-                placeholder="Write documentation, specs, meeting notes, or runbooks…"
+                placeholder="Write documentation… Type @ to mention a member or another doc"
               />
 
               <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/60 pt-3">

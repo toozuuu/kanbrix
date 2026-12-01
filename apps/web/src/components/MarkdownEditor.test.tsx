@@ -1,44 +1,48 @@
 // @vitest-environment jsdom
-import {useState} from "react";
+import {useState, type ReactNode} from "react";
+import {MemoryRouter} from "react-router-dom";
 import {describe,it,expect,afterEach,vi} from "vitest";
 import {act,cleanup,fireEvent,render,screen} from "@testing-library/react";
 import type {Editor} from "@tiptap/core";
 import {CompactRichEditor,MarkdownEditor,Markdown} from "./MarkdownEditor";
 afterEach(cleanup);
+function renderWithRouter(ui: ReactNode) {
+  return render(<MemoryRouter>{ui}</MemoryRouter>);
+}
 describe("issue Markdown",()=>{
  it("renders existing plain text, bold, lists and fenced code",()=>{
-   const {container}=render(<Markdown text={"A **release**\n\n- item\n\n```js\nconst x = 1;\n```"}/>);
+   const {container}=renderWithRouter(<Markdown text={"A **release**\n\n- item\n\n```js\nconst x = 1;\n```"}/>);
    expect(container.querySelector("strong")?.textContent).toBe("release");
    expect(screen.getByRole("listitem").textContent).toBe("item");
    expect(container.querySelector("pre code")?.textContent).toContain("const x");
  });
  it("previews the current draft and preserves it when returning to write mode",()=>{
    function Editor(){const [v,set]=useState("");return <MarkdownEditor label="Description" value={v} onChange={set}/>;}
-   render(<Editor/>);fireEvent.change(screen.getByRole("textbox"),{target:{value:"**Ready**"}});
+   renderWithRouter(<Editor/>);fireEvent.change(screen.getByRole("textbox"),{target:{value:"**Ready**"}});
    fireEvent.click(screen.getByRole("button",{name:"Preview"}));expect(screen.getByText("Ready").tagName).toBe("STRONG");
    fireEvent.click(screen.getByRole("button",{name:"Write"}));expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("**Ready**");
  });
  it("opens an empty rich draft with a ready visual editor",async()=>{
-   render(<MarkdownEditor label="Description" value="" onChange={()=>{}} defaultMode="rich"/>);
+   renderWithRouter(<MarkdownEditor label="Description" value="" onChange={()=>{}} defaultMode="rich"/>);
    expect(await screen.findByRole("textbox",{name:"Description"})).toHaveAttribute("contenteditable","true");
    expect(screen.getByRole("button",{name:"HTML source"})).toBeEnabled();
  });
  it("removes executable markup from stored rich text",()=>{
-   const {container}=render(<Markdown text={'<p onclick="unused()">example<script>unused()</script></p>'}/>);
+   const {container}=renderWithRouter(<Markdown text={'<p onclick="unused()">example<script>unused()</script></p>'}/>);
    expect(container.querySelector("script,[onclick]")).toBeNull();
  });
  it("keeps supported HTML formatting and removes page styling from previews",()=>{
-   const {container}=render(<Markdown text={'<div class="fixed"><p style="position:fixed"><mark>Ready</mark></p><pre><code class="language-js fixed">const x = 1;</code></pre><table><tr><td colspan="2">Release</td></tr></table></div>'}/>);
+   const {container}=renderWithRouter(<Markdown text={'<div class="fixed"><p style="position:fixed"><mark>Ready</mark></p><pre><code class="language-js fixed">const x = 1;</code></pre><table><tr><td colspan="2">Release</td></tr></table></div>'}/>);
    expect(screen.getByText("Ready").tagName).toBe("MARK");
    expect(screen.getByText("Release")).toHaveAttribute("colspan","2");
    expect(container.querySelector("pre code")).toHaveAttribute("class","language-js");
    expect(container.querySelector(".fixed,[style]")).toBeNull();
  });
  it("preserves uploaded image and video tags and shows upload buttons in rich mode",async()=>{
-   const {container}=render(<Markdown text={'<img src="data:image/png;base64,AAAA" alt="pic"/><video src="data:video/mp4;base64,BBBB" controls></video>'}/>);
+   const {container}=renderWithRouter(<Markdown text={'<img src="data:image/png;base64,AAAA" alt="pic"/><video src="data:video/mp4;base64,BBBB" controls></video>'}/>);
    expect(container.querySelector("img")).toHaveAttribute("src","data:image/png;base64,AAAA");
    expect(container.querySelector("video")).toHaveAttribute("src","data:video/mp4;base64,BBBB");
-   render(<MarkdownEditor label="Description" value="" onChange={()=>{}} defaultMode="rich"/>);
+   renderWithRouter(<MarkdownEditor label="Description" value="" onChange={()=>{}} defaultMode="rich"/>);
    expect(await screen.findByRole("button",{name:"Upload image"})).toBeInTheDocument();
    expect(screen.getByRole("button",{name:"Upload video"})).toBeInTheDocument();
  });
@@ -64,7 +68,31 @@ describe("issue Markdown",()=>{
    expect(saved).toContain('<span data-mention-id="member-1">@Ada &amp; Co</span>');
    expect(saved).not.toContain("@Ad ");
    unmount();
-   render(<Markdown text={saved} />);
+   renderWithRouter(<Markdown text={saved} />);
    expect(screen.getByText("@Ada & Co")).toHaveAttribute("data-mention-id", "member-1");
+ });
+ it("inserts a selectable project doc mention from the @ menu", async () => {
+   const onChange = vi.fn<(value: string) => void>();
+   const docs = [
+     { id: "doc-1", project_id: "proj-1", title: "Release Notes" },
+     { id: "doc-2", project_id: "proj-1", title: "Runbook" },
+   ];
+   const { unmount } = render(<CompactRichEditor label="Edit description" initialContent=""
+     placeholder="Write a description…" onChange={onChange} mentionDocs={docs} />);
+   const textbox = await screen.findByRole("textbox", { name: "Edit description" }) as HTMLElement & { editor: Editor };
+
+   act(() => textbox.focus());
+   act(() => { textbox.editor.commands.insertContent("@Rel"); });
+   expect(await screen.findByRole("button", { name: "Doc Release Notes" })).toBeVisible();
+   expect(screen.queryByRole("button", { name: "Doc Runbook" })).toBeNull();
+   fireEvent.keyDown(textbox, { key: "Enter" });
+
+   const saved = onChange.mock.lastCall?.[0] ?? "";
+   expect(saved).toContain('data-doc-id="doc-1"');
+   expect(saved).toContain('href="/docs?project=proj-1&amp;doc=doc-1"');
+   expect(saved).toContain("Release Notes");
+   unmount();
+   renderWithRouter(<Markdown text={saved} />);
+   expect(screen.getByRole("link", { name: "Release Notes" })).toHaveAttribute("data-doc-id", "doc-1");
  });
 });
