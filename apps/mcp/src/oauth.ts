@@ -1,0 +1,118 @@
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { createRemoteJWKSet, jwtVerify } from "jose";
+import { createKanbrixClient } from "./tickets.js";
+import { createMcpServer, readScope, writeScope } from "./tools.js";
+
+type Settings = {
+  resource: URL;
+  issuer: string;
+  jwks: URL;
+  kanbrixUrl: string;
+  workspace: string;
+  accounts: ReadonlyMap<string, string>;
+};
+
+const rootMetadataPath = "/.well-known/oauth-protected-resource";
+const maximumRequestBytes = 256 * 1024;
+
+function json(response: ServerResponse, status: number, body: unknown) {
+  response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+  response.end(JSON.stringify(body));
+}
+
+async function requestBody(request: IncomingMessage, response: ServerResponse): Promise<unknown> {
+  let bytes = 0;
+  const chunks: Buffer[] = [];
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+    bytes += chunk.length;
+    if (bytes > maximumRequestBytes) {
+      response.setHeader("Connection", "close");
+      json(response, 413, { error: "MCP request exceeds the size limit." });
+      return;
+    }
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    json(response, 400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Invalid JSON" } });
+  }
+}
+
+export function createOAuthMcpServer(settings: Settings) {
+  const metadataPath = rootMetadataPath + settings.resource.pathname;
+  const metadata = new URL(metadataPath, settings.resource);
+  const jwks = createRemoteJWKSet(settings.jwks, { timeoutDuration: 5_000 });
+  const challenge = (error?: "invalid_token" | "insufficient_scope", scope = readScope) =>
+    `Bearer resource_metadata="${metadata.href}", scope="${scope}"${error ? `, error="${error}"` : ""}`;
+
+  async function handle(request: IncomingMessage, response: ServerResponse) {
+    const origin = request.headers.origin;
+    if (origin && origin !== settings.resource.origin && origin !== "https://chatgpt.com") {
+      return json(response, 403, { error: "Unrecognized request origin." });
+    }
+    if (request.method === "GET" && (request.url === metadataPath || request.url === rootMetadataPath)) {
+      return json(response, 200, {
+        resource: settings.resource.href,
+        authorization_servers: [settings.issuer],
+        scopes_supported: [readScope, writeScope],
+        bearer_methods_supported: ["header"],
+      });
+    }
+    if (request.url !== settings.resource.pathname) {
+      return json(response, 404, { error: "Not found." });
+    }
+    if (request.method !== "POST") {
+      response.setHeader("Allow", "POST");
+      return json(response, 405, { error: "This endpoint uses stateless MCP over HTTP POST." });
+    }
+
+    const bearer = request.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1];
+    if (!bearer) {
+      response.setHeader("WWW-Authenticate", challenge());
+      return json(response, 401, { error: "OAuth authorization is required." });
+    }
+    const claims = await jwtVerify(bearer, jwks, {
+      issuer: settings.issuer,
+      audience: settings.resource.href,
+      algorithms: ["RS256", "ES256"],
+      requiredClaims: ["sub", "exp", "iat"],
+    }).then(result => result.payload, () => undefined);
+    if (!claims || typeof claims.sub !== "string" || !claims.sub) {
+      response.setHeader("WWW-Authenticate", challenge("invalid_token"));
+      return json(response, 401, { error: "The OAuth access token is invalid or expired." });
+    }
+    const scopes = new Set(typeof claims.scope === "string" ? claims.scope.split(/\s+/) : []);
+    if (!scopes.has(readScope)) {
+      response.setHeader("WWW-Authenticate", challenge("insufficient_scope"));
+      return json(response, 403, { error: "Kanbrix read access is required." });
+    }
+    const credential = settings.accounts.get(claims.sub);
+    if (!credential) {
+      return json(response, 403, { error: "This OAuth identity has no linked Kanbrix account." });
+    }
+    if (request.headers["content-type"]?.split(";", 1)[0].trim().toLowerCase() !== "application/json") {
+      return json(response, 415, { error: "MCP requests must use application/json." });
+    }
+    const message = await requestBody(request, response);
+    if (response.writableEnded) return;
+
+    const server = createMcpServer(createKanbrixClient({
+      url: settings.kanbrixUrl,
+      workspace: settings.workspace,
+      token: credential,
+    }), { scopes, writeChallenge: challenge("insufficient_scope", `${readScope} ${writeScope}`) });
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    response.once("close", () => { void server.close().catch(() => undefined); });
+    await server.connect(transport);
+    await transport.handleRequest(request, response, message);
+  }
+
+  return createServer((request, response) => {
+    void handle(request, response).catch(() => {
+      if (!response.headersSent) json(response, 500, { error: "Could not process the MCP request." });
+      else if (!response.writableEnded) response.destroy();
+    });
+  });
+}

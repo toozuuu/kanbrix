@@ -72,6 +72,16 @@ services:
     ports:
       - "127.0.0.1:5173:80"
 
+  mcp:
+    extends:
+      file: docker-compose.mcp-oauth.yml
+      service: mcp
+    profiles: [mcp-oauth]
+
+secrets:
+  kanbrix_oauth_bindings:
+    file: ${KANBRIX_OAUTH_BINDINGS_FILE:-/etc/kanbrix-mcp/oauth-bindings.json}
+
 volumes:
   postgres_data:
   api_uploads:

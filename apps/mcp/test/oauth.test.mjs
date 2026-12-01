@@ -1,0 +1,134 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { test } from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { createOAuthMcpServer } from "../dist/oauth.js";
+
+const resource = new URL("https://mcp.example.test/mcp");
+const issuer = "https://id.example.test/";
+const workspace = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const project = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const issue = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+
+async function listen(server, t) {
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  return `http://127.0.0.1:${server.address().port}`;
+}
+
+async function fixture(t) {
+  const { publicKey, privateKey } = await generateKeyPair("ES256");
+  const keys = [{ ...await exportJWK(publicKey), kid: "fixture", alg: "ES256" }];
+  const upstreamRequests = [];
+  const upstream = await listen(createServer(async (req, res) => {
+    let result;
+    if (req.url === "/jwks") {
+      result = { keys };
+    } else {
+      const credential = req.headers.authorization;
+      upstreamRequests.push([req.method, req.url, credential]);
+      if (!["Bearer member-token", "Bearer viewer-token"].includes(credential)) {
+        res.writeHead(401).end();
+        return;
+      }
+      if (req.url === "/api/v1/workspaces") {
+        result = [{ id: workspace, slug: "engineering", role: credential.includes("viewer") ? "Viewer" : "Member" }];
+      } else if (req.url.endsWith("/projects")) {
+        result = [{ id: project, workspace_id: workspace, name: "Core", project_key: "CORE" }];
+      } else if (req.url === `/api/v1/issues/${issue}`) {
+        result = { id: issue, project_id: project, identifier: "CORE-1", title: "OAuth test", type: "Task",
+          priority: "Medium", status_name: "Todo", reporter_name: "Member", labels: [], created_at: "", updated_at: "" };
+      } else if (req.url === `/api/v1/projects/${project}`) {
+        result = { id: project, workspace_id: workspace, name: "Core", project_key: "CORE" };
+      } else if (req.url === `/api/v1/issues/${issue}/comments` && req.method === "POST") {
+        const parts = [];
+        for await (const part of req) parts.push(part);
+        const { body } = JSON.parse(Buffer.concat(parts).toString());
+        result = { id: issue, issue_id: issue, body, author_name: "Member", created_at: "" };
+      } else {
+        res.writeHead(404).end();
+        return;
+      }
+    }
+    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(result));
+  }), t);
+  const origin = await listen(createOAuthMcpServer({
+    resource, issuer, jwks: new URL(upstream + "/jwks"), kanbrixUrl: upstream,
+    workspace: "engineering", accounts: new Map([["member", "member-token"], ["viewer", "viewer-token"]]),
+  }), t);
+  function token({ sub = "member", scope = "kanbrix.read", aud = resource.href, iss = issuer, exp = "5m" } = {}) {
+    return new SignJWT({ scope }).setProtectedHeader({ alg: "ES256", kid: "fixture" }).setIssuer(iss)
+      .setAudience(aud).setSubject(sub).setIssuedAt().setExpirationTime(exp).sign(privateKey);
+  }
+  async function connect(jwt) {
+    const client = new Client({ name: "oauth-fixture", version: "1.0.0" });
+    t.after(() => client.close());
+    await client.connect(new StreamableHTTPClientTransport(new URL(origin + "/mcp"), {
+      requestInit: { headers: { Authorization: `Bearer ${jwt}` } },
+    }));
+    return client;
+  }
+  return { origin, token, connect, upstreamRequests };
+}
+
+test("publishes OAuth discovery and rejects invalid or unlinked access before contacting Kanbrix", async t => {
+  const { origin, token, upstreamRequests } = await fixture(t);
+  const metadata = await fetch(origin + "/.well-known/oauth-protected-resource/mcp");
+  assert.equal(metadata.status, 200);
+  assert.deepEqual(await metadata.json(), {
+    resource: resource.href, authorization_servers: [issuer],
+    scopes_supported: ["kanbrix.read", "kanbrix.write"], bearer_methods_supported: ["header"],
+  });
+  const post = (jwt, requestOrigin) => fetch(origin + "/mcp", {
+    method: "POST",
+    headers: {
+      Accept: "application/json, text/event-stream", "Content-Type": "application/json",
+      ...(jwt ? { Authorization: `Bearer ${jwt}` } : {}),
+      ...(requestOrigin ? { Origin: requestOrigin } : {}),
+    },
+    body: "{}",
+  });
+  const missing = await post();
+  assert.equal(missing.status, 401);
+  assert.match(missing.headers.get("www-authenticate"), /resource_metadata="https:\/\/mcp\.example\.test\/\.well-known\/oauth-protected-resource\/mcp"/);
+  for (const invalid of ["invalid", await token({ aud: "https://other.example.test/mcp" }),
+    await token({ iss: "https://other-id.example.test/" }), await token({ exp: -1 })]) {
+    assert.equal((await post(invalid)).status, 401);
+  }
+  assert.equal((await post(await token({ scope: "something.else" }))).status, 403);
+  assert.equal((await post(await token({ sub: "unknown" }))).status, 403);
+  assert.equal((await post(await token(), "https://other.example.test")).status, 403);
+  assert.deepEqual(upstreamRequests, []);
+});
+
+test("uses each user's Kanbrix credential and requires both OAuth write scope and a writable role", async t => {
+  const { token, connect, upstreamRequests } = await fixture(t);
+  const readOnly = await connect(await token());
+  const { tools } = await readOnly.listTools();
+  assert.equal(tools.length, 7);
+  assert.deepEqual(tools.find(tool => tool.name === "kanbrix_list_projects")._meta.securitySchemes,
+    [{ type: "oauth2", scopes: ["kanbrix.read"] }]);
+  assert.deepEqual(tools.find(tool => tool.name === "kanbrix_add_comment")._meta.securitySchemes,
+    [{ type: "oauth2", scopes: ["kanbrix.read", "kanbrix.write"] }]);
+  assert.equal((await readOnly.callTool({ name: "kanbrix_list_projects" })).structuredContent.projects[0].project_key, "CORE");
+  const comment = { name: "kanbrix_add_comment", arguments: { reference: issue, body: "Through OAuth" } };
+  const missingWrite = await readOnly.callTool(comment);
+  assert.equal(missingWrite.isError, true);
+  assert.match(missingWrite._meta["mcp/www_authenticate"][0], /kanbrix\.write/);
+  assert.ok(upstreamRequests.every(([method, , credential]) => method === "GET" && credential === "Bearer member-token"));
+
+  const viewer = await connect(await token({ sub: "viewer", scope: "kanbrix.read kanbrix.write" }));
+  const denied = await viewer.callTool(comment);
+  assert.equal(denied.isError, true);
+  assert.match(denied.content[0].text, /Member, Admin, or Owner/);
+  assert.ok(upstreamRequests.some(([, , credential]) => credential === "Bearer viewer-token"));
+  assert.ok(upstreamRequests.every(([method]) => method === "GET"));
+
+  const writer = await connect(await token({ scope: "kanbrix.read kanbrix.write" }));
+  const added = await writer.callTool(comment);
+  assert.equal(added.structuredContent?.body, "Through OAuth", JSON.stringify(added));
+  assert.deepEqual(upstreamRequests.filter(([method]) => method === "POST"),
+    [["POST", `/api/v1/issues/${issue}/comments`, "Bearer member-token"]]);
+});
