@@ -382,7 +382,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
   if (!currentProject) return <ProjectEmptyState/>;
 
   return (
-    <div className="flex min-h-full flex-col gap-3">
+    <div className="mx-auto flex min-h-full w-full max-w-[112rem] flex-col gap-3">
       {/* Top Controls Bar */}
       <div className="page-header">
         <div>
@@ -681,7 +681,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
           onToggleSelect={toggleSelectIssue}
           density={density}
         /> : (
-          <div className="space-y-6 pr-1">
+          <div className="space-y-6">
             {Array.from(
               issues.reduce((acc, issue) => {
                 const key = groupBy === "assignee"

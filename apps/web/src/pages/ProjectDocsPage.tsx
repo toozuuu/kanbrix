@@ -420,7 +420,7 @@ export function ProjectDocsPage() {
   };
 
   return (
-    <div className="flex min-h-full flex-col gap-4">
+    <div className="mx-auto flex min-h-full w-full max-w-[96rem] flex-col gap-4">
       <header className="page-header">
         <div>
           <p className="text-xs font-medium text-muted-foreground">{currentProject.project_key}</p>

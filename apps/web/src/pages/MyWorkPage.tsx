@@ -39,7 +39,7 @@ export function MyWorkPage({ onSelectIssue }: { onSelectIssue: (issue: Issue, pr
   const paginated = offset > 0 || next != null;
 
   return (
-    <div className="w-full min-w-0 space-y-5">
+    <div className="mx-auto w-full max-w-[96rem] min-w-0 space-y-5">
       <header className="space-y-1 px-1 py-2 sm:py-3">
         <h1 className="page-heading">My Work</h1>
         {currentWorkspace && <p className="break-words text-sm text-muted-foreground">{currentWorkspace.name}</p>}

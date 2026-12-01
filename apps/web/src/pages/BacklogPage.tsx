@@ -66,15 +66,27 @@ export function BacklogPage({ onIssueClick, onOpenNewIssue }: BacklogPageProps) 
   }
 
   if (loadFailed) {
-    return <section className="space-y-3 py-6">
-      <h1 className="page-heading">Backlog</h1>
-      <p role="alert">Could not load this project’s sprints and issues.</p>
-      <button className="min-h-11 text-primary underline" onClick={() => { setIsLoading(true); void loadData(); }}>Retry</button>
-    </section>;
+    return (
+      <section className="mx-auto max-w-[96rem] space-y-4">
+        <div className="page-header">
+          <h1 className="page-heading">Backlog &amp; Sprints</h1>
+        </div>
+        <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-sm">
+          <p className="font-medium text-foreground">Could not load this project’s sprints and issues.</p>
+          <button
+            type="button"
+            className="mt-2 font-medium text-primary underline"
+            onClick={() => { setIsLoading(true); void loadData(); }}
+          >
+            Retry
+          </button>
+        </div>
+      </section>
+    );
   }
 
   return (
-    <div>
+    <div className="mx-auto max-w-[96rem]">
       <SprintPlanning
         sprints={sprints}
         issues={issues}
