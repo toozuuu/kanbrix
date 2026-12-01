@@ -5,7 +5,32 @@ const issueKeyPattern = /^.{1,16}-\d+$/u;
 const uuid = z.string().regex(uuidPattern);
 const writeRoles = new Set(["Owner", "Admin", "Member"]);
 
-const workspaceList = z.array(z.object({ id: uuid, slug: z.string(), role: z.string() }));
+const workspaceList = z.array(z.object({ id: uuid, name: z.string().optional(), slug: z.string(), role: z.string() }));
+const memberListResponse = z.array(z.object({
+  user_id: uuid,
+  name: z.string(),
+  email: z.string(),
+  role: z.string(),
+}));
+const labelListResponse = z.array(z.object({
+  id: uuid,
+  workspace_id: uuid,
+  name: z.string(),
+  color: z.string(),
+}));
+const docPageResponse = z.object({
+  id: uuid,
+  project_id: uuid,
+  parent_id: uuid.nullish(),
+  title: z.string(),
+  content: z.string(),
+  position: z.number(),
+  created_by_name: z.string().nullish(),
+  updated_by_name: z.string().nullish(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+const docListResponse = z.array(docPageResponse);
 const searchHits = z.array(z.object({
   id: uuid,
   identifier: z.string(),
@@ -108,6 +133,67 @@ export const ticketOutput = {
   issue: issueDetails.omit({ id: true, project_id: true, status_id: true, parent_issue_id: true }),
   comments: commentList,
   total_comments: z.number().int().nonnegative().optional(),
+};
+
+export const workspaceListOutput = {
+  workspaces: z.array(z.object({
+    id: uuid,
+    name: z.string().nullable(),
+    slug: z.string(),
+    role: z.string(),
+  })),
+};
+
+export const memberListOutput = {
+  members: z.array(z.object({
+    user_id: uuid,
+    name: z.string(),
+    email: z.string(),
+    role: z.string(),
+  })),
+};
+
+export const labelListOutput = {
+  labels: z.array(z.object({
+    id: uuid,
+    name: z.string(),
+    color: z.string(),
+  })),
+};
+
+const docSummary = z.object({
+  id: uuid,
+  project_id: uuid,
+  parent_id: uuid.nullable(),
+  title: z.string(),
+  content: z.string(),
+  position: z.number(),
+  created_by_name: z.string().nullable(),
+  updated_by_name: z.string().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+
+export const docListOutput = {
+  project: z.object({ id: uuid, name: z.string(), project_key: z.string() }),
+  docs: z.array(docSummary),
+};
+
+export const docMutationOutput = {
+  doc: docSummary,
+};
+
+export const sprintMutationOutput = {
+  sprint: z.object({
+    id: uuid,
+    project_id: uuid,
+    name: z.string(),
+    goal: z.string().nullable(),
+    status: z.string(),
+    start_date: z.string().nullable(),
+    end_date: z.string().nullable(),
+    created_at: z.string(),
+  }),
 };
 
 export const projectListOutput = {
@@ -289,14 +375,14 @@ function publicIssue(issue: z.infer<typeof issueDetails>) {
 
 export type KanbrixPasswordSettings = {
   url: string;
-  workspace: string;
+  workspace?: string;
   email: string;
   password: string;
 };
 
 export type KanbrixTokenSettings = {
   url: string;
-  workspace: string;
+  workspace?: string;
   token: string;
 };
 
@@ -395,12 +481,21 @@ export function createKanbrixClient(settings: KanbrixSettings) {
     return schema.parse(await response.json());
   }
 
-  async function resolveWorkspace(requireWrite: boolean) {
-    const workspaces = await request("GET", "/workspaces", workspaceList);
-    const workspace = workspaces!.find(
-      item => item.slug === settings.workspace || item.id === settings.workspace.toLowerCase(),
-    );
+  async function resolveWorkspace(requireWrite: boolean, workspaceOverride?: string) {
+    const workspaces = (await request("GET", "/workspaces", workspaceList))!;
+    const target = workspaceOverride?.trim() || settings.workspace?.trim();
+    const workspace = target
+      ? workspaces.find(item => item.slug === target || item.id === target.toLowerCase())
+      : workspaces.length === 1
+        ? workspaces[0]
+        : undefined;
     if (!workspace) {
+      if (!target && workspaces.length === 0) {
+        throw new TicketError("No Kanbrix workspaces found for this account. Create or join a workspace in Kanbrix first.");
+      }
+      if (!target && workspaces.length > 1) {
+        throw new TicketError("Multiple workspaces are available. Pass the workspace slug or ID, or configure KANBRIX_WORKSPACE.");
+      }
       throw new TicketError("Configured Kanbrix workspace was not found for this account.");
     }
     if (requireWrite && !writeRoles.has(workspace.role)) {
@@ -474,10 +569,75 @@ export function createKanbrixClient(settings: KanbrixSettings) {
     };
   }
 
+  function docResult(doc: z.infer<typeof docPageResponse>) {
+    return {
+      id: doc.id,
+      project_id: doc.project_id,
+      parent_id: doc.parent_id ?? null,
+      title: doc.title,
+      content: doc.content,
+      position: doc.position,
+      created_by_name: doc.created_by_name ?? null,
+      updated_by_name: doc.updated_by_name ?? null,
+      created_at: doc.created_at,
+      updated_at: doc.updated_at,
+    };
+  }
+
+  function sprintResult(sprint: z.infer<typeof sprintResponse>) {
+    return {
+      id: sprint.id,
+      project_id: sprint.project_id,
+      name: sprint.name,
+      goal: sprint.goal ?? null,
+      status: sprint.status,
+      start_date: sprint.start_date ?? null,
+      end_date: sprint.end_date ?? null,
+      created_at: sprint.created_at,
+    };
+  }
+
   return {
-    async getTicket(reference: string, commentLimit: number) {
+    async listWorkspaces() {
+      const workspaces = (await request("GET", "/workspaces", workspaceList))!;
+      return {
+        workspaces: workspaces.map(item => ({
+          id: item.id,
+          name: item.name ?? null,
+          slug: item.slug,
+          role: item.role,
+        })),
+      };
+    },
+
+    async listMembers(workspaceRef?: string) {
+      const workspace = await resolveWorkspace(false, workspaceRef);
+      const members = (await request("GET", `/workspaces/${workspace.id}/members`, memberListResponse))!;
+      return {
+        members: members.map(member => ({
+          user_id: member.user_id,
+          name: member.name,
+          email: member.email,
+          role: member.role,
+        })),
+      };
+    },
+
+    async listLabels(workspaceRef?: string) {
+      const workspace = await resolveWorkspace(false, workspaceRef);
+      const labels = (await request("GET", `/workspaces/${workspace.id}/labels`, labelListResponse))!;
+      return {
+        labels: labels.map(label => ({
+          id: label.id,
+          name: label.name,
+          color: label.color,
+        })),
+      };
+    },
+
+    async getTicket(reference: string, commentLimit: number, workspaceRef?: string) {
       parseReference(reference, origin);
-      const workspace = await resolveWorkspace(false);
+      const workspace = await resolveWorkspace(false, workspaceRef);
       const issueId = await resolveIssueId(workspace.id, reference);
       const { issue } = await loadIssueInWorkspace(workspace.id, issueId);
       const comments = commentLimit === 0
@@ -491,8 +651,8 @@ export function createKanbrixClient(settings: KanbrixSettings) {
       };
     },
 
-    async listProjects() {
-      const workspace = await resolveWorkspace(false);
+    async listProjects(workspaceRef?: string) {
+      const workspace = await resolveWorkspace(false, workspaceRef);
       const projects = await request("GET", `/workspaces/${workspace.id}/projects`, projectList);
       return {
         projects: projects!.map(item => ({
@@ -504,8 +664,8 @@ export function createKanbrixClient(settings: KanbrixSettings) {
       };
     },
 
-    async getProject(project: string) {
-      const workspace = await resolveWorkspace(false);
+    async getProject(project: string, workspaceRef?: string) {
+      const workspace = await resolveWorkspace(false, workspaceRef);
       const details = await resolveProject(workspace.id, project);
       return {
         id: details.id,
@@ -521,8 +681,8 @@ export function createKanbrixClient(settings: KanbrixSettings) {
       };
     },
 
-    async searchIssues(query: string, limit: number) {
-      const workspace = await resolveWorkspace(false);
+    async searchIssues(query: string, limit: number, workspaceRef?: string) {
+      const workspace = await resolveWorkspace(false, workspaceRef);
       const search = new URLSearchParams({ q: query });
       const hits = await request("GET", `/workspaces/${workspace.id}/search?${search}`, searchHits);
       return {
@@ -538,6 +698,7 @@ export function createKanbrixClient(settings: KanbrixSettings) {
     },
 
     async listIssues(input: {
+      workspace?: string;
       project: string;
       status?: string;
       type?: string;
@@ -549,7 +710,7 @@ export function createKanbrixClient(settings: KanbrixSettings) {
       limit: number;
       offset: number;
     }) {
-      const workspace = await resolveWorkspace(false);
+      const workspace = await resolveWorkspace(false, input.workspace);
       const project = await resolveProject(workspace.id, input.project);
       const params = new URLSearchParams({
         // Request one extra row so we can report whether another page exists.
@@ -590,8 +751,8 @@ export function createKanbrixClient(settings: KanbrixSettings) {
       };
     },
 
-    async listSprints(projectRef: string, status?: string) {
-      const workspace = await resolveWorkspace(false);
+    async listSprints(projectRef: string, status?: string, workspaceRef?: string) {
+      const workspace = await resolveWorkspace(false, workspaceRef);
       const project = await resolveProject(workspace.id, projectRef);
       const sprints = await request("GET", `/projects/${project.id}/sprints`, sprintListResponse);
       return {
@@ -610,8 +771,8 @@ export function createKanbrixClient(settings: KanbrixSettings) {
       };
     },
 
-    async getReport(projectRef: string, sprintId: string | undefined, dayLimit: number) {
-      const workspace = await resolveWorkspace(false);
+    async getReport(projectRef: string, sprintId: string | undefined, dayLimit: number, workspaceRef?: string) {
+      const workspace = await resolveWorkspace(false, workspaceRef);
       const project = await resolveProject(workspace.id, projectRef);
       const params = new URLSearchParams();
       if (sprintId !== undefined) params.set("sprint_id", sprintId.toLowerCase());
@@ -637,6 +798,7 @@ export function createKanbrixClient(settings: KanbrixSettings) {
     },
 
     async createIssue(input: {
+      workspace?: string;
       project: string;
       title: string;
       status: string;
@@ -644,9 +806,13 @@ export function createKanbrixClient(settings: KanbrixSettings) {
       type?: string;
       priority?: string;
       parentIssue?: string;
+      assigneeId?: string;
+      sprintId?: string;
+      storyPoints?: number;
       dueDate?: string;
+      labelIds?: string[];
     }) {
-      const workspace = await resolveWorkspace(true);
+      const workspace = await resolveWorkspace(true, input.workspace);
       const project = await resolveProject(workspace.id, input.project);
       const statusId = resolveStatusId(project, input.status);
       let parentIssueId: string | undefined;
@@ -662,20 +828,30 @@ export function createKanbrixClient(settings: KanbrixSettings) {
       if (input.type !== undefined) payload.type = input.type;
       if (input.priority !== undefined) payload.priority = input.priority;
       if (parentIssueId) payload.parent_issue_id = parentIssueId;
+      if (input.assigneeId !== undefined) payload.assignee_id = input.assigneeId.toLowerCase();
+      if (input.sprintId !== undefined) payload.sprint_id = input.sprintId.toLowerCase();
+      if (input.storyPoints !== undefined) payload.story_points = input.storyPoints;
       if (input.dueDate !== undefined) payload.due_date = input.dueDate;
+      if (input.labelIds !== undefined) payload.labels = input.labelIds.map(id => id.toLowerCase());
       const created = await request("POST", `/projects/${project.id}/issues`, issueDetails, payload);
       return mutationResult(created!);
     },
 
     async updateIssue(input: {
+      workspace?: string;
       reference: string;
       title?: string;
       description?: string;
       type?: string;
       priority?: string;
       status?: string;
+      assigneeId?: string | null;
+      sprintId?: string | null;
+      storyPoints?: number | null;
+      dueDate?: string | null;
+      labelIds?: string[];
     }) {
-      const workspace = await resolveWorkspace(true);
+      const workspace = await resolveWorkspace(true, input.workspace);
       const issueId = await resolveIssueId(workspace.id, input.reference);
       const { issue, project } = await loadIssueInWorkspace(workspace.id, issueId);
       const body: Record<string, unknown> = {};
@@ -684,15 +860,20 @@ export function createKanbrixClient(settings: KanbrixSettings) {
       if (input.type !== undefined) body.type = input.type;
       if (input.priority !== undefined) body.priority = input.priority;
       if (input.status !== undefined) body.status_id = resolveStatusId(project, input.status);
+      if (input.assigneeId !== undefined) body.assignee_id = input.assigneeId === null ? null : input.assigneeId.toLowerCase();
+      if (input.sprintId !== undefined) body.sprint_id = input.sprintId === null ? null : input.sprintId.toLowerCase();
+      if (input.storyPoints !== undefined) body.story_points = input.storyPoints;
+      if (input.dueDate !== undefined) body.due_date = input.dueDate;
+      if (input.labelIds !== undefined) body.labels = input.labelIds.map(id => id.toLowerCase());
       if (!Object.keys(body).length) {
-        throw new TicketError("Provide at least one field to update (title, description, type, priority, or status).");
+        throw new TicketError("Provide at least one field to update.");
       }
       const updated = await request("PATCH", `/issues/${issue.id}`, issueDetails, body);
       return mutationResult(updated!);
     },
 
-    async addComment(reference: string, body: string) {
-      const workspace = await resolveWorkspace(true);
+    async addComment(reference: string, body: string, workspaceRef?: string) {
+      const workspace = await resolveWorkspace(true, workspaceRef);
       const issueId = await resolveIssueId(workspace.id, reference);
       await loadIssueInWorkspace(workspace.id, issueId);
       const comment = await request("POST", `/issues/${issueId}/comments`, commentCreated, { body });
@@ -705,12 +886,12 @@ export function createKanbrixClient(settings: KanbrixSettings) {
       };
     },
 
-    async linkIssue(reference: string, targetIdentifier: string, linkType: string) {
+    async linkIssue(reference: string, targetIdentifier: string, linkType: string, workspaceRef?: string) {
       const allowed = new Set(["blocks", "is_blocked_by", "relates_to", "duplicates"]);
       if (!allowed.has(linkType)) {
         throw new TicketError('linkType must be one of: blocks, is_blocked_by, relates_to, duplicates.');
       }
-      const workspace = await resolveWorkspace(true);
+      const workspace = await resolveWorkspace(true, workspaceRef);
       const issueId = await resolveIssueId(workspace.id, reference);
       const { issue } = await loadIssueInWorkspace(workspace.id, issueId);
       await request("POST", `/issues/${issueId}/links`, null, {
@@ -723,6 +904,63 @@ export function createKanbrixClient(settings: KanbrixSettings) {
         target_identifier: targetIdentifier.toUpperCase(),
         link_type: linkType,
       };
+    },
+
+    async listDocs(projectRef: string, workspaceRef?: string) {
+      const workspace = await resolveWorkspace(false, workspaceRef);
+      const project = await resolveProject(workspace.id, projectRef);
+      const docs = (await request("GET", `/projects/${project.id}/docs`, docListResponse))!;
+      return {
+        project: { id: project.id, name: project.name, project_key: project.project_key },
+        docs: docs.map(docResult),
+      };
+    },
+
+    async createDoc(input: { workspace?: string; project: string; title: string; content?: string; parentId?: string }) {
+      const workspace = await resolveWorkspace(true, input.workspace);
+      const project = await resolveProject(workspace.id, input.project);
+      const payload: Record<string, unknown> = { title: input.title };
+      if (input.content !== undefined) payload.content = input.content;
+      if (input.parentId !== undefined) payload.parent_id = input.parentId.toLowerCase();
+      const created = (await request("POST", `/projects/${project.id}/docs`, docPageResponse, payload))!;
+      return { doc: docResult(created) };
+    },
+
+    async updateDoc(input: { workspace?: string; project: string; docId: string; title?: string; content?: string; parentId?: string | null }) {
+      const workspace = await resolveWorkspace(true, input.workspace);
+      const project = await resolveProject(workspace.id, input.project);
+      const body: Record<string, unknown> = {};
+      if (input.title !== undefined) body.title = input.title;
+      if (input.content !== undefined) body.content = input.content;
+      if (input.parentId !== undefined) body.parent_id = input.parentId === null ? null : input.parentId.toLowerCase();
+      if (!Object.keys(body).length) {
+        throw new TicketError("Provide at least one field to update (title, content, or parentId).");
+      }
+      const updated = (await request("PATCH", `/projects/${project.id}/docs/${input.docId.toLowerCase()}`, docPageResponse, body))!;
+      return { doc: docResult(updated) };
+    },
+
+    async createSprint(input: { workspace?: string; project: string; name: string; goal?: string; startDate?: string; endDate?: string }) {
+      const workspace = await resolveWorkspace(true, input.workspace);
+      const project = await resolveProject(workspace.id, input.project);
+      const payload: Record<string, unknown> = { name: input.name };
+      if (input.goal !== undefined) payload.goal = input.goal;
+      if (input.startDate !== undefined) payload.start_date = input.startDate;
+      if (input.endDate !== undefined) payload.end_date = input.endDate;
+      const created = (await request("POST", `/projects/${project.id}/sprints`, sprintResponse, payload))!;
+      return { sprint: sprintResult(created) };
+    },
+
+    async startSprint(sprintId: string, workspaceRef?: string) {
+      await resolveWorkspace(true, workspaceRef);
+      const sprint = (await request("POST", `/sprints/${sprintId.toLowerCase()}/start`, sprintResponse))!;
+      return { sprint: sprintResult(sprint) };
+    },
+
+    async completeSprint(sprintId: string, workspaceRef?: string) {
+      await resolveWorkspace(true, workspaceRef);
+      const sprint = (await request("POST", `/sprints/${sprintId.toLowerCase()}/complete`, sprintResponse))!;
+      return { sprint: sprintResult(sprint) };
     },
   };
 }

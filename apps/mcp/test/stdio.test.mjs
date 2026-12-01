@@ -15,6 +15,9 @@ const statusDoing = "22222222-2222-4222-8222-222222222222";
 const date = "2026-11-25T12:00:00Z";
 
 const expectedTools = [
+  "kanbrix_list_workspaces",
+  "kanbrix_list_members",
+  "kanbrix_list_labels",
   "kanbrix_get_ticket",
   "kanbrix_list_projects",
   "kanbrix_get_project",
@@ -26,6 +29,12 @@ const expectedTools = [
   "kanbrix_update_issue",
   "kanbrix_add_comment",
   "kanbrix_link_issue",
+  "kanbrix_list_docs",
+  "kanbrix_create_doc",
+  "kanbrix_update_doc",
+  "kanbrix_create_sprint",
+  "kanbrix_start_sprint",
+  "kanbrix_complete_sprint",
 ];
 
 function issueBody(overrides = {}) {
@@ -120,11 +129,80 @@ async function startApi(state) {
       ];
       return reply(200, rows.slice(0, Number(url.searchParams.get("limit"))));
     }
-    if (path === `/api/v1/projects/${project}/sprints`) {
+    if (path === `/api/v1/projects/${project}/sprints` && request.method === "GET") {
       return reply(200, [
         { id: sprint, project_id: project, name: "Sprint 2", goal: null, start_date: date, end_date: null, status: "active", created_at: date },
         { id: statusDoing, project_id: project, name: "Sprint 1", goal: "Ship", start_date: date, end_date: date, status: "completed", created_at: date },
       ]);
+    }
+    if (path === `/api/v1/projects/${project}/sprints` && request.method === "POST") {
+      const payload = await readBody();
+      return reply(201, {
+        id: sprint,
+        project_id: project,
+        name: payload.name,
+        goal: payload.goal ?? null,
+        start_date: payload.start_date ?? null,
+        end_date: payload.end_date ?? null,
+        status: "planned",
+        created_at: date,
+      });
+    }
+    if (path === `/api/v1/sprints/${sprint}/start` && request.method === "POST") {
+      return reply(200, { id: sprint, project_id: project, name: "Sprint 3", goal: null, start_date: date, end_date: null, status: "active", created_at: date });
+    }
+    if (path === `/api/v1/sprints/${sprint}/complete` && request.method === "POST") {
+      return reply(200, { id: sprint, project_id: project, name: "Sprint 3", goal: null, start_date: date, end_date: date, status: "completed", created_at: date });
+    }
+    if (path === `/api/v1/workspaces/${workspace}/members`) {
+      return reply(200, [{ user_id: issue, name: "Member", email: "member@example.com", role: "Member" }]);
+    }
+    if (path === `/api/v1/workspaces/${workspace}/labels`) {
+      return reply(200, [{ id: statusTodo, workspace_id: workspace, name: "backend", color: "#3b82f6" }]);
+    }
+    if (path === `/api/v1/projects/${project}/docs` && request.method === "GET") {
+      return reply(200, [{
+        id: child,
+        project_id: project,
+        parent_id: null,
+        title: "Architecture",
+        content: "# Overview",
+        position: 1,
+        created_by_name: "Member",
+        updated_by_name: "Member",
+        created_at: date,
+        updated_at: date,
+      }]);
+    }
+    if (path === `/api/v1/projects/${project}/docs` && request.method === "POST") {
+      const payload = await readBody();
+      return reply(201, {
+        id: child,
+        project_id: project,
+        parent_id: payload.parent_id ?? null,
+        title: payload.title,
+        content: payload.content ?? "",
+        position: 2,
+        created_by_name: "Member",
+        updated_by_name: "Member",
+        created_at: date,
+        updated_at: date,
+      });
+    }
+    if (path === `/api/v1/projects/${project}/docs/${child}` && request.method === "PATCH") {
+      const payload = await readBody();
+      return reply(200, {
+        id: child,
+        project_id: project,
+        parent_id: payload.parent_id ?? null,
+        title: payload.title ?? "Architecture",
+        content: payload.content ?? "# Updated",
+        position: 2,
+        created_by_name: "Member",
+        updated_by_name: "Member",
+        created_at: date,
+        updated_at: date,
+      });
     }
     if (path === `/api/v1/projects/${project}/report`) {
       state.lastReportSprint = url.searchParams.get("sprint_id");
@@ -155,6 +233,9 @@ async function startApi(state) {
         const next = {
           ...current,
           ...payload,
+          labels: Array.isArray(payload.labels)
+            ? payload.labels.map(id => ({ id, name: "backend" }))
+            : current.labels,
           status_name: payload.status_id === statusDoing ? "In Progress" : current.status_name,
         };
         if (path.endsWith(child)) state.childIssue = next;
@@ -192,7 +273,7 @@ async function connectClient(origin, t, auth = { mode: "password" }) {
   const client = new Client({ name: "kanbrix-test", version: "1.0.0" });
   const env = {
     KANBRIX_URL: origin,
-    KANBRIX_WORKSPACE: "engineering",
+    ...(auth.workspace === null ? {} : { KANBRIX_WORKSPACE: auth.workspace ?? "engineering" }),
   };
   if (auth.mode === "token") {
     env.KANBRIX_TOKEN = "kbx_pat_test-token";
@@ -450,4 +531,78 @@ test("blocks write tools for Viewer accounts", async t => {
     requests.filter(([method, path]) => method !== "GET" && !(method === "POST" && path.endsWith("/auth/login"))),
     [],
   );
+});
+
+
+test("supports optional KANBRIX_WORKSPACE, discovery tools, docs, and sprints", async t => {
+  const state = {
+    role: "Member",
+    projectWorkspace: workspace,
+    loginCount: 0,
+    forceExpiredSession: false,
+    issue: issueBody(),
+    childIssue: issueBody({ id: child, identifier: "CORE-13", title: "Child" }),
+  };
+  const { api, bodies } = await startApi(state);
+  t.after(() => new Promise(resolve => api.close(resolve)));
+  const origin = `http://127.0.0.1:${api.address().port}`;
+  const client = await connectClient(origin, t, { mode: "token", workspace: null });
+
+  const workspaces = await client.callTool({ name: "kanbrix_list_workspaces", arguments: {} });
+  assert.equal(workspaces.structuredContent.workspaces[0].slug, "engineering");
+
+  const members = await client.callTool({ name: "kanbrix_list_members", arguments: {} });
+  assert.equal(members.structuredContent.members[0].user_id, issue);
+
+  const labels = await client.callTool({ name: "kanbrix_list_labels", arguments: {} });
+  assert.equal(labels.structuredContent.labels[0].name, "backend");
+
+  const docs = await client.callTool({ name: "kanbrix_list_docs", arguments: { project: "CORE" } });
+  assert.equal(docs.structuredContent.docs[0].title, "Architecture");
+
+  const createdDoc = await client.callTool({
+    name: "kanbrix_create_doc",
+    arguments: { project: "CORE", title: "Runbook", content: "# Steps" },
+  });
+  assert.equal(createdDoc.structuredContent.doc.title, "Runbook");
+
+  const updatedDoc = await client.callTool({
+    name: "kanbrix_update_doc",
+    arguments: { project: "CORE", docId: child, content: "# Updated" },
+  });
+  assert.equal(updatedDoc.structuredContent.doc.content, "# Updated");
+
+  const createdSprint = await client.callTool({
+    name: "kanbrix_create_sprint",
+    arguments: { project: "CORE", name: "Sprint 3", goal: "Release" },
+  });
+  assert.equal(createdSprint.structuredContent.sprint.status, "planned");
+
+  const startedSprint = await client.callTool({
+    name: "kanbrix_start_sprint",
+    arguments: { sprintId: sprint },
+  });
+  assert.equal(startedSprint.structuredContent.sprint.status, "active");
+
+  const completedSprint = await client.callTool({
+    name: "kanbrix_complete_sprint",
+    arguments: { sprintId: sprint },
+  });
+  assert.equal(completedSprint.structuredContent.sprint.status, "completed");
+
+  const updatedIssue = await client.callTool({
+    name: "kanbrix_update_issue",
+    arguments: {
+      reference: "CORE-12",
+      assigneeId: issue,
+      sprintId: sprint,
+      storyPoints: 5,
+      labelIds: [statusTodo],
+    },
+  });
+  assert.equal(updatedIssue.isError, undefined);
+  assert.equal(bodies.at(-1).assignee_id, issue);
+  assert.equal(bodies.at(-1).sprint_id, sprint);
+  assert.equal(bodies.at(-1).story_points, 5);
+  assert.deepEqual(bodies.at(-1).labels, [statusTodo]);
 });

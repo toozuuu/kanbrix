@@ -5,7 +5,7 @@ import { createMcpServer } from "./tools.js";
 
 const baseConfig = z.object({
   KANBRIX_URL: z.url(),
-  KANBRIX_WORKSPACE: z.string().trim().min(1),
+  KANBRIX_WORKSPACE: z.string().trim().min(1).optional(),
 });
 
 const tokenConfig = baseConfig.extend({
@@ -29,7 +29,7 @@ if (!tokenParsed.success && !passwordParsed.success) {
     .filter((field, index, all) => all.indexOf(field) === index)
     .join(", ");
   console.error(
-    "Set KANBRIX_URL, KANBRIX_WORKSPACE, and either KANBRIX_TOKEN or KANBRIX_EMAIL + KANBRIX_PASSWORD"
+    "Set KANBRIX_URL and either KANBRIX_TOKEN or KANBRIX_EMAIL + KANBRIX_PASSWORD (plus optional KANBRIX_WORKSPACE)"
       + (fields ? ` (invalid: ${fields})` : "")
       + ".",
   );

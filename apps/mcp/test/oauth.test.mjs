@@ -75,6 +75,9 @@ async function fixture(t) {
 
 test("publishes OAuth discovery and rejects invalid or unlinked access before contacting Kanbrix", async t => {
   const { origin, token, upstreamRequests } = await fixture(t);
+  const health = await fetch(origin + "/health");
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { status: "ok" });
   const metadata = await fetch(origin + "/.well-known/oauth-protected-resource/mcp");
   assert.equal(metadata.status, 200);
   assert.deepEqual(await metadata.json(), {
@@ -107,7 +110,7 @@ test("uses each user's Kanbrix credential and requires both OAuth write scope an
   const { token, connect, upstreamRequests } = await fixture(t);
   const readOnly = await connect(await token());
   const { tools } = await readOnly.listTools();
-  assert.equal(tools.length, 11);
+  assert.equal(tools.length, 20);
   for (const name of ["kanbrix_search_issues", "kanbrix_list_issues", "kanbrix_list_sprints", "kanbrix_get_report"]) {
     assert.deepEqual(tools.find(tool => tool.name === name)._meta.securitySchemes,
       [{ type: "oauth2", scopes: ["kanbrix.read"] }]);
@@ -135,4 +138,41 @@ test("uses each user's Kanbrix credential and requires both OAuth write scope an
   assert.equal(added.structuredContent?.body, "Through OAuth", JSON.stringify(added));
   assert.deepEqual(upstreamRequests.filter(([method]) => method === "POST"),
     [["POST", `/api/v1/issues/${issue}/comments`, "Bearer member-token"]]);
+});
+
+
+test("supports direct PAT Bearer auth without OAuth when allowDirectPat is enabled", async t => {
+  const upstream = await listen(createServer(async (req, res) => {
+    if (req.url === "/api/v1/workspaces") {
+      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify([
+        { id: workspace, name: "Engineering", slug: "engineering", role: "Member" },
+      ]));
+      return;
+    }
+    if (req.url === `/api/v1/workspaces/${workspace}/projects`) {
+      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify([
+        { id: project, workspace_id: workspace, name: "Core", project_key: "CORE" },
+      ]));
+      return;
+    }
+    res.writeHead(404).end();
+  }), t);
+
+  const origin = await listen(createOAuthMcpServer({
+    resource,
+    kanbrixUrl: upstream,
+    allowDirectPat: true,
+  }), t);
+
+  const pat = `kbx_pat_${"a".repeat(64)}`;
+  const metadata = await fetch(origin + "/.well-known/oauth-protected-resource/mcp");
+  assert.equal(metadata.status, 404);
+
+  const client = new Client({ name: "pat-fixture", version: "1.0.0" });
+  t.after(() => client.close());
+  await client.connect(new StreamableHTTPClientTransport(new URL(origin + "/mcp"), {
+    requestInit: { headers: { Authorization: `Bearer ${pat}` } },
+  }));
+  const listed = await client.callTool({ name: "kanbrix_list_projects", arguments: {} });
+  assert.equal(listed.structuredContent.projects[0].project_key, "CORE");
 });

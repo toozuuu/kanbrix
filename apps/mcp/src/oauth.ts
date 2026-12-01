@@ -6,14 +6,17 @@ import { createMcpServer, readScope, writeScope } from "./tools.js";
 
 type Settings = {
   resource: URL;
-  issuer: string;
-  jwks: URL;
+  issuer?: string;
+  jwks?: URL;
   kanbrixUrl: string;
-  workspace: string;
-  accounts: ReadonlyMap<string, string>;
+  workspace?: string;
+  accounts?: ReadonlyMap<string, string>;
+  allowDirectPat?: boolean;
   /** Extra browser Origins allowed besides the MCP resource origin (e.g. ChatGPT, Claude). */
   allowedOrigins?: readonly string[];
 };
+
+const patPattern = /^kbx_pat_[0-9a-f]{64}$/;
 
 const defaultAssistantOrigins = [
   "https://chatgpt.com",
@@ -51,9 +54,13 @@ async function requestBody(request: IncomingMessage, response: ServerResponse): 
 }
 
 export function createOAuthMcpServer(settings: Settings) {
+  const oauthEnabled = Boolean(settings.issuer && settings.jwks && settings.accounts);
+  if (!oauthEnabled && !settings.allowDirectPat) {
+    throw new Error("Configure OAuth (issuer, jwks, accounts) or enable allowDirectPat.");
+  }
   const metadataPath = rootMetadataPath + settings.resource.pathname;
   const metadata = new URL(metadataPath, settings.resource);
-  const jwks = createRemoteJWKSet(settings.jwks, { timeoutDuration: 5_000 });
+  const jwks = settings.jwks ? createRemoteJWKSet(settings.jwks, { timeoutDuration: 5_000 }) : undefined;
   const allowedOrigins = new Set<string>([
     settings.resource.origin,
     ...defaultAssistantOrigins,
@@ -67,10 +74,13 @@ export function createOAuthMcpServer(settings: Settings) {
     if (origin && !allowedOrigins.has(origin)) {
       return json(response, 403, { error: "Unrecognized request origin." });
     }
-    if (request.method === "GET" && (request.url === metadataPath || request.url === rootMetadataPath)) {
+    if (request.method === "GET" && (request.url === "/health" || request.url === "/ready")) {
+      return json(response, 200, { status: "ok" });
+    }
+    if (oauthEnabled && request.method === "GET" && (request.url === metadataPath || request.url === rootMetadataPath)) {
       return json(response, 200, {
         resource: settings.resource.href,
-        authorization_servers: [settings.issuer],
+        authorization_servers: [settings.issuer!],
         scopes_supported: [readScope, writeScope],
         bearer_methods_supported: ["header"],
       });
@@ -85,28 +95,40 @@ export function createOAuthMcpServer(settings: Settings) {
 
     const bearer = request.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1];
     if (!bearer) {
-      response.setHeader("WWW-Authenticate", challenge());
-      return json(response, 401, { error: "OAuth authorization is required." });
+      if (oauthEnabled) response.setHeader("WWW-Authenticate", challenge());
+      return json(response, 401, { error: "Authorization is required." });
     }
-    const claims = await jwtVerify(bearer, jwks, {
-      issuer: settings.issuer,
-      audience: settings.resource.href,
-      algorithms: ["RS256", "ES256"],
-      requiredClaims: ["sub", "exp", "iat"],
-    }).then(result => result.payload, () => undefined);
-    if (!claims || typeof claims.sub !== "string" || !claims.sub) {
-      response.setHeader("WWW-Authenticate", challenge("invalid_token"));
-      return json(response, 401, { error: "The OAuth access token is invalid or expired." });
+
+    let credential: string | undefined;
+    let oauthOptions: { scopes: ReadonlySet<string>; writeChallenge: string } | undefined;
+
+    if (settings.allowDirectPat && patPattern.test(bearer)) {
+      credential = bearer;
+    } else if (oauthEnabled && jwks && settings.accounts) {
+      const claims = await jwtVerify(bearer, jwks, {
+        issuer: settings.issuer!,
+        audience: settings.resource.href,
+        algorithms: ["RS256", "ES256"],
+        requiredClaims: ["sub", "exp", "iat"],
+      }).then(result => result.payload, () => undefined);
+      if (!claims || typeof claims.sub !== "string" || !claims.sub) {
+        response.setHeader("WWW-Authenticate", challenge("invalid_token"));
+        return json(response, 401, { error: "The OAuth access token is invalid or expired." });
+      }
+      const scopes = new Set(typeof claims.scope === "string" ? claims.scope.split(/\s+/) : []);
+      if (!scopes.has(readScope)) {
+        response.setHeader("WWW-Authenticate", challenge("insufficient_scope"));
+        return json(response, 403, { error: "Kanbrix read access is required." });
+      }
+      credential = settings.accounts.get(claims.sub);
+      if (!credential) {
+        return json(response, 403, { error: "This OAuth identity has no linked Kanbrix account." });
+      }
+      oauthOptions = { scopes, writeChallenge: challenge("insufficient_scope", `${readScope} ${writeScope}`) };
+    } else {
+      return json(response, 401, { error: "Invalid Bearer token." });
     }
-    const scopes = new Set(typeof claims.scope === "string" ? claims.scope.split(/\s+/) : []);
-    if (!scopes.has(readScope)) {
-      response.setHeader("WWW-Authenticate", challenge("insufficient_scope"));
-      return json(response, 403, { error: "Kanbrix read access is required." });
-    }
-    const credential = settings.accounts.get(claims.sub);
-    if (!credential) {
-      return json(response, 403, { error: "This OAuth identity has no linked Kanbrix account." });
-    }
+
     if (request.headers["content-type"]?.split(";", 1)[0].trim().toLowerCase() !== "application/json") {
       return json(response, 415, { error: "MCP requests must use application/json." });
     }
@@ -117,7 +139,7 @@ export function createOAuthMcpServer(settings: Settings) {
       url: settings.kanbrixUrl,
       workspace: settings.workspace,
       token: credential,
-    }), { scopes, writeChallenge: challenge("insufficient_scope", `${readScope} ${writeScope}`) });
+    }), oauthOptions);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     response.once("close", () => { void server.close().catch(() => undefined); });
     await server.connect(transport);
