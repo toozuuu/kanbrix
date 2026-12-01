@@ -26,13 +26,14 @@ The MCP connector lets Cursor, GitHub Copilot Chat in VS Code, and Claude Code w
 
    ```dotenv
    KANBRIX_URL=https://kanbrix.example.com
-   KANBRIX_WORKSPACE=engineering
    KANBRIX_TOKEN=kbx_pat_your-token-here
    ```
 
-   `KANBRIX_WORKSPACE` accepts a workspace slug or UUID. Keep the environment file on the developer’s machine with access limited to their account. Each assistant receives the ticket data it requests, so use a client and account approved for that workspace.
+   Keep the environment file on the developer’s machine with access limited to their account. Each assistant receives the ticket data it requests, so use a client and account approved for that workspace.
 
    Prefer `KANBRIX_TOKEN`. Email and password remain supported as a fallback (`KANBRIX_EMAIL` + `KANBRIX_PASSWORD`) when no token is set. Revoke tokens from **Settings → Personal**, or remove the bot from the workspace.
+
+   For one workspace, you can put `KANBRIX_WORKSPACE` in the env file. For several workspaces, keep URL/token in one shared env file and set `KANBRIX_WORKSPACE` per MCP entry (see Cursor example below).
 
 ## Connect your assistant
 
@@ -48,33 +49,38 @@ Add the server to your user MCP configuration `~/.cursor/mcp.json`. [Cursor MCP 
     "kanbrix-engineering": {
       "type": "stdio",
       "command": "node",
-      "args": ["--env-file=/absolute/path/kanbrix-engineering.env", "/absolute/path/kanbrix/apps/mcp/dist/server.js"]
+      "args": ["--env-file=/absolute/path/kanbrix.env", "/absolute/path/kanbrix/apps/mcp/dist/server.js"],
+      "env": { "KANBRIX_WORKSPACE": "engineering" }
     },
     "kanbrix-ops": {
       "type": "stdio",
       "command": "node",
-      "args": ["--env-file=/absolute/path/kanbrix-ops.env", "/absolute/path/kanbrix/apps/mcp/dist/server.js"]
+      "args": ["--env-file=/absolute/path/kanbrix.env", "/absolute/path/kanbrix/apps/mcp/dist/server.js"],
+      "env": { "KANBRIX_WORKSPACE": "ops" }
     }
   }
 }
 ```
 
-Each entry is one workspace. Use a separate env file per workspace (`KANBRIX_WORKSPACE` differs; `KANBRIX_URL` and `KANBRIX_TOKEN` can be shared when the same bot/PAT is a member of every workspace). Name the MCP servers after the workspace so the assistant can tell them apart.
+One shared env file holds `KANBRIX_URL` and `KANBRIX_TOKEN`. Each MCP entry is one workspace via `env.KANBRIX_WORKSPACE` (slug or UUID). Name servers after the workspace so the assistant can tell them apart. The same PAT works when that account is a member of every listed workspace.
 
 ### GitHub Copilot Chat in VS Code
 
-Run **MCP: Add Server** from the Command Palette and choose **Command (stdio)**. Enter the command below, name the server `kanbrix`, and save it to **Global → Copilot Global** when prompted. [VS Code MCP documentation](https://code.visualstudio.com/docs/agent-customization/mcp-servers)
+Run **MCP: Add Server** from the Command Palette and choose **Command (stdio)**. Enter the command below, name the server after the workspace, and save it to **Global → Copilot Global** when prompted. Add one server per workspace. [VS Code MCP documentation](https://code.visualstudio.com/docs/agent-customization/mcp-servers)
 
 ```sh
 node "--env-file=/absolute/path/kanbrix.env" "/absolute/path/kanbrix/apps/mcp/dist/server.js"
 ```
 
+Set `KANBRIX_WORKSPACE` for that server in the MCP server `env` field (same pattern as Cursor), or put it in the shared env file for a single-workspace setup.
+
 ### Claude Code
 
-Register the server for your user account. Run `claude mcp list` to check the configuration. [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp)
+Register one server per workspace. Run `claude mcp list` to check the configuration. [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp)
 
 ```sh
-claude mcp add --transport stdio --scope user kanbrix -- node "--env-file=/absolute/path/kanbrix.env" "/absolute/path/kanbrix/apps/mcp/dist/server.js"
+claude mcp add --transport stdio --scope user kanbrix-engineering --env KANBRIX_WORKSPACE=engineering -- node "--env-file=/absolute/path/kanbrix.env" "/absolute/path/kanbrix/apps/mcp/dist/server.js"
+claude mcp add --transport stdio --scope user kanbrix-ops --env KANBRIX_WORKSPACE=ops -- node "--env-file=/absolute/path/kanbrix.env" "/absolute/path/kanbrix/apps/mcp/dist/server.js"
 ```
 
 ## Deploy the connector with Docker

@@ -15,17 +15,19 @@ const CURSOR_SNIPPET = `{
       "type": "stdio",
       "command": "node",
       "args": [
-        "--env-file=/absolute/path/kanbrix-engineering.env",
+        "--env-file=/absolute/path/kanbrix.env",
         "/absolute/path/kanbrix/apps/mcp/dist/server.js"
-      ]
+      ],
+      "env": { "KANBRIX_WORKSPACE": "engineering" }
     },
     "kanbrix-ops": {
       "type": "stdio",
       "command": "node",
       "args": [
-        "--env-file=/absolute/path/kanbrix-ops.env",
+        "--env-file=/absolute/path/kanbrix.env",
         "/absolute/path/kanbrix/apps/mcp/dist/server.js"
-      ]
+      ],
+      "env": { "KANBRIX_WORKSPACE": "ops" }
     }
   }
 }`;
@@ -34,7 +36,6 @@ export function McpConnectModal({ isOpen, onClose }: McpConnectModalProps) {
   const { toast } = useToast();
   const [tab, setTab] = useState<"cursor" | "copilot" | "claude">("cursor");
   const envSnippet = `KANBRIX_URL=${window.location.origin}
-KANBRIX_WORKSPACE=your-workspace-slug
 KANBRIX_TOKEN=kbx_pat_your-token-here`;
 
   async function copy(text: string, label: string) {
@@ -128,7 +129,8 @@ npm run build`}
           {tab === "cursor" && (
             <div className="space-y-2 rounded-lg border border-border/70 p-3">
               <p className="text-sm text-muted-foreground">
-                Add this to <code className="rounded bg-muted px-1">~/.cursor/mcp.json</code>, then replace the absolute paths.
+                Add this to <code className="rounded bg-muted px-1">~/.cursor/mcp.json</code>. Share one env file for URL/token; set{" "}
+                <code className="rounded bg-muted px-1">KANBRIX_WORKSPACE</code> per entry.
               </p>
               <div className="flex justify-end">
                 <Button
@@ -156,15 +158,19 @@ npm run build`}
               <pre className="overflow-x-auto rounded-md border border-border/60 bg-card px-3 py-2 font-mono text-xs text-foreground whitespace-pre-wrap">
 {`node "--env-file=/absolute/path/kanbrix.env" "/absolute/path/kanbrix/apps/mcp/dist/server.js"`}
               </pre>
-              <p>Name the server <code className="rounded bg-muted px-1">kanbrix</code> and save it to Copilot Global.</p>
+              <p>
+                Add one server per workspace, name it after the workspace, set{" "}
+                <code className="rounded bg-muted px-1">KANBRIX_WORKSPACE</code> in that server&apos;s env, and save to Copilot Global.
+              </p>
             </div>
           )}
 
           {tab === "claude" && (
             <div className="space-y-2 rounded-lg border border-border/70 p-3 text-sm text-muted-foreground">
-              <p>Register the server for your user account:</p>
+              <p>Register one server per workspace (shared env file, workspace via <code className="rounded bg-muted px-1">--env</code>):</p>
               <pre className="overflow-x-auto rounded-md border border-border/60 bg-card px-3 py-2 font-mono text-xs text-foreground whitespace-pre-wrap">
-{`claude mcp add --transport stdio --scope user kanbrix -- node "--env-file=/absolute/path/kanbrix.env" "/absolute/path/kanbrix/apps/mcp/dist/server.js"`}
+{`claude mcp add --transport stdio --scope user kanbrix-engineering --env KANBRIX_WORKSPACE=engineering -- node "--env-file=/absolute/path/kanbrix.env" "/absolute/path/kanbrix/apps/mcp/dist/server.js"
+claude mcp add --transport stdio --scope user kanbrix-ops --env KANBRIX_WORKSPACE=ops -- node "--env-file=/absolute/path/kanbrix.env" "/absolute/path/kanbrix/apps/mcp/dist/server.js"`}
               </pre>
               <p>Then run <code className="rounded bg-muted px-1">claude mcp list</code> to confirm.</p>
             </div>
