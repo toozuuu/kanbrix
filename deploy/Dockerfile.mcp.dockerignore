@@ -1,0 +1,10 @@
+**
+!apps/
+!apps/mcp/
+!apps/mcp/package.json
+!apps/mcp/package-lock.json
+!apps/mcp/tsconfig.json
+!apps/mcp/src/
+!apps/mcp/src/*.ts
+!deploy/
+!deploy/upgrade-alpine-openssl.sh

@@ -134,6 +134,10 @@ Image builds require the OpenSSL package fixes for CVE-2026-107493 and CVE-2026-
 
 The API applies database migrations at startup. If an upgrade requires rollback after migrating, restore the pre-upgrade backup with its matching code revision. Use `kb stop` for a temporary shutdown. The `down -v` option deletes the installation's named data volumes.
 
+## 5. Deploy the optional MCP connector
+
+Build the [MCP connector image](MCP.md#deploy-the-connector-with-docker) on a Docker host that can reach your Kanbrix site. MCP clients can start it over SSH using standard input and output, without opening another port on the Kanbrix server.
+
 ## Troubleshooting
 
 | Symptom | What to check |

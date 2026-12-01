@@ -1,0 +1,27 @@
+# syntax=docker/dockerfile:1.7
+
+FROM alpine:3.24 AS runtime
+
+RUN --mount=type=bind,source=deploy/upgrade-alpine-openssl.sh,target=/tmp/upgrade-openssl.sh \
+    apk add --no-cache 'nodejs~24' ca-certificates && sh /tmp/upgrade-openssl.sh
+
+WORKDIR /app
+
+FROM runtime AS builder
+
+RUN apk add --no-cache npm
+COPY apps/mcp/package.json apps/mcp/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+COPY apps/mcp/tsconfig.json ./
+COPY apps/mcp/src ./src
+RUN npm run build && npm prune --omit=dev --no-audit --no-fund
+
+FROM runtime
+
+COPY --from=builder /app/package.json ./
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/dist ./dist
+
+USER nobody
+ENTRYPOINT ["node", "dist/server.js"]

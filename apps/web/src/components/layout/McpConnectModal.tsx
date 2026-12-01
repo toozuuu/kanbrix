@@ -1,7 +1,7 @@
 import { Bot, Copy, ExternalLink, Terminal } from "lucide-react";
 import { useState } from "react";
-import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
+import { Modal } from "../ui/Modal";
 import { useToast } from "../ui/Toast";
 
 interface McpConnectModalProps {
@@ -11,11 +11,19 @@ interface McpConnectModalProps {
 
 const CURSOR_SNIPPET = `{
   "mcpServers": {
-    "kanbrix": {
+    "kanbrix-engineering": {
       "type": "stdio",
       "command": "node",
       "args": [
-        "--env-file=/absolute/path/kanbrix.env",
+        "--env-file=/absolute/path/kanbrix-engineering.env",
+        "/absolute/path/kanbrix/apps/mcp/dist/server.js"
+      ]
+    },
+    "kanbrix-ops": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "--env-file=/absolute/path/kanbrix-ops.env",
         "/absolute/path/kanbrix/apps/mcp/dist/server.js"
       ]
     }
@@ -27,8 +35,7 @@ export function McpConnectModal({ isOpen, onClose }: McpConnectModalProps) {
   const [tab, setTab] = useState<"cursor" | "copilot" | "claude">("cursor");
   const envSnippet = `KANBRIX_URL=${window.location.origin}
 KANBRIX_WORKSPACE=your-workspace-slug
-KANBRIX_EMAIL=kanbrix-bot@example.com
-KANBRIX_PASSWORD='your-bot-password'`;
+KANBRIX_TOKEN=kbx_pat_your-token-here`;
 
   async function copy(text: string, label: string) {
     try {
@@ -52,11 +59,12 @@ KANBRIX_PASSWORD='your-bot-password'`;
           <li className="rounded-lg border border-border/70 bg-secondary/20 p-3">
             <div className="mb-1 flex items-center gap-2 font-semibold">
               <Bot className="h-4 w-4 text-primary" aria-hidden="true" />
-              1. Create a bot account
+              1. Create a personal access token
             </div>
             <p className="text-muted-foreground">
-              Invite a dedicated user as <strong>Member</strong> (create/update tickets) or{" "}
-              <strong>Viewer</strong> (read-only). Use that account only for the assistant.
+              Prefer a dedicated bot user invited as <strong>Member</strong> (create/update tickets) or{" "}
+              <strong>Viewer</strong> (read-only). In <strong>Settings → Personal</strong>, create a personal
+              access token and copy it once.
             </p>
           </li>
           <li className="rounded-lg border border-border/70 bg-secondary/20 p-3">

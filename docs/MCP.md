@@ -2,7 +2,7 @@
 
 Open an issue in Kanbrix and choose **Copy issue link**. The link reopens the ticket for anyone with access to its workspace. If they’re signed out, Kanbrix opens the ticket after sign-in. Existing links in the form `/kanban?project=…&issue=…` also work.
 
-The local MCP connector lets Cursor, GitHub Copilot Chat in VS Code, and Claude Code work with one configured workspace. Assistants can read tickets, list projects and workflow statuses, create child tickets, comment, update fields or status, and link related issues.
+The MCP connector lets Cursor, GitHub Copilot Chat in VS Code, and Claude Code work with one configured workspace. Assistants can read tickets, list projects and workflow statuses, create child tickets, comment, update fields or status, and link related issues. Run it [locally with Node.js](#set-up-the-connector) or [on a Docker host over SSH](#deploy-the-connector-with-docker).
 
 ## Recommended workflow
 
@@ -21,18 +21,18 @@ The local MCP connector lets Cursor, GitHub Copilot Chat in VS Code, and Claude 
    npm run build
    ```
 
-3. Create a private local environment file outside shared repositories. Replace the example values. Use the website origin you open in your browser, with HTTPS for a hosted installation. For local Docker Compose, use `http://localhost:5173`.
+3. Sign in as the bot account, open **Settings → Personal**, and create a personal access token. Copy the raw token once.
+4. Create a private local environment file outside shared repositories. Replace the example values. Use the website origin you open in your browser, with HTTPS for a hosted installation. For local Docker Compose, use `http://localhost:5173`.
 
    ```dotenv
    KANBRIX_URL=https://kanbrix.example.com
    KANBRIX_WORKSPACE=engineering
-   KANBRIX_EMAIL=kanbrix-bot@example.com
-   KANBRIX_PASSWORD='your-bot-password'
+   KANBRIX_TOKEN=kbx_pat_your-token-here
    ```
 
    `KANBRIX_WORKSPACE` accepts a workspace slug or UUID. Keep the environment file on the developer’s machine with access limited to their account. Each assistant receives the ticket data it requests, so use a client and account approved for that workspace.
 
-   The connector signs in with email and password, then calls the API with the session bearer token. Personal access tokens for MCP are not available yet; use a dedicated bot account you can revoke by removing workspace membership.
+   Prefer `KANBRIX_TOKEN`. Email and password remain supported as a fallback (`KANBRIX_EMAIL` + `KANBRIX_PASSWORD`) when no token is set. Revoke tokens from **Settings → Personal**, or remove the bot from the workspace.
 
 ## Connect your assistant
 
@@ -45,14 +45,21 @@ Add the server to your user MCP configuration `~/.cursor/mcp.json`. [Cursor MCP 
 ```json
 {
   "mcpServers": {
-    "kanbrix": {
+    "kanbrix-engineering": {
       "type": "stdio",
       "command": "node",
-      "args": ["--env-file=/absolute/path/kanbrix.env", "/absolute/path/kanbrix/apps/mcp/dist/server.js"]
+      "args": ["--env-file=/absolute/path/kanbrix-engineering.env", "/absolute/path/kanbrix/apps/mcp/dist/server.js"]
+    },
+    "kanbrix-ops": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["--env-file=/absolute/path/kanbrix-ops.env", "/absolute/path/kanbrix/apps/mcp/dist/server.js"]
     }
   }
 }
 ```
+
+Each entry is one workspace. Use a separate env file per workspace (`KANBRIX_WORKSPACE` differs; `KANBRIX_URL` and `KANBRIX_TOKEN` can be shared when the same bot/PAT is a member of every workspace). Name the MCP servers after the workspace so the assistant can tell them apart.
 
 ### GitHub Copilot Chat in VS Code
 
@@ -69,6 +76,54 @@ Register the server for your user account. Run `claude mcp list` to check the co
 ```sh
 claude mcp add --transport stdio --scope user kanbrix -- node "--env-file=/absolute/path/kanbrix.env" "/absolute/path/kanbrix/apps/mcp/dist/server.js"
 ```
+
+## Deploy the connector with Docker
+
+The connector uses stdio. The MCP client starts one container per connection and Docker removes it when the session ends. You can run Docker on a developer's machine or on a server that can reach your Kanbrix site. A remote client connects through SSH without publishing an MCP port.
+
+1. Invite a dedicated **Viewer** or **Member** account, create a personal access token under **Settings → Personal**, and find your workspace slug or ID as described in [Set up the connector](#set-up-the-connector).
+2. On the Docker host, run this from the root of your Kanbrix checkout.
+
+   ```sh
+   docker build --pull -f deploy/Dockerfile.mcp -t kanbrix-mcp:local .
+   ```
+
+3. Keep the bot credentials in a private file on the Docker host, outside the checkout.
+
+   ```sh
+   (umask 077; mkdir -p "$HOME/.config/kanbrix"; touch "$HOME/.config/kanbrix/mcp.env")
+   chmod 600 "$HOME/.config/kanbrix/mcp.env"
+   ```
+
+   Edit the file with the values for your installation. Use the HTTPS Kanbrix origin that the container can reach. Docker reads the values literally, so enter them without surrounding quotes.
+
+   ```dotenv
+   KANBRIX_URL=https://kanbrix.example.com
+   KANBRIX_WORKSPACE=engineering
+   KANBRIX_TOKEN=kbx_pat_your-token-here
+   ```
+
+4. Configure your MCP client to launch the container. For Docker on the same machine as the client, use `docker` as the command and pass these arguments. Replace the path with the absolute path to the credentials file.
+
+   ```text
+   run --rm -i --env-file /absolute/path/to/mcp.env kanbrix-mcp:local
+   ```
+
+   For a remote Docker host, first confirm that key-based SSH works and that your SSH account can run Docker. Grant Docker access only to trusted host operators. For Cursor, use this entry under `mcpServers`, replacing the SSH destination and the absolute path on the **remote** machine.
+
+   ```json
+   {
+     "kanbrix": {
+       "type": "stdio",
+       "command": "ssh",
+       "args": ["-T", "-o", "BatchMode=yes", "operator@server.example.com", "docker", "run", "--rm", "-i", "--env-file", "/home/operator/.config/kanbrix/mcp.env", "kanbrix-mcp:local"]
+     }
+   }
+   ```
+
+   In VS Code or Claude Code, use the same command and arguments with the stdio setup described above. Keep `-i` and leave TTY allocation disabled so the MCP messages pass through unchanged.
+
+5. Connect from your assistant and call `kanbrix_list_projects` to verify workspace access. To update the connector, pull the new code on the Docker host, rebuild the image with the same tag, and reconnect the client.
 
 ## Tools
 

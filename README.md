@@ -66,6 +66,8 @@ Issue descriptions and comments support Markdown with a preview and a rich-text 
 
 Use **Copy issue link** in the issue details to share a link with workspace members. Developers can also read tickets, create follow-on work, comment, and update status from Cursor, GitHub Copilot Chat in VS Code, or Claude Code after setting up the [Kanbrix MCP connector](docs/MCP.md).
 
+Self-hosters can [run the MCP connector in Docker and connect over SSH](docs/MCP.md#deploy-the-connector-with-docker).
+
 Press **C** to create an issue or **.** to open the command palette. Search the palette for an issue key across the current workspace or jump to a settings section. While editing an issue, press **L** to select yourself as the assignee, then choose **Save**. Boards automatically refresh when a teammate changes an issue.
 
 The dashboard reports show up to 90 days of recorded workflow history, with a sprint selector for burndown. Lead time starts at issue creation and cycle time starts at the first In Progress transition. Both finish at first completion. Issues predating history collection contribute to flow counts and are excluded from timing averages.

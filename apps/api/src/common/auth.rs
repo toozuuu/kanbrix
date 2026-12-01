@@ -12,6 +12,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 pub const SESSION_COOKIE_NAME: &str = "rusttrack_session";
+pub const PERSONAL_ACCESS_TOKEN_PREFIX: &str = "kbx_pat_";
 
 #[derive(Debug, Clone)]
 pub struct AuthenticatedUser {
@@ -95,6 +96,15 @@ pub fn generate_session_token() -> (String, String) {
     (token, hash)
 }
 
+pub fn generate_personal_access_token() -> (String, String, String) {
+    let mut bytes = [0u8; 32];
+    rand::thread_rng().fill_bytes(&mut bytes);
+    let token = format!("{PERSONAL_ACCESS_TOKEN_PREFIX}{}", hex::encode(bytes));
+    let prefix: String = token.chars().take(12).collect();
+    let hash = hash_token(&token);
+    (token, hash, prefix)
+}
+
 pub fn hash_token(token: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(token.as_bytes());
@@ -132,6 +142,40 @@ impl FromRequestParts<AppState> for AuthenticatedUser {
 
         let token_hash = hash_token(&token);
 
+        if token.starts_with(PERSONAL_ACCESS_TOKEN_PREFIX) {
+            let row = sqlx::query_as::<_, PatUserRow>(
+                r#"
+                SELECT pat.id AS pat_id, u.id, u.name, u.avatar_url
+                FROM personal_access_tokens pat
+                JOIN users u ON pat.user_id = u.id
+                WHERE pat.token_hash = $1
+                  AND pat.revoked_at IS NULL
+                "#,
+            )
+            .bind(&token_hash)
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(AppError::DatabaseError)?
+            .ok_or_else(|| AppError::Unauthorized("Personal access token is invalid or revoked".into()))?;
+
+            let pool = state.pool.clone();
+            let pat_id = row.pat_id;
+            tokio::spawn(async move {
+                let _ = sqlx::query(
+                    "UPDATE personal_access_tokens SET last_used_at = NOW() WHERE id = $1 AND revoked_at IS NULL",
+                )
+                .bind(pat_id)
+                .execute(&pool)
+                .await;
+            });
+
+            return Ok(AuthenticatedUser {
+                id: row.id,
+                name: row.name,
+                avatar_url: row.avatar_url,
+            });
+        }
+
         let user = sqlx::query_as!(
             UserRow,
             r#"
@@ -159,6 +203,14 @@ impl FromRequestParts<AppState> for AuthenticatedUser {
 }
 
 struct UserRow {
+    id: Uuid,
+    name: String,
+    avatar_url: Option<String>,
+}
+
+#[derive(sqlx::FromRow)]
+struct PatUserRow {
+    pat_id: Uuid,
     id: Uuid,
     name: String,
     avatar_url: Option<String>,

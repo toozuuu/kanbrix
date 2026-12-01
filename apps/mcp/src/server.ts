@@ -13,20 +13,39 @@ import {
   ticketOutput,
 } from "./tickets.js";
 
-const config = z.object({
+const baseConfig = z.object({
   KANBRIX_URL: z.url(),
   KANBRIX_WORKSPACE: z.string().trim().min(1),
+});
+
+const tokenConfig = baseConfig.extend({
+  KANBRIX_TOKEN: z.string().trim().min(1),
+});
+
+const passwordConfig = baseConfig.extend({
   KANBRIX_EMAIL: z.email(),
   KANBRIX_PASSWORD: z.string().min(1),
-}).safeParse(process.env);
+});
 
-if (!config.success) {
-  const fields = config.error.issues.map(issue => issue.path.join(".")).join(", ");
-  console.error("Set valid Kanbrix MCP configuration for " + fields + ".");
+const tokenParsed = tokenConfig.safeParse(process.env);
+const passwordParsed = passwordConfig.safeParse(process.env);
+
+if (!tokenParsed.success && !passwordParsed.success) {
+  const fields = [
+    ...(!tokenParsed.success ? tokenParsed.error.issues : []),
+    ...(!passwordParsed.success ? passwordParsed.error.issues : []),
+  ]
+    .map(issue => issue.path.join("."))
+    .filter((field, index, all) => all.indexOf(field) === index)
+    .join(", ");
+  console.error(
+    "Set KANBRIX_URL, KANBRIX_WORKSPACE, and either KANBRIX_TOKEN or KANBRIX_EMAIL + KANBRIX_PASSWORD"
+      + (fields ? ` (invalid: ${fields})` : "")
+      + ".",
+  );
   process.exit(1);
 }
 
-const settings = config.data;
 const { name, version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
   name: string;
   version: string;
@@ -41,12 +60,20 @@ function toolFailure(error: unknown) {
 }
 
 try {
-  const client = createKanbrixClient({
-    url: settings.KANBRIX_URL,
-    workspace: settings.KANBRIX_WORKSPACE,
-    email: settings.KANBRIX_EMAIL,
-    password: settings.KANBRIX_PASSWORD,
-  });
+  const client = createKanbrixClient(
+    tokenParsed.success
+      ? {
+          url: tokenParsed.data.KANBRIX_URL,
+          workspace: tokenParsed.data.KANBRIX_WORKSPACE,
+          token: tokenParsed.data.KANBRIX_TOKEN,
+        }
+      : {
+          url: passwordParsed.data!.KANBRIX_URL,
+          workspace: passwordParsed.data!.KANBRIX_WORKSPACE,
+          email: passwordParsed.data!.KANBRIX_EMAIL,
+          password: passwordParsed.data!.KANBRIX_PASSWORD,
+        },
+  );
   const server = new McpServer({ name, version });
 
   server.registerTool("kanbrix_get_ticket", {

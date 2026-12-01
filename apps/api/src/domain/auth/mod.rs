@@ -2,10 +2,11 @@ pub mod avatar;
 pub mod dto;
 pub mod handlers;
 pub mod preferences;
+pub mod tokens;
 
 use crate::common::state::AppState;
 use axum::{
-    routing::{get, post},
+    routing::{delete, get, post},
     Router,
 };
 
@@ -19,6 +20,11 @@ pub fn routes() -> Router<AppState> {
             get(preferences::read).put(preferences::save),
         )
         .route("/me", get(handlers::me))
+        .route(
+            "/tokens",
+            get(tokens::list_tokens).post(tokens::create_token),
+        )
+        .route("/tokens/{token_id}", delete(tokens::revoke_token))
         .route(
             "/avatar",
             post(avatar::upload).delete(avatar::remove).layer(

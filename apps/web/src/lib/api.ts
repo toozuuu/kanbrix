@@ -1,15 +1,15 @@
 import {
-  ActivityLog,
-  Comment,
-  Issue,
-  Label,
-  Notification,
-  Project,
-  Sprint,
-  TicketTime,
-  User,
-  Workspace,
-  WorkspaceMember,
+    ActivityLog,
+    Comment,
+    Issue,
+    Label,
+    Notification,
+    Project,
+    Sprint,
+    TicketTime,
+    User,
+    Workspace,
+    WorkspaceMember,
 } from "../types";
 
 import type { Snapshot, Values } from "../types/configuration";
@@ -94,6 +94,29 @@ export const api = {
       return request<User>("/auth/avatar", { method: "POST", body });
     },
     removeAvatar: () => request<User>("/auth/avatar", { method: "DELETE" }),
+    listTokens: () =>
+      request<
+        Array<{
+          id: string;
+          name: string;
+          token_prefix: string;
+          created_at: string;
+          last_used_at: string | null;
+        }>
+      >("/auth/tokens"),
+    createToken: (body: { name: string }) =>
+      request<{
+        id: string;
+        name: string;
+        token: string;
+        token_prefix: string;
+        created_at: string;
+      }>("/auth/tokens", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    revokeToken: (tokenId: string) =>
+      request<void>(`/auth/tokens/${tokenId}`, { method: "DELETE" }),
   },
 
   // Workspaces

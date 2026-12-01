@@ -1,4 +1,5 @@
 import { PersonalSettings } from "./PersonalSettings";
+import { PersonalAccessTokens } from "../components/PersonalAccessTokens";
 import { version as appVersion } from "../../package.json";
 import { WorkflowSettings } from "./WorkflowSettings";
 import { IntegrationSettings } from "./IntegrationSettings";
@@ -811,6 +812,7 @@ export function SettingsPage() {
               </div>
             </SettingsPanel>
             <PersonalSettings />
+            <PersonalAccessTokens />
           </div>
 
           <div hidden={active !== "system"} className="space-y-3">

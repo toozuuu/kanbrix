@@ -156,7 +156,24 @@ function publicIssue(issue: z.infer<typeof issueDetails>) {
   return rest;
 }
 
-export type KanbrixSettings = { url: string; workspace: string; email: string; password: string };
+export type KanbrixPasswordSettings = {
+  url: string;
+  workspace: string;
+  email: string;
+  password: string;
+};
+
+export type KanbrixTokenSettings = {
+  url: string;
+  workspace: string;
+  token: string;
+};
+
+export type KanbrixSettings = KanbrixPasswordSettings | KanbrixTokenSettings;
+
+function hasPersonalAccessToken(settings: KanbrixSettings): settings is KanbrixTokenSettings {
+  return "token" in settings && typeof settings.token === "string" && settings.token.length > 0;
+}
 
 export function createKanbrixClient(settings: KanbrixSettings) {
   const { origin } = instanceUrl(settings.url);
@@ -173,6 +190,9 @@ export function createKanbrixClient(settings: KanbrixSettings) {
   }
 
   async function login() {
+    if (!("email" in settings) || !("password" in settings)) {
+      throw new TicketError("Kanbrix password authentication is not configured.");
+    }
     const response = await send("/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -186,7 +206,10 @@ export function createKanbrixClient(settings: KanbrixSettings) {
     return token;
   }
 
-  function getSession() {
+  function getAccessToken() {
+    if (hasPersonalAccessToken(settings)) {
+      return Promise.resolve(settings.token);
+    }
     session ??= login().catch(error => {
       session = undefined;
       throw error;
@@ -201,8 +224,8 @@ export function createKanbrixClient(settings: KanbrixSettings) {
     body?: unknown,
     emptyOk = false,
   ): Promise<T | undefined> {
-    const pendingSession = getSession();
-    const sendWithSession = async (token: Promise<string>) =>
+    const pendingToken = getAccessToken();
+    const sendWithToken = async (token: Promise<string>) =>
       send(path, {
         method,
         headers: {
@@ -212,11 +235,11 @@ export function createKanbrixClient(settings: KanbrixSettings) {
         body: body === undefined ? undefined : JSON.stringify(body),
       });
 
-    let response = await sendWithSession(pendingSession);
-    if (response.status === 401) {
+    let response = await sendWithToken(pendingToken);
+    if (response.status === 401 && !hasPersonalAccessToken(settings)) {
       await response.body?.cancel();
-      if (session === pendingSession) session = undefined;
-      response = await sendWithSession(getSession());
+      if (session === pendingToken) session = undefined;
+      response = await sendWithToken(getAccessToken());
     }
     if (!response.ok) {
       let detail = "";

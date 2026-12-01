@@ -1,9 +1,9 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
 const workspace = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const project = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -66,7 +66,10 @@ async function startApi(state) {
       response.setHeader("Set-Cookie", `rusttrack_session=session-${state.loginCount}; HttpOnly; Path=/`);
       return reply(200, {});
     }
-    if (state.forceExpiredSession || request.headers.authorization !== `Bearer session-${state.loginCount}`) {
+    const authorized =
+      request.headers.authorization === `Bearer kbx_pat_test-token` ||
+      request.headers.authorization === `Bearer session-${state.loginCount}`;
+    if (state.forceExpiredSession || !authorized) {
       state.forceExpiredSession = false;
       return reply(401, {});
     }
@@ -157,17 +160,22 @@ async function startApi(state) {
   return { api, requests, bodies };
 }
 
-async function connectClient(origin, t) {
+async function connectClient(origin, t, auth = { mode: "password" }) {
   const client = new Client({ name: "kanbrix-test", version: "1.0.0" });
+  const env = {
+    KANBRIX_URL: origin,
+    KANBRIX_WORKSPACE: "engineering",
+  };
+  if (auth.mode === "token") {
+    env.KANBRIX_TOKEN = "kbx_pat_test-token";
+  } else {
+    env.KANBRIX_EMAIL = "bot@example.test";
+    env.KANBRIX_PASSWORD = "test-only";
+  }
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [fileURLToPath(new URL("../dist/server.js", import.meta.url))],
-    env: {
-      KANBRIX_URL: origin,
-      KANBRIX_WORKSPACE: "engineering",
-      KANBRIX_EMAIL: "bot@example.test",
-      KANBRIX_PASSWORD: "test-only",
-    },
+    env,
   });
   await client.connect(transport);
   t.after(() => client.close());
@@ -233,6 +241,28 @@ test("reads one ticket over MCP stdio with exact workspace lookup", async t => {
   state.forceExpiredSession = true;
   assert.equal((await lookup(canonical, 0)).structuredContent.issue.identifier, "CORE-12");
   assert.equal(state.loginCount, 2);
+});
+
+test("authenticates with KANBRIX_TOKEN without password login", async t => {
+  const state = {
+    role: "Viewer",
+    projectWorkspace: workspace,
+    loginCount: 0,
+    forceExpiredSession: false,
+    lastSearch: undefined,
+    issue: issueBody(),
+    childIssue: issueBody({ id: child, identifier: "CORE-13", title: "Child" }),
+  };
+  const { api, requests } = await startApi(state);
+  t.after(() => new Promise(resolve => api.close(resolve)));
+  const origin = `http://127.0.0.1:${api.address().port}`;
+  const client = await connectClient(origin, t, { mode: "token" });
+
+  const projects = await client.callTool({ name: "kanbrix_list_projects", arguments: {} });
+  assert.equal(projects.structuredContent.projects[0].project_key, "CORE");
+  assert.equal(state.loginCount, 0);
+  assert.equal(requests.some(([, path]) => path.endsWith("/auth/login")), false);
+  assert.ok(requests.some(([, path]) => path.endsWith("/workspaces")));
 });
 
 test("discovers projects and writes tickets with Member access", async t => {
