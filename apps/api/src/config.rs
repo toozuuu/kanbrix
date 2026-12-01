@@ -69,14 +69,14 @@ impl AppConfig {
                 .map(|value| value.trim().to_string())
                 .filter(|value| !value.is_empty()),
             rate_limit_per_minute: env::var("RATE_LIMIT_PER_MINUTE")
-                .unwrap_or_else(|_| "120".to_string())
+                .unwrap_or_else(|_| "600".to_string())
                 .parse()
-                .unwrap_or(120)
+                .unwrap_or(600)
                 .max(1),
             auth_rate_limit_per_minute: env::var("AUTH_RATE_LIMIT_PER_MINUTE")
-                .unwrap_or_else(|_| "10".to_string())
+                .unwrap_or_else(|_| "30".to_string())
                 .parse()
-                .unwrap_or(10)
+                .unwrap_or(30)
                 .max(1),
             backup_admin_user_id: env::var("KANBRIX_BACKUP_ADMIN_USER_ID")
                 .ok()
