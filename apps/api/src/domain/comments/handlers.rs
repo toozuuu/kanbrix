@@ -121,24 +121,32 @@ pub async fn create_comment(
         .map_err(|e| AppError::ValidationError(e.to_string()))?;
 
     // Verify membership
-    let (membership, project_id, issue_title): (String, Uuid, String) = sqlx::query_as(
-        r#"
-        SELECT wm.role, p.id, i.title
+    let (workspace_id, membership, project_id, issue_title): (Uuid, String, Uuid, String) =
+        sqlx::query_as(
+            r#"
+        SELECT p.workspace_id, wm.role, p.id, i.title
         FROM issues i
         JOIN projects p ON i.project_id = p.id
         JOIN workspace_members wm ON p.workspace_id = wm.workspace_id
-        WHERE i.id = $1 AND wm.user_id = $2
+        WHERE i.id = $1 AND wm.user_id = $2 AND i.archived_at IS NULL
         "#,
-    )
-    .bind(issue_id)
-    .bind(auth_user.id)
-    .fetch_optional(&state.pool)
-    .await
-    .map_err(AppError::DatabaseError)?
-    .ok_or_else(|| AppError::NotFound("Issue not found or access denied".into()))?;
+        )
+        .bind(issue_id)
+        .bind(auth_user.id)
+        .fetch_optional(&state.pool)
+        .await
+        .map_err(AppError::DatabaseError)?
+        .ok_or_else(|| AppError::NotFound("Issue not found or access denied".into()))?;
     let role = WorkspaceRole::parse(&membership)
         .ok_or_else(|| AppError::Internal("Unknown workspace role in database".into()))?;
     authorize_comment_creation(&role)?;
+    crate::domain::workspaces::configuration::permit(
+        &state.pool,
+        workspace_id,
+        &membership,
+        "edit_issues",
+    )
+    .await?;
 
     let mut tx = state.pool.begin().await?;
     let row = sqlx::query!(

@@ -88,7 +88,9 @@ fn build_test_router() -> axum::Router {
         cookie_domain: None,
         rate_limit_per_minute: 10_000,
         auth_rate_limit_per_minute: 10_000,
+        trust_proxy: false,
         backup_admin_user_id: None,
+        password_reset_workspace_id: None,
     };
     create_router(AppState::new(pool, config))
 }

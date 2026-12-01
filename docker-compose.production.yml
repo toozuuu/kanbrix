@@ -7,7 +7,17 @@ services:
       args:
         BASE_IMAGE: redis:7.4.12-alpine
     restart: unless-stopped
-    command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    command:
+      - sh
+      - -c
+      - 'if [ -n "$$REDIS_PASSWORD" ]; then exec redis-server --maxmemory 64mb --maxmemory-policy allkeys-lru --requirepass "$$REDIS_PASSWORD"; else exec redis-server --maxmemory 64mb --maxmemory-policy allkeys-lru; fi'
+    healthcheck:
+      test: ["CMD-SHELL", 'if [ -n "$$REDIS_PASSWORD" ]; then REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG; else redis-cli ping | grep -q PONG; fi']
+      interval: 5s
+      timeout: 3s
+      retries: 5
   postgres:
     build:
       context: .
@@ -35,11 +45,13 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       APP_ENV: production
       SERVER_HOST: 0.0.0.0
       KANBRIX_WEBHOOK_DESTINATIONS: ${KANBRIX_WEBHOOK_DESTINATIONS:-}
-      REDIS_URL: redis://redis:6379/
+      REDIS_URL: ${REDIS_URL:-redis://${REDIS_PASSWORD:+:${REDIS_PASSWORD}@}redis:6379/}
       SERVER_PORT: 8080
       CLIENT_ORIGIN: ${SITE_URL:?Set the public HTTPS origin}
       COOKIE_SECURE: "true"
@@ -76,7 +88,12 @@ services:
         condition: service_healthy
         restart: true
     ports:
-      - "127.0.0.1:5173:80"
+      - "127.0.0.1:5173:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
 
   mcp:
     extends:

@@ -124,6 +124,8 @@ const VideoNode = Node.create({
   },
 });
 
+const MAX_INLINE_MEDIA_BYTES = 10 * 1024 * 1024;
+
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -154,6 +156,7 @@ export default function RichText({
   const [linkOpen, setLinkOpen] = useState(false);
   const [htmlSource, setHtmlSource] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
+  const [uploadError, setUploadError] = useState("");
   const [mentionChoice, setMentionChoice] = useState<{ key: string; index: number } | null>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
@@ -462,6 +465,11 @@ export default function RichText({
           )}
         </>
       )}
+      {uploadError && (
+        <p role="alert" className="border-t border-destructive/30 bg-destructive/10 px-3 py-1.5 text-xs text-destructive">
+          {uploadError}
+        </p>
+      )}
       {!compact && <div className="flex flex-wrap justify-between gap-2 border-t border-border px-3 py-2 text-xs text-muted-foreground">
         {htmlSource !== null && <span>Unsupported markup is removed from the saved draft.</span>}
         <span className="ms-auto tabular-nums">{state.words} {state.words === 1 ? "word" : "words"}</span>
@@ -476,8 +484,19 @@ export default function RichText({
           const file = e.target.files?.[0];
           e.target.value = "";
           if (!file) return;
-          const src = await readFileAsDataUrl(file);
-          editor.chain().focus().setImage({ src, alt: file.name }).run();
+          setUploadError("");
+          if (file.size > MAX_INLINE_MEDIA_BYTES) {
+            setUploadError("Image is too large. Maximum inline size is 10 MiB.");
+            return;
+          }
+          try {
+            const src = await readFileAsDataUrl(file);
+            if (!editor.isDestroyed) {
+              editor.chain().focus().setImage({ src, alt: file.name }).run();
+            }
+          } catch (err) {
+            setUploadError(err instanceof Error ? err.message : "Could not read image file.");
+          }
         }}
       />
       <input
@@ -490,8 +509,19 @@ export default function RichText({
           const file = e.target.files?.[0];
           e.target.value = "";
           if (!file) return;
-          const src = await readFileAsDataUrl(file);
-          editor.chain().focus().insertContent({ type: "video", attrs: { src } }).run();
+          setUploadError("");
+          if (file.size > MAX_INLINE_MEDIA_BYTES) {
+            setUploadError("Video is too large. Maximum inline size is 10 MiB.");
+            return;
+          }
+          try {
+            const src = await readFileAsDataUrl(file);
+            if (!editor.isDestroyed) {
+              editor.chain().focus().insertContent({ type: "video", attrs: { src } }).run();
+            }
+          } catch (err) {
+            setUploadError(err instanceof Error ? err.message : "Could not read video file.");
+          }
         }}
       />
       {linkOpen && (

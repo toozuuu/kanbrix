@@ -172,9 +172,32 @@ pub async fn remove(
     responses((status = 200, content_type = "image/*"))
 )]
 pub async fn download(
-    _user: AuthenticatedUser,
+    user: AuthenticatedUser,
+    State(state): State<AppState>,
     Path(user_id): Path<Uuid>,
 ) -> Result<Response, AppError> {
+    if user.id != user_id {
+        let shares_workspace: bool = sqlx::query_scalar(
+            r#"
+            SELECT EXISTS(
+                SELECT 1
+                FROM workspace_members a
+                JOIN workspace_members b ON a.workspace_id = b.workspace_id
+                WHERE a.user_id = $1 AND b.user_id = $2
+            )
+            "#,
+        )
+        .bind(user.id)
+        .bind(user_id)
+        .fetch_one(&state.pool)
+        .await
+        .map_err(AppError::DatabaseError)?;
+        if !shares_workspace {
+            return Err(AppError::Forbidden(
+                "You do not have access to this avatar".into(),
+            ));
+        }
+    }
     let data = match tokio::fs::read(avatar_path(user_id)).await {
         Ok(bytes) => bytes,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {

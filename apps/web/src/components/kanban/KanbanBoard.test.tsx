@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { KanbanBoard } from "./KanbanBoard";
 import type { Issue, IssueStatus } from "../../types";
@@ -60,11 +60,15 @@ describe("KanbanBoard drag-to-scroll", () => {
       new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 400 }),
       { pointerType: "mouse" },
     );
-    scroller.dispatchEvent(downEvent);
-    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 300 }));
+    act(() => {
+      scroller.dispatchEvent(downEvent);
+      window.dispatchEvent(new MouseEvent("pointermove", { clientX: 300 }));
+    });
     expect(scroller.scrollLeft).toBe(200);
 
-    window.dispatchEvent(new MouseEvent("pointerup"));
+    act(() => {
+      window.dispatchEvent(new MouseEvent("pointerup"));
+    });
   });
 
   it("does not pan when dragging from an issue card", () => {
@@ -89,10 +93,14 @@ describe("KanbanBoard drag-to-scroll", () => {
       new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 400 }),
       { pointerType: "mouse" },
     );
-    card.dispatchEvent(downEvent);
-    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 300 }));
+    act(() => {
+      card.dispatchEvent(downEvent);
+      window.dispatchEvent(new MouseEvent("pointermove", { clientX: 300 }));
+    });
     expect(scroller.scrollLeft).toBe(100);
 
-    window.dispatchEvent(new MouseEvent("pointerup"));
+    act(() => {
+      window.dispatchEvent(new MouseEvent("pointerup"));
+    });
   });
 });

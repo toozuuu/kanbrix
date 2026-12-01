@@ -1,4 +1,6 @@
 import { useRef, useState } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import ReactMarkdown from "react-markdown";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -29,6 +31,7 @@ import { SelectBox } from "../components/ui/SelectBox";
 import { ConfirmModal } from "../components/ui/ConfirmModal";
 import { useToast } from "../components/ui/Toast";
 import { Markdown, MarkdownEditor } from "../components/MarkdownEditor";
+import { isRichText, sanitizeRichText } from "../lib/richText";
 import { cn, formatRelativeTime } from "../lib/utils";
 
 export function ProjectDocsPage() {
@@ -271,16 +274,26 @@ export function ProjectDocsPage() {
     value
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;");
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
+  const renderExportHtml = (content: string) => {
+    const raw = content ?? "";
+    if (!raw.trim()) return "";
+    if (isRichText(raw)) return sanitizeRichText(raw);
+    return sanitizeRichText(renderToStaticMarkup(<ReactMarkdown skipHtml>{raw}</ReactMarkdown>));
+  };
 
   const handleExportWord = () => {
     if (!activeDoc) return;
     const escapedTitle = escapeHtml(activeDoc.title);
+    const bodyHtml = renderExportHtml(activeDoc.content);
     const wordHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
 <head><meta charset="utf-8" /><title>${escapedTitle}</title></head>
 <body>
 <h1>${escapedTitle}</h1>
-<div>${activeDoc.content}</div>
+<div>${bodyHtml}</div>
 </body>
 </html>`;
     downloadFile(
@@ -294,8 +307,11 @@ export function ProjectDocsPage() {
   const handleExportPdf = () => {
     if (!activeDoc) return;
     const escapedTitle = escapeHtml(activeDoc.title);
-    const printWin = window.open("", "_blank", "noopener,noreferrer");
+    const bodyHtml = renderExportHtml(activeDoc.content);
+    const printWin = window.open("", "_blank");
     if (printWin) {
+      printWin.opener = null;
+      printWin.document.open();
       printWin.document.write(`<!doctype html>
 <html lang="en">
 <head>
@@ -305,7 +321,7 @@ export function ProjectDocsPage() {
 </head>
 <body>
 <h1>${escapedTitle}</h1>
-<div>${activeDoc.content}</div>
+<div>${bodyHtml}</div>
 </body>
 </html>`);
       printWin.document.close();

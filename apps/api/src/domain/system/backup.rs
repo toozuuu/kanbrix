@@ -15,7 +15,6 @@ use sqlx::{
     PgPool, Postgres,
 };
 use std::path::PathBuf;
-use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 use uuid::Uuid;
 
@@ -248,7 +247,7 @@ async fn download_backup(
     Path(id): Path<Uuid>,
 ) -> Result<Response, AppError> {
     require_admin(&state, user.id)?;
-    let row: (String, String, String) = sqlx::query_as(
+    let row: (String, Option<String>, Option<String>) = sqlx::query_as(
         "SELECT status, filename, storage_key
          FROM system_backups
          WHERE id = $1",
@@ -263,14 +262,14 @@ async fn download_backup(
             "Backup is not ready to download".into(),
         ));
     }
+    let (Some(filename), Some(storage_key)) = (filename, storage_key) else {
+        return Err(AppError::NotFound("Backup file metadata missing".into()));
+    };
     let path = backup_root().join(storage_key);
-    let mut file = tokio::fs::File::open(&path)
+    let file = tokio::fs::File::open(&path)
         .await
         .map_err(|_| AppError::NotFound("Backup file missing".into()))?;
-    let mut data = Vec::new();
-    file.read_to_end(&mut data)
-        .await
-        .map_err(|e| AppError::Internal(format!("Could not read backup: {e}")))?;
+    let stream = tokio_util::io::ReaderStream::new(file);
     let encoded: String = filename.bytes().map(|b| format!("%{b:02X}")).collect();
     Ok((
         [
@@ -282,7 +281,7 @@ async fn download_backup(
             (header::CACHE_CONTROL, "private, no-store".into()),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff".into()),
         ],
-        Body::from(data),
+        Body::from_stream(stream),
     )
         .into_response())
 }
@@ -382,15 +381,24 @@ async fn build_backup_archive(
     let uploads_archive = work.join("uploads.tar.gz");
     let meta_path = work.join("meta.json");
 
-    let dump_status = Command::new("pg_dump")
+    let mut pg_dump = Command::new("pg_dump");
+    pg_dump
         .kill_on_drop(true)
         .arg("--format=custom")
         .arg("--no-owner")
         .arg("--no-acl")
         .arg("--file")
-        .arg(&dump_path)
-        .arg("--dbname")
-        .arg(database_url)
+        .arg(&dump_path);
+    if let Ok(mut parsed) = reqwest::Url::parse(database_url) {
+        if let Some(password) = parsed.password().map(str::to_owned) {
+            let _ = parsed.set_password(None);
+            pg_dump.env("PGPASSWORD", password);
+        }
+        pg_dump.arg("--dbname").arg(parsed.as_str());
+    } else {
+        pg_dump.arg("--dbname").arg(database_url);
+    }
+    let dump_status = pg_dump
         .status()
         .await
         .map_err(|e| {

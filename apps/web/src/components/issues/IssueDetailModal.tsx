@@ -631,7 +631,7 @@ export function IssueDetailModal({
             >
               <div className="mb-1 flex items-center justify-between gap-2 px-0.5">
                 <h3 className="text-sm font-semibold text-foreground">{"Issue details"}</h3>
-                {!draft && (
+                {!draft && canEditIssues && (
                   <button
                     type="button"
                     onClick={startEditing}

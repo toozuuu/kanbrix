@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { User } from "../types";
-import { api } from "../lib/api";
+import { api, onUnauthorized } from "../lib/api";
 import { workspaceSelectionKey } from "../lib/workspaceSelection";
 
 type AuthContextType = {
@@ -15,6 +16,7 @@ type AuthContextType = {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const sessionVersion = useRef(0);
@@ -35,15 +37,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     refreshUser();
   }, []);
 
+  useEffect(() => {
+    return onUnauthorized(() => {
+      queryClient.clear();
+      updateSession(null);
+    });
+  }, [queryClient]);
+
   const login = async (email: string, password: string, invitationToken?: string) => {
     const res = await api.auth.login({ email, password, invitation_token: invitationToken });
     if (res.joined_workspace_id) localStorage.setItem(workspaceSelectionKey(res.user.id), res.joined_workspace_id);
+    queryClient.clear();
     updateSession(res.user);
   };
 
   const register = async (name: string, email: string, password: string, invitationToken?: string) => {
     const res = await api.auth.register({ name, email, password, invitation_token: invitationToken });
     if (res.joined_workspace_id) localStorage.setItem(workspaceSelectionKey(res.user.id), res.joined_workspace_id);
+    queryClient.clear();
     updateSession(res.user);
   };
 
@@ -51,6 +62,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await api.auth.logout();
     } finally {
+      queryClient.clear();
       updateSession(null);
     }
   };

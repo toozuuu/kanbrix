@@ -17,14 +17,17 @@ ENV SITE_URL=$SITE_URL
 RUN --mount=type=cache,id=kanbrix-npm-cache,target=/root/.npm,sharing=locked \
     npm run build
 
-FROM nginx:alpine
+FROM nginxinc/nginx-unprivileged:1.27-alpine
 
+USER root
 RUN --mount=type=bind,source=deploy/upgrade-alpine-openssl.sh,target=/tmp/upgrade-openssl.sh \
     sh /tmp/upgrade-openssl.sh
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
 
-EXPOSE 80
+USER 101
+
+EXPOSE 8080
 
 CMD ["nginx", "-g", "daemon off;"]

@@ -265,7 +265,7 @@ function GitTransitions({ base, statuses }: { base: string; statuses: {id: strin
   const [saving, setSaving] = useState(false);
   const { toast } = useToast();
   const rules = draft ?? query.data;
-  if (!rules) return <p>{query.isError ? "Could not load Git transitions." : "Loading Git transitions…"}</p>;
+  if (!rules) return <p>{query.isError ? "Could not load Git transitions." : "Loading Git transitionsâ€¦"}</p>;
   async function save() {
     setSaving(true);
     try {

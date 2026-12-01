@@ -50,7 +50,7 @@ pub async fn list(
     let cutoff = today
         .checked_add_days(Days::new(7))
         .ok_or_else(|| AppError::ValidationError("Invalid deadline date".into()))?;
-    let row = sqlx::query!(
+    let row: Option<(sqlx::types::Json<Vec<ProjectDeadline>>, i64)> = sqlx::query_as(
         r#"
         WITH allowed_project AS (
             SELECT p.id, p.project_key
@@ -63,30 +63,32 @@ pub async fn list(
             FROM allowed_project p
             JOIN issues i ON i.project_id = p.id
             JOIN issue_statuses s ON s.id = i.status_id
-            WHERE i.archived_at IS NULL AND s.category <> 'Done'
+            WHERE i.archived_at IS NULL
+              AND workflow_category_bucket(p.id, s.category) <> 'Done'
               AND i.due_date < $3
               AND (NOT $5::boolean OR i.assignee_id = $2)
         )
         SELECT coalesce((
                    SELECT jsonb_agg(to_jsonb(page) ORDER BY page.due_date, page.id)
                    FROM (SELECT * FROM matching ORDER BY due_date, id LIMIT 20) page
-               ), '[]'::jsonb) AS "items!: sqlx::types::Json<Vec<ProjectDeadline>>",
-               (SELECT count(*) FROM matching WHERE due_date < $4) AS "overdue_count!"
+               ), '[]'::jsonb) AS items,
+               (SELECT count(*) FROM matching WHERE due_date < $4) AS overdue_count
         FROM allowed_project
         "#,
-        project_id,
-        user.id,
-        cutoff,
-        today,
-        filters.only_mine,
     )
+    .bind(project_id)
+    .bind(user.id)
+    .bind(cutoff)
+    .bind(today)
+    .bind(filters.only_mine)
     .fetch_optional(&state.pool)
     .await
-    .map_err(AppError::DatabaseError)?
-    .ok_or_else(|| AppError::NotFound("Project not found".into()))?;
+    .map_err(AppError::DatabaseError)?;
 
+    let (items, overdue_count) =
+        row.ok_or_else(|| AppError::NotFound("Project not found".into()))?;
     Ok(Json(ProjectDeadlines {
-        items: row.items.0,
-        overdue_count: row.overdue_count,
+        items: items.0,
+        overdue_count,
     }))
 }

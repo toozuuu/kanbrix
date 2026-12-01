@@ -69,14 +69,44 @@ pub async fn list_project_issues(
 
     let search_term = filters.search.as_ref().map(|s| s.trim().to_lowercase());
 
-    let rows = sqlx::query!(
+    #[derive(sqlx::FromRow)]
+    struct ProjectIssueRow {
+        id: Uuid,
+        project_id: Uuid,
+        project_key: String,
+        issue_number: i32,
+        title: String,
+        description: Option<String>,
+        r#type: String,
+        priority: String,
+        status_id: Uuid,
+        status_name: String,
+        status_category: String,
+        assignee_id: Option<Uuid>,
+        assignee_name: Option<String>,
+        assignee_avatar_url: Option<String>,
+        reporter_id: Uuid,
+        reporter_name: String,
+        reporter_avatar_url: Option<String>,
+        custom_values: serde_json::Value,
+        parent_issue_id: Option<Uuid>,
+        sprint_id: Option<Uuid>,
+        story_points: Option<i32>,
+        position: f64,
+        due_date: Option<chrono::DateTime<chrono::Utc>>,
+        created_at: chrono::DateTime<chrono::Utc>,
+        updated_at: chrono::DateTime<chrono::Utc>,
+    }
+
+    let limit = filters.limit.map(|limit| limit.clamp(1, 101)).unwrap_or(500);
+    let rows = sqlx::query_as::<_, ProjectIssueRow>(
         r#"
         SELECT i.id, i.project_id, p.project_key, i.issue_number, i.title, i.description,
-               i.type, i.priority, i.status_id, s.name as status_name, s.category as status_category,
-               i.assignee_id, u_assignee.name as "assignee_name?",
-               u_assignee.avatar_url as "assignee_avatar_url?",
-               i.reporter_id, u_reporter.name as reporter_name,
-               u_reporter.avatar_url as "reporter_avatar_url?",
+               i.type, i.priority, i.status_id, s.name AS status_name, s.category AS status_category,
+               i.assignee_id, u_assignee.name AS assignee_name,
+               u_assignee.avatar_url AS assignee_avatar_url,
+               i.reporter_id, u_reporter.name AS reporter_name,
+               u_reporter.avatar_url AS reporter_avatar_url,
                i.custom_values, i.parent_issue_id, i.sprint_id, i.story_points, i.position, i.due_date,
                i.created_at, i.updated_at
         FROM issues i
@@ -97,7 +127,7 @@ pub async fn list_project_issues(
                 strpos(LOWER(CONCAT(p.project_key, '-', i.issue_number)), $7) > 0
           ))
           AND (NOT $8::boolean OR i.assignee_id IS NULL)
-          AND ($9::timestamptz IS NULL OR (s.category <> 'Done' AND i.due_date < $9))
+          AND ($9::timestamptz IS NULL OR (workflow_category_bucket(i.project_id, s.category) <> 'Done' AND i.due_date < $9))
           AND (($10::text IS NULL OR $11::text IS NULL) OR (i.custom_values->>$10)=$11 OR (jsonb_typeof(i.custom_values->$10)='array' AND (i.custom_values->$10) ? $11))
           AND ($12::boolean IS NOT TRUE OR i.updated_at >= CURRENT_TIMESTAMP - INTERVAL '24 hours')
           AND ($15::uuid IS NULL OR EXISTS (
@@ -106,28 +136,28 @@ pub async fn list_project_issues(
           AND ($16::uuid[] IS NULL OR $16 <@ ARRAY(
               SELECT il.label_id FROM issue_labels il WHERE il.issue_id = i.id
           ))
-          AND (NOT $17::boolean OR s.category <> 'Done')
+          AND (NOT $17::boolean OR workflow_category_bucket(i.project_id, s.category) <> 'Done')
         ORDER BY i.position, i.created_at, i.id
         LIMIT $13 OFFSET $14
         "#,
-        project_id,
-        filters.status_id,
-        filters.assignee_id,
-        filters.r#type,
-        filters.priority,
-        filters.sprint_id,
-        search_term,
-        filters.unassigned.unwrap_or(false),
-        filters.due_before,
-        filters.field_id,
-        filters.field_value,
-        filters.recently_updated.unwrap_or(false),
-        filters.limit.map(|limit| limit.clamp(1, 101)),
-        filters.offset.unwrap_or(0).max(0),
-        filters.label_id,
-        filters.label_ids.as_deref(),
-        filters.open_only.unwrap_or(false),
     )
+    .bind(project_id)
+    .bind(filters.status_id)
+    .bind(filters.assignee_id)
+    .bind(&filters.r#type)
+    .bind(&filters.priority)
+    .bind(filters.sprint_id)
+    .bind(&search_term)
+    .bind(filters.unassigned.unwrap_or(false))
+    .bind(filters.due_before)
+    .bind(&filters.field_id)
+    .bind(&filters.field_value)
+    .bind(filters.recently_updated.unwrap_or(false))
+    .bind(limit)
+    .bind(filters.offset.unwrap_or(0).max(0))
+    .bind(filters.label_id)
+    .bind(filters.label_ids.as_deref())
+    .bind(filters.open_only.unwrap_or(false))
     .fetch_all(&state.pool)
     .await
     .map_err(AppError::DatabaseError)?;
@@ -607,17 +637,17 @@ pub async fn update_issue(
         .map_err(|e| AppError::ValidationError(e.to_string()))?;
 
     // Check workspace membership
-    let existing = sqlx::query!(
+    let (workspace_id, role): (Uuid, String) = sqlx::query_as(
         r#"
         SELECT p.workspace_id, wm.role
         FROM issues i
         JOIN projects p ON i.project_id = p.id
         JOIN workspace_members wm ON p.workspace_id = wm.workspace_id
-        WHERE i.id = $1 AND wm.user_id = $2
+        WHERE i.id = $1 AND wm.user_id = $2 AND i.archived_at IS NULL
         "#,
-        issue_id,
-        auth_user.id
     )
+    .bind(issue_id)
+    .bind(auth_user.id)
     .fetch_optional(&state.pool)
     .await
     .map_err(AppError::DatabaseError)?
@@ -625,12 +655,12 @@ pub async fn update_issue(
 
     crate::domain::workspaces::configuration::permit(
         &state.pool,
-        existing.workspace_id,
-        &existing.role,
+        workspace_id,
+        &role,
         "edit_issues",
     )
     .await?;
-    if existing.role == "Viewer" {
+    if role == "Viewer" {
         return Err(AppError::Forbidden("Viewers cannot edit issues".into()));
     }
 
@@ -735,7 +765,7 @@ pub async fn update_issue(
         INSERT INTO activity_logs (workspace_id, actor_id, entity_type, entity_id, action, metadata)
         VALUES ($1, $2, 'issue', $3, 'updated', $4)
         "#,
-        existing.workspace_id,
+        workspace_id,
         auth_user.id,
         issue_id,
         audit_meta
@@ -749,7 +779,7 @@ pub async fn update_issue(
         crate::domain::labels::handlers::replace_issue_labels(
             &mut tx,
             issue_id,
-            existing.workspace_id,
+            workspace_id,
             &label_ids,
             true,
         )
@@ -782,17 +812,17 @@ pub async fn reorder_issue(
     State(state): State<AppState>,
     Json(payload): Json<ReorderIssueRequest>,
 ) -> Result<StatusCode, AppError> {
-    let existing = sqlx::query!(
+    let (workspace_id, role): (Uuid, String) = sqlx::query_as(
         r#"
         SELECT p.workspace_id, wm.role
         FROM issues i
         JOIN projects p ON i.project_id = p.id
         JOIN workspace_members wm ON p.workspace_id = wm.workspace_id
-        WHERE i.id = $1 AND wm.user_id = $2
+        WHERE i.id = $1 AND wm.user_id = $2 AND i.archived_at IS NULL
         "#,
-        issue_id,
-        auth_user.id
     )
+    .bind(issue_id)
+    .bind(auth_user.id)
     .fetch_optional(&state.pool)
     .await
     .map_err(AppError::DatabaseError)?
@@ -800,12 +830,12 @@ pub async fn reorder_issue(
 
     crate::domain::workspaces::configuration::permit(
         &state.pool,
-        existing.workspace_id,
-        &existing.role,
+        workspace_id,
+        &role,
         "edit_issues",
     )
     .await?;
-    if existing.role == "Viewer" {
+    if role == "Viewer" {
         return Err(AppError::Forbidden("Viewers cannot move issues".into()));
     }
 
@@ -891,8 +921,8 @@ pub async fn issue_counts(
     let counts = sqlx::query_as::<_, IssueCounts>(
         "SELECT count(i.id) AS total,
                 count(*) FILTER (WHERE i.assignee_id = $2) AS assigned,
-                count(*) FILTER (WHERE s.category = 'InProgress') AS in_progress,
-                count(*) FILTER (WHERE s.category = 'Done') AS completed,
+                count(*) FILTER (WHERE workflow_category_bucket(p.id, s.category) = 'InProgress') AS in_progress,
+                count(*) FILTER (WHERE workflow_category_bucket(p.id, s.category) = 'Done') AS completed,
                 (SELECT coalesce(jsonb_agg(bucket ORDER BY bucket.count DESC, bucket.name, bucket.id), '[]'::jsonb)
                  FROM (
                      SELECT work.assignee_id AS id, coalesce(u.name, 'Unassigned') AS name, count(*) AS count, coalesce(sum(work.story_points), 0) AS points,
@@ -900,7 +930,7 @@ pub async fn issue_counts(
                      FROM issues work
                      JOIN issue_statuses stage ON stage.id = work.status_id
                      LEFT JOIN users u ON u.id = work.assignee_id
-                     WHERE work.project_id = p.id AND work.archived_at IS NULL AND stage.category <> 'Done'
+                     WHERE work.project_id = p.id AND work.archived_at IS NULL AND workflow_category_bucket(p.id, stage.category) <> 'Done'
                        AND ($3::uuid IS NULL OR work.sprint_id = $3)
                      GROUP BY work.assignee_id, u.name
                  ) bucket) AS workload

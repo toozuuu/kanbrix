@@ -69,15 +69,35 @@ export function createOAuthMcpServer(settings: Settings) {
   const challenge = (error?: "invalid_token" | "insufficient_scope", scope = readScope) =>
     `Bearer resource_metadata="${metadata.href}", scope="${scope}"${error ? `, error="${error}"` : ""}`;
 
+  const corsAllowHeaders = "Authorization, Content-Type, Mcp-Session-Id, Last-Event-ID";
+  const corsExposeHeaders = "WWW-Authenticate, Mcp-Session-Id";
+
   async function handle(request: IncomingMessage, response: ServerResponse) {
     const origin = request.headers.origin;
+    response.setHeader("Vary", "Origin");
     if (origin && !allowedOrigins.has(origin)) {
       return json(response, 403, { error: "Unrecognized request origin." });
     }
+    if (origin) {
+      response.setHeader("Access-Control-Allow-Origin", origin);
+      response.setHeader("Access-Control-Expose-Headers", corsExposeHeaders);
+    }
+
+    const isMetadataPath = request.url === metadataPath || request.url === rootMetadataPath;
+    const isMcpPath = request.url === settings.resource.pathname;
+
+    if (request.method === "OPTIONS" && (isMcpPath || (oauthEnabled && isMetadataPath))) {
+      response.setHeader("Access-Control-Allow-Methods", isMcpPath ? "POST, OPTIONS" : "GET, OPTIONS");
+      response.setHeader("Access-Control-Allow-Headers", corsAllowHeaders);
+      response.writeHead(204);
+      response.end();
+      return;
+    }
+
     if (request.method === "GET" && (request.url === "/health" || request.url === "/ready")) {
       return json(response, 200, { status: "ok" });
     }
-    if (oauthEnabled && request.method === "GET" && (request.url === metadataPath || request.url === rootMetadataPath)) {
+    if (oauthEnabled && request.method === "GET" && isMetadataPath) {
       return json(response, 200, {
         resource: settings.resource.href,
         authorization_servers: [settings.issuer!],
@@ -85,11 +105,11 @@ export function createOAuthMcpServer(settings: Settings) {
         bearer_methods_supported: ["header"],
       });
     }
-    if (request.url !== settings.resource.pathname) {
+    if (!isMcpPath) {
       return json(response, 404, { error: "Not found." });
     }
     if (request.method !== "POST") {
-      response.setHeader("Allow", "POST");
+      response.setHeader("Allow", "POST, OPTIONS");
       return json(response, 405, { error: "This endpoint uses stateless MCP over HTTP POST." });
     }
 

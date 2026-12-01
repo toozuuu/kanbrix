@@ -127,6 +127,13 @@ pub async fn preview(
     if !role.can_manage_workspace() {
         return Err(AppError::Forbidden("Administrator access required".into()));
     }
+    crate::domain::workspaces::configuration::permit(
+        &state.pool,
+        ws,
+        role.to_str(),
+        "manage_integrations",
+    )
+    .await?;
 
     let token = req.token.trim();
     let target = req.target.trim();
@@ -860,6 +867,13 @@ pub async fn import_project(
     if !role.can_manage_workspace() {
         return Err(AppError::Forbidden("Administrator access required".into()));
     }
+    crate::domain::workspaces::configuration::permit(
+        &state.pool,
+        ws,
+        role.to_str(),
+        "manage_integrations",
+    )
+    .await?;
 
     let project_name = req.project_name.trim();
     if project_name.is_empty() {
@@ -890,12 +904,12 @@ pub async fn import_project(
             .await
             .map_err(AppError::DatabaseError)?
             .ok_or_else(|| AppError::NotFound("Target project not found in workspace".into()))?;
+        if archived {
+            return Err(AppError::NotFound(
+                "The destination project was archived.".into(),
+            ));
+        }
         if let Some(mapping) = &req.status_mapping {
-            if archived {
-                return Err(AppError::NotFound(
-                    "The destination project was archived.".into(),
-                ));
-            }
             if mapping.workflow_revision != revision {
                 return Err(AppError::Conflict(
                     "The destination workflow changed. Review the status mappings and try again."

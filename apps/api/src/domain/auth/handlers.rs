@@ -26,10 +26,13 @@ pub async fn register(
         .validate()
         .map_err(|e| AppError::ValidationError(e.to_string()))?;
 
-    let existing = sqlx::query!("SELECT id FROM users WHERE email = $1", payload.email)
-        .fetch_optional(&state.pool)
-        .await
-        .map_err(AppError::DatabaseError)?;
+    let email = payload.email.trim().to_ascii_lowercase();
+    let existing: Option<uuid::Uuid> =
+        sqlx::query_scalar("SELECT id FROM users WHERE lower(email) = $1")
+            .bind(&email)
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(AppError::DatabaseError)?;
 
     if existing.is_some() {
         return Err(AppError::Conflict(
@@ -49,7 +52,7 @@ pub async fn register(
         RETURNING id, name, email, avatar_url, created_at
         "#,
         payload.name,
-        payload.email,
+        email,
         password_hash
     )
     .fetch_one(&mut *tx)
@@ -169,14 +172,15 @@ pub async fn login(
         .map_err(|e| AppError::ValidationError(e.to_string()))?;
 
     // Runtime query: `password_hash` is NULL for SSO-only users.
+    let email = payload.email.trim().to_ascii_lowercase();
     let user = sqlx::query_as::<_, LoginRow>(
         r#"
         SELECT id, name, email, password_hash, avatar_url, created_at
         FROM users
-        WHERE email = $1
+        WHERE lower(email) = $1
         "#,
     )
-    .bind(&payload.email)
+    .bind(&email)
     .fetch_optional(&state.pool)
     .await
     .map_err(AppError::DatabaseError)?
@@ -282,7 +286,7 @@ pub async fn logout(
     let mut updated_jar = jar;
     for name in [SESSION_COOKIE_NAME, LEGACY_SESSION_COOKIE_NAME] {
         let mut removal_cookie = Cookie::new(name, "");
-        removal_cookie.set_path("/");
+        configure_session_cookie(&mut removal_cookie, &state.config);
         removal_cookie.set_max_age(time::Duration::seconds(0));
         updated_jar = updated_jar.add(removal_cookie);
     }

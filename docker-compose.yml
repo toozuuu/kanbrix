@@ -7,6 +7,11 @@ services:
         BASE_IMAGE: redis:7.4.12-alpine
     restart: unless-stopped
     command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
   postgres:
     build:
       context: .
@@ -18,7 +23,7 @@ services:
     environment:
       POSTGRES_DB: kanbrix
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgrespassword
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgrespassword}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
@@ -40,6 +45,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       APP_ENV: development
       SERVER_HOST: 0.0.0.0
@@ -49,7 +56,7 @@ services:
       CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:5173}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-2000}
       AUTH_RATE_LIMIT_PER_MINUTE: ${AUTH_RATE_LIMIT_PER_MINUTE:-120}
-      DATABASE_URL: postgres://postgres:postgrespassword@postgres:5432/kanbrix
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgrespassword}@postgres:5432/kanbrix
       STORAGE_BACKEND: local
       STORAGE_LOCAL_PATH: /app/uploads
       BACKUP_LOCAL_PATH: /app/backups
@@ -85,10 +92,10 @@ services:
         condition: service_healthy
         restart: true
     ports:
-      - "127.0.0.1:5173:80"
-      - "[::1]:5173:80"
+      - "127.0.0.1:5173:8080"
+      - "[::1]:5173:8080"
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
       interval: 5s
       timeout: 3s
       retries: 6

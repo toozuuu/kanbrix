@@ -372,15 +372,14 @@ async fn process_one(pool: &sqlx::PgPool, client: &reqwest::Client) -> Result<bo
         .bind((depth + 1).to_string())
         .execute(&mut *tx)
         .await?;
+    // Collect outbound webhooks and deliver them only after committing the DB transaction
+    // so slow HTTP/DNS I/O never holds a connection or deadlocks the pool.
+    let mut pending_webhooks: Vec<(Uuid, String, Value)> = Vec::new();
     for (rule_id, rule_name, action, config) in rules {
         let cfg_str = |k: &str| config.get(k).and_then(Value::as_str).map(str::to_owned);
         match action.as_str() {
             "webhook" => {
                 let Some(name) = cfg_str("destination") else {
-                    continue;
-                };
-                let Some(dest) = webhooks::resolve(pool, ws, &name).await? else {
-                    tracing::warn!("Automation rule {rule_id}: destination '{name}' unavailable");
                     continue;
                 };
                 let payload = json!({
@@ -392,10 +391,7 @@ async fn process_one(pool: &sqlx::PgPool, client: &reqwest::Client) -> Result<bo
                     "status_id": to_status,
                     "from_status_id": from_status,
                 });
-                let headers = [("X-Kanbrix-Automation-Rule", rule_id.to_string())];
-                if !webhooks::send(client, &dest, &headers, &payload).await {
-                    tracing::warn!("Automation rule {rule_id}: webhook delivery failed");
-                }
+                pending_webhooks.push((rule_id, name, payload));
             }
             "set_status" => {
                 let Some(target) = cfg_str("status") else {
@@ -441,6 +437,17 @@ async fn process_one(pool: &sqlx::PgPool, client: &reqwest::Client) -> Result<bo
         }
     }
     tx.commit().await?;
+
+    for (rule_id, name, payload) in pending_webhooks {
+        let Some(dest) = webhooks::resolve(pool, ws, &name).await? else {
+            tracing::warn!("Automation rule {rule_id}: destination '{name}' unavailable");
+            continue;
+        };
+        let headers = [("X-Kanbrix-Automation-Rule", rule_id.to_string())];
+        if !webhooks::send(client, &dest, &headers, &payload).await {
+            tracing::warn!("Automation rule {rule_id}: webhook delivery failed");
+        }
+    }
     Ok(true)
 }
 

@@ -3,7 +3,7 @@ import { SelectBox } from "../components/ui/SelectBox";
 import {useLiveBoard} from "../context/useLiveBoard";
 import { useIssueForm } from "../context/useIssueForm";
 import { useConfiguration } from "../context/useConfiguration";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCalendar } from "./PersonalSettings";
@@ -199,12 +199,26 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
     queryKey: ["board-issues", user?.id, projectId, statusId, filters, page],
     queryFn: () => api.issues.list(projectId!, { ...filters, status_id: statusId, limit: pageSize + 1, offset: page * pageSize }),
   })) });
-  const rawIssues = Array.from(new Map(queries.flatMap(q => (q.data ?? []).slice(0, pageSize)).map(i => [i.id, i])).values());
-  const issues = needsClientAssigneeFilter
-    ? rawIssues.filter((issue) =>
-        issue.assignee_id ? selectedAssignees.includes(issue.assignee_id) : includeUnassigned,
-      )
-    : rawIssues;
+  const queryDataList = queries.map(q => q.data);
+  const prevQueryDataRef = useRef(queryDataList);
+  if (
+    prevQueryDataRef.current.length !== queryDataList.length ||
+    prevQueryDataRef.current.some((data, index) => data !== queryDataList[index])
+  ) {
+    prevQueryDataRef.current = queryDataList;
+  }
+  const stableQueryData = prevQueryDataRef.current;
+
+  const issues = useMemo(() => {
+    const rawIssues = Array.from(
+      new Map(stableQueryData.flatMap(data => (data ?? []).slice(0, pageSize)).map(i => [i.id, i])).values(),
+    );
+    return needsClientAssigneeFilter
+      ? rawIssues.filter((issue) =>
+          issue.assignee_id ? selectedAssignees.includes(issue.assignee_id) : includeUnassigned,
+        )
+      : rawIssues;
+  }, [stableQueryData, needsClientAssigneeFilter, assigneesParam, includeUnassigned]);
   const nextPositions = new Map<string, number>();
   const loadingMore = new Set<string>();
   pages.forEach(({ statusId, page }, index) => {

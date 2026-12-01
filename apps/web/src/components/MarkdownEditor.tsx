@@ -133,6 +133,7 @@ function DocsMarkdownEditor({
 }) {
   const [mode, setMode] = useState<DocsEditorMode>(() => initialDocsMode(value, defaultMode));
   const [markdownPreview, setMarkdownPreview] = useState(false);
+  const [htmlSession, setHtmlSession] = useState(0);
   const rich = isRichText(value);
   const htmlForSource = useMemo(() => (rich ? sanitizeRichText(value) : markdownToHtml(value)), [rich, value]);
 
@@ -147,6 +148,7 @@ function DocsMarkdownEditor({
     if ((next === "visual" || next === "html") && value.trim() && !isRichText(value)) {
       onChange(markdownToHtml(value));
     }
+    if (next === "html") setHtmlSession((prev) => prev + 1);
     if (next === "markdown") setMarkdownPreview(false);
     setMode(next);
   }
@@ -204,7 +206,7 @@ function DocsMarkdownEditor({
         <div className="overflow-hidden rounded-xl border border-input bg-card">
           <Suspense fallback={<ProjectSpinner size="sm" message="Loading HTML editor…" className="px-3" />}>
             <HtmlSourceEditor
-              key={`html-${htmlForSource.slice(0, 32)}`}
+              key={`html-${htmlSession}`}
               initialContent={htmlForSource}
               onChange={(next) => onChange(sanitizeRichText(next))}
             />

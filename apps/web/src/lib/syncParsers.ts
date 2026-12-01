@@ -181,7 +181,8 @@ export function issuesToCsv(
     labels?: { name: string }[];
   }[],
 ): string {
-  const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+  const sanitizeCsvCell = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
+  const esc = (v: string) => `"${sanitizeCsvCell(v).replace(/"/g, '""')}"`;
   const lines = [
     ["identifier", "title", "description", "type", "priority", "status", "labels"].join(","),
     ...issues.map((i) =>

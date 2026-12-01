@@ -244,12 +244,12 @@ pub async fn complete_sprint(
     .execute(&mut *tx)
     .await?;
     if changed.rows_affected() > 0 {
-        sqlx::query!(
+        sqlx::query(
             "UPDATE issues i SET sprint_id = NULL, updated_at = NOW()
             FROM issue_statuses s WHERE i.status_id = s.id AND i.sprint_id = $1
-            AND s.category <> 'Done' AND i.archived_at IS NULL",
-            sprint_id
+            AND workflow_category_bucket(i.project_id, s.category) <> 'Done' AND i.archived_at IS NULL",
         )
+        .bind(sprint_id)
         .execute(&mut *tx)
         .await?;
     }

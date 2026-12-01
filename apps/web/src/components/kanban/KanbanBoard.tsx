@@ -55,10 +55,15 @@ export function KanbanBoard({
   const [isPanning, setIsPanning] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const panCleanupRef = useRef<(() => void) | null>(null);
+  const inFlightMovesRef = useRef(new Map<string, Issue>());
   const { toast } = useToast();
 
   React.useEffect(() => {
-    setIssues(initialIssues);
+    if (inFlightMovesRef.current.size === 0) {
+      setIssues(initialIssues);
+      return;
+    }
+    setIssues(initialIssues.map((item) => inFlightMovesRef.current.get(item.id) ?? item));
   }, [initialIssues]);
 
   useEffect(() => {
@@ -167,18 +172,27 @@ export function KanbanBoard({
       ? (after === undefined ? 1000 : after - 1000)
       : (after === undefined ? before + 1000 : (before + after) / 2);
     const currentStatusId = status.id;
-    setIssues((prev) => prev.map((item) => item.id === activeId
-      ? { ...item, status_id: status.id, status_name: status.name, status_category: status.category, position: newPosition }
-      : item));
+    const previousIssue = issue;
+    const optimisticIssue: Issue = {
+      ...issue,
+      status_id: status.id,
+      status_name: status.name,
+      status_category: status.category,
+      position: newPosition,
+    };
+    inFlightMovesRef.current.set(issue.id, optimisticIssue);
+    setIssues((prev) => prev.map((item) => (item.id === activeId ? optimisticIssue : item)));
 
     try {
       await api.issues.reorder(issue.id, {
         status_id: currentStatusId,
         position: newPosition,
       });
+      inFlightMovesRef.current.delete(issue.id);
       onRefresh();
     } catch (error) {
-      setIssues(initialIssues);
+      inFlightMovesRef.current.delete(issue.id);
+      setIssues((prev) => prev.map((item) => (item.id === issue.id ? previousIssue : item)));
       toast(error instanceof Error ? error.message : "Could not move issue.", "error");
       onRefresh(); // rollback to server state
     }

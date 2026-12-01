@@ -81,22 +81,9 @@ pub async fn request_reset(
             "Reset your Kanbrix password using this link (expires in 1 hour):\n\n{reset_url}\n\nIf you did not request this, you can ignore this email."
         );
 
-        let workspace_id: Option<uuid::Uuid> = sqlx::query_scalar(
-            r#"
-            SELECT w.id
-            FROM workspaces w
-            JOIN workspace_members m ON m.workspace_id = w.id AND m.user_id = $1
-            JOIN workspace_email_settings e ON e.workspace_id = w.id
-            WHERE e.enabled AND e.api_key IS NOT NULL AND e.api_key <> ''
-            ORDER BY CASE WHEN m.role = 'Owner' THEN 0 ELSE 1 END, w.created_at
-            LIMIT 1
-            "#,
-        )
-        .bind(user.0)
-        .fetch_optional(&state.pool)
-        .await?;
-
-        if let Some(ws) = workspace_id {
+        // Only send password reset emails through an operator-configured workspace mailer
+        // so tenant/workspace admins cannot intercept reset tokens for shared users.
+        if let Some(ws) = state.config.password_reset_workspace_id {
             match send_workspace_email(
                 &state.pool,
                 ws,
@@ -112,6 +99,10 @@ pub async fn request_reset(
             }
         } else if !state.config.app_env.eq_ignore_ascii_case("production") {
             tracing::info!("password reset link for {}: {reset_url}", user.1);
+        } else {
+            tracing::warn!(
+                "password reset requested but KANBRIX_PASSWORD_RESET_WORKSPACE_ID is not configured"
+            );
         }
     }
 
@@ -155,13 +146,24 @@ pub async fn confirm_reset(
     let password_hash = password_work(move || hash_password(&password)).await?;
 
     let mut tx = state.pool.begin().await?;
+    let consumed = sqlx::query(
+        r#"
+        UPDATE password_reset_tokens
+        SET used_at = NOW()
+        WHERE id = $1 AND used_at IS NULL AND expires_at > NOW()
+        "#,
+    )
+    .bind(reset_id)
+    .execute(&mut *tx)
+    .await?;
+    if consumed.rows_affected() != 1 {
+        return Err(AppError::BadRequest(
+            "Reset link is invalid or has expired".into(),
+        ));
+    }
     sqlx::query("UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2")
         .bind(&password_hash)
         .bind(user_id)
-        .execute(&mut *tx)
-        .await?;
-    sqlx::query("UPDATE password_reset_tokens SET used_at = NOW() WHERE id = $1")
-        .bind(reset_id)
         .execute(&mut *tx)
         .await?;
     sqlx::query("UPDATE sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL")

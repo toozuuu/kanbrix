@@ -176,3 +176,56 @@ test("supports direct PAT Bearer auth without OAuth when allowDirectPat is enabl
   const listed = await client.callTool({ name: "kanbrix_list_projects", arguments: {} });
   assert.equal(listed.structuredContent.projects[0].project_key, "CORE");
 });
+
+test("handles CORS headers and OPTIONS preflight on /mcp and OAuth metadata endpoints", async t => {
+  const { origin } = await fixture(t);
+  const allowedOrigin = "https://claude.ai";
+
+  const mcpPreflight = await fetch(origin + "/mcp", {
+    method: "OPTIONS",
+    headers: {
+      Origin: allowedOrigin,
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "Authorization, Content-Type, Mcp-Session-Id",
+    },
+  });
+  assert.equal(mcpPreflight.status, 204);
+  assert.equal(mcpPreflight.headers.get("access-control-allow-origin"), allowedOrigin);
+  assert.equal(mcpPreflight.headers.get("access-control-allow-methods"), "POST, OPTIONS");
+  assert.equal(
+    mcpPreflight.headers.get("access-control-allow-headers"),
+    "Authorization, Content-Type, Mcp-Session-Id, Last-Event-ID",
+  );
+  assert.equal(
+    mcpPreflight.headers.get("access-control-expose-headers"),
+    "WWW-Authenticate, Mcp-Session-Id",
+  );
+  assert.equal(mcpPreflight.headers.get("vary"), "Origin");
+
+  const metadataPreflight = await fetch(origin + "/.well-known/oauth-protected-resource", {
+    method: "OPTIONS",
+    headers: { Origin: allowedOrigin },
+  });
+  assert.equal(metadataPreflight.status, 204);
+  assert.equal(metadataPreflight.headers.get("access-control-allow-origin"), allowedOrigin);
+  assert.equal(metadataPreflight.headers.get("access-control-allow-methods"), "GET, OPTIONS");
+  assert.equal(metadataPreflight.headers.get("vary"), "Origin");
+
+  const metadataGet = await fetch(origin + "/.well-known/oauth-protected-resource/mcp", {
+    headers: { Origin: allowedOrigin },
+  });
+  assert.equal(metadataGet.status, 200);
+  assert.equal(metadataGet.headers.get("access-control-allow-origin"), allowedOrigin);
+  assert.equal(
+    metadataGet.headers.get("access-control-expose-headers"),
+    "WWW-Authenticate, Mcp-Session-Id",
+  );
+  assert.equal(metadataGet.headers.get("vary"), "Origin");
+
+  const disallowedPreflight = await fetch(origin + "/mcp", {
+    method: "OPTIONS",
+    headers: { Origin: "https://evil.example.test" },
+  });
+  assert.equal(disallowedPreflight.status, 403);
+  assert.equal(disallowedPreflight.headers.get("access-control-allow-origin"), null);
+});

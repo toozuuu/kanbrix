@@ -180,7 +180,7 @@ impl FromRequestParts<AppState> for AuthenticatedUser {
         if token.starts_with(PERSONAL_ACCESS_TOKEN_PREFIX) {
             let row = sqlx::query_as::<_, PatUserRow>(
                 r#"
-                SELECT pat.id AS pat_id, u.id, u.name, u.avatar_url
+                SELECT pat.id AS pat_id, pat.scopes, u.id, u.name, u.avatar_url
                 FROM personal_access_tokens pat
                 JOIN users u ON pat.user_id = u.id
                 WHERE pat.token_hash = $1
@@ -197,6 +197,20 @@ impl FromRequestParts<AppState> for AuthenticatedUser {
                     "Personal access token is invalid, expired, or revoked".into(),
                 )
             })?;
+
+            let is_safe_method = matches!(
+                parts.method,
+                axum::http::Method::GET | axum::http::Method::HEAD | axum::http::Method::OPTIONS
+            );
+            let required_scope = if is_safe_method { "read" } else { "write" };
+            let has_scope = row.scopes.iter().any(|s| {
+                s == required_scope || (is_safe_method && s == "write")
+            });
+            if !has_scope {
+                return Err(AppError::Forbidden(format!(
+                    "Personal access token lacks required '{required_scope}' scope"
+                )));
+            }
 
             let pool = state.pool.clone();
             let pat_id = row.pat_id;
@@ -251,6 +265,7 @@ struct UserRow {
 #[derive(sqlx::FromRow)]
 struct PatUserRow {
     pat_id: Uuid,
+    scopes: Vec<String>,
     id: Uuid,
     name: String,
     avatar_url: Option<String>,

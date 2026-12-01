@@ -6,6 +6,11 @@
 
 {$DOMAIN} {
 	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
 	# web (nginx) serves the SPA and forwards /api and WebSocket upgrades to the API.
-	reverse_proxy web:80
+	reverse_proxy web:8080
 }

@@ -21,6 +21,22 @@ impl RateLimiter {
     pub fn check(&self, key: &str, limit: u32, window: Duration) -> bool {
         let now = Instant::now();
         let mut map = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        // Cap map growth for long-lived processes by evicting expired entries across all keys.
+        if map.len() > 50_000 {
+            map.retain(|_, queue| {
+                while queue
+                    .front()
+                    .is_some_and(|at| now.duration_since(*at) > window)
+                {
+                    queue.pop_front();
+                }
+                !queue.is_empty()
+            });
+            // Hard cap against unique-key flooding within a single window.
+            if map.len() > 50_000 && !map.contains_key(key) {
+                return false;
+            }
+        }
         let entries = map.entry(key.to_owned()).or_default();
         while entries
             .front()
@@ -32,29 +48,36 @@ impl RateLimiter {
             return false;
         }
         entries.push_back(now);
-        // Cap map growth for long-lived processes
-        if map.len() > 50_000 {
-            map.retain(|_, queue| !queue.is_empty());
-        }
         true
     }
 }
 
-fn client_ip(request: &Request) -> String {
+fn client_ip(request: &Request, trust_proxy: bool) -> String {
+    if trust_proxy {
+        if let Some(ip) = request
+            .headers()
+            .get("x-real-ip")
+            .and_then(|value| value.to_str().ok())
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            return ip.to_owned();
+        }
+        if let Some(ip) = request
+            .headers()
+            .get("x-forwarded-for")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.rsplit(',').next())
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            return ip.to_owned();
+        }
+    }
     request
-        .headers()
-        .get("x-forwarded-for")
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.split(',').next())
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(str::to_owned)
-        .or_else(|| {
-            request
-                .extensions()
-                .get::<axum::extract::ConnectInfo<SocketAddr>>()
-                .map(|info| info.0.ip().to_string())
-        })
+        .extensions()
+        .get::<axum::extract::ConnectInfo<SocketAddr>>()
+        .map(|info| info.0.ip().to_string())
         .unwrap_or_else(|| "unknown".into())
 }
 
@@ -108,7 +131,7 @@ pub async fn protect(
 ) -> Result<Response, AppError> {
     let path = request.uri().path().to_owned();
     let method = request.method().clone();
-    let ip = client_ip(&request);
+    let ip = client_ip(&request, state.config.trust_proxy);
     let window = Duration::from_secs(60);
 
     let auth_path = is_auth_path(&path);

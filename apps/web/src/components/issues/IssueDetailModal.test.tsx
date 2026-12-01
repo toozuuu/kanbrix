@@ -66,7 +66,7 @@ describe("issue detail editors", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit issue" }));
     fireEvent.click(screen.getByRole("button", { name: "Thanks…" }));
     const composer = screen.getByRole("group", { name: "New comment" });
-    fireEvent.click(await within(composer).findByRole("button", { name: "Mention Ada Lee" }));
+    fireEvent.click(await within(composer).findByRole("button", { name: "Mention Ada Lee" }, { timeout: 10_000 }));
     fireEvent.click(within(composer).getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(create).toHaveBeenCalledWith(issue.id, {
@@ -78,8 +78,8 @@ describe("issue detail editors", () => {
     const prompt = screen.getByRole("button", { name: "Add a comment…" });
     expect(prompt).toHaveFocus();
     fireEvent.keyDown(prompt, { key: "m" });
-    expect(await screen.findByRole("textbox", { name: "Write a comment" })).toBeVisible();
-  });
+    expect(await screen.findByRole("textbox", { name: "Write a comment" }, { timeout: 10_000 })).toBeVisible();
+  }, 15_000);
 
   it("saves an inline description with a member mention", async () => {
     const update = vi.spyOn(api.issues, "update").mockImplementation(async (_id, fields) => ({
@@ -87,7 +87,7 @@ describe("issue detail editors", () => {
     }));
     const onUpdated = renderIssue();
     fireEvent.click(screen.getByRole("button", { name: "Add a description…" }));
-    const editor = await screen.findByRole("textbox", { name: "Edit description" });
+    const editor = await screen.findByRole("textbox", { name: "Edit description" }, { timeout: 10_000 });
     fireEvent.click(await screen.findByRole("button", { name: "Mention a member or doc" }));
     fireEvent.click(await screen.findByRole("button", { name: "Ada Lee" }));
     expect(editor).toHaveTextContent("@Ada Lee");

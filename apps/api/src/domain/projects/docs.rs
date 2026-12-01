@@ -279,6 +279,28 @@ pub async fn update(
                     "Parent page not found in project".into(),
                 ));
             }
+            let creates_cycle = sqlx::query_scalar::<_, bool>(
+                r#"
+                WITH RECURSIVE ancestors AS (
+                    SELECT id, parent_id FROM project_docs WHERE id = $1 AND project_id = $2
+                    UNION ALL
+                    SELECT d.id, d.parent_id FROM project_docs d
+                    JOIN ancestors a ON d.id = a.parent_id
+                    WHERE d.project_id = $2
+                )
+                SELECT EXISTS(SELECT 1 FROM ancestors WHERE id = $3)
+                "#,
+            )
+            .bind(pid)
+            .bind(project_id)
+            .bind(doc_id)
+            .fetch_one(&mut *tx)
+            .await?;
+            if creates_cycle {
+                return Err(AppError::BadRequest(
+                    "A page cannot be moved under one of its descendants".into(),
+                ));
+            }
             Some(pid)
         }
         Some(None) => None,

@@ -8,7 +8,7 @@ interface SelectBoxProps extends SelectHTMLAttributes<HTMLSelectElement> {
 
 function hasOption(children: ReactNode, value: string): boolean {
   return Children.toArray(children).some(child => {
-    if (!isValidElement(child)) return false;
+    if (!isValidElement<{ value?: unknown; children?: ReactNode }>(child)) return false;
     if (child.type === "option") {
       const optionValue = child.props.value ?? Children.toArray(child.props.children).join("");
       return String(optionValue) === value;

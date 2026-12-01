@@ -224,6 +224,13 @@ pub async fn add_labels_to_issue(
 
     let role = row.role;
 
+    crate::domain::workspaces::configuration::permit(
+        &state.pool,
+        row.workspace_id,
+        &role,
+        "edit_issues",
+    )
+    .await?;
     if role != "Owner" && role != "Admin" && role != "Member" {
         return Err(AppError::Forbidden("Access denied".into()));
     }

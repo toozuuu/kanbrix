@@ -451,6 +451,7 @@ function AttachmentPreview({
               <iframe
                 title={file.filename}
                 src={media.objectUrl}
+                sandbox=""
                 className="h-[min(70dvh,40rem)] w-full bg-background"
               />
             ) : (

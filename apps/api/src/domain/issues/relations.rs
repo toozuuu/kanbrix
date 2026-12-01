@@ -145,6 +145,13 @@ pub async fn add_link(
     Json(req): Json<CreateIssueLinkRequest>,
 ) -> Result<StatusCode, AppError> {
     let (workspace_id, role) = ensure_issue_access(&state.pool, issue_id, user.id).await?;
+    crate::domain::workspaces::configuration::permit(
+        &state.pool,
+        workspace_id,
+        &role,
+        "edit_issues",
+    )
+    .await?;
     if role == "Viewer" {
         return Err(AppError::Forbidden("Viewers cannot link issues".into()));
     }
@@ -220,7 +227,9 @@ pub async fn remove_link(
     Path((issue_id, link_id)): Path<(Uuid, Uuid)>,
     State(state): State<AppState>,
 ) -> Result<StatusCode, AppError> {
-    let (_ws, role) = ensure_issue_access(&state.pool, issue_id, user.id).await?;
+    let (ws, role) = ensure_issue_access(&state.pool, issue_id, user.id).await?;
+    crate::domain::workspaces::configuration::permit(&state.pool, ws, &role, "edit_issues")
+        .await?;
     if role == "Viewer" {
         return Err(AppError::Forbidden("Viewers cannot unlink issues".into()));
     }

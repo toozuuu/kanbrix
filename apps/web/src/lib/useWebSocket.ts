@@ -1,4 +1,8 @@
 import { useEffect, useRef } from "react";
+import { onUnauthorized } from "./api";
+
+const AUTH_CLOSE_CODES = new Set([1008, 4401, 4403]);
+const MAX_RECONNECT_ATTEMPTS = 20;
 
 export function useLiveRefresh(path: string | undefined, user: string | undefined, refresh: () => void) {
   const onRefresh = useRef(refresh);
@@ -10,22 +14,46 @@ export function useLiveRefresh(path: string | undefined, user: string | undefine
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     let disposed = false;
     let retryDelay = 500;
+    let reconnectAttempts = 0;
     let socket: WebSocket | undefined;
-    let retryTimer: ReturnType<typeof setTimeout>;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 
+    function stop() {
+      disposed = true;
+      clearTimeout(retryTimer);
+      clearTimeout(refreshTimer);
+      clearInterval(fallback);
+      socket?.close();
+    }
+
     function connect() {
+      if (disposed) return;
       socket = new WebSocket(url);
+      socket.onopen = () => {
+        retryDelay = 500;
+        reconnectAttempts = 0;
+      };
       socket.onmessage = () => {
         if (disposed || refreshTimer !== undefined) return;
         retryDelay = 500;
+        reconnectAttempts = 0;
         refreshTimer = setTimeout(() => {
           refreshTimer = undefined;
           onRefresh.current();
         }, 80);
       };
-      socket.onclose = () => {
+      socket.onclose = (event?: CloseEvent) => {
         if (disposed) return;
+        if (event && AUTH_CLOSE_CODES.has(event.code)) {
+          stop();
+          return;
+        }
+        reconnectAttempts += 1;
+        if (reconnectAttempts > MAX_RECONNECT_ATTEMPTS) {
+          stop();
+          return;
+        }
         retryTimer = setTimeout(connect, retryDelay);
         retryDelay = Math.min(60_000, retryDelay * 2);
       };
@@ -33,14 +61,14 @@ export function useLiveRefresh(path: string | undefined, user: string | undefine
 
     retryTimer = setTimeout(connect, 0);
     const fallback = setInterval(() => {
-      if (socket?.readyState !== WebSocket.OPEN) onRefresh.current();
+      if (!disposed && socket?.readyState !== WebSocket.OPEN) onRefresh.current();
     }, 10_000);
+    const unsubscribeUnauthorized = onUnauthorized(() => {
+      stop();
+    });
     return () => {
-      disposed = true;
-      clearTimeout(retryTimer);
-      clearTimeout(refreshTimer);
-      clearInterval(fallback);
-      socket?.close();
+      unsubscribeUnauthorized();
+      stop();
     };
   }, [path, user]);
 }

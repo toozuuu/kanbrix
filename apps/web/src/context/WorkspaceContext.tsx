@@ -47,7 +47,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const projectRequest = useRef(0);
   const workspaceRequest = useRef(0);
-  const activeWorkspaceId = useRef<string>();
+  const activeWorkspaceId = useRef<string | undefined>(undefined);
 
   const selectWorkspace = useCallback((workspace: Workspace | null) => {
     if (currentUser.current !== userId) return;

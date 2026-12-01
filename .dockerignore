@@ -29,9 +29,9 @@ Thumbs.db
 
 # Env files with secrets
 .env
-.env.local
-.env.*.local
-.env.production
+.env.*
+!.env.example
+!.env.mcp-oauth.example
 
 # Test / tooling artifacts
 coverage/

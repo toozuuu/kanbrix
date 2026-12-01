@@ -113,7 +113,7 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
   }, []);
   const demo = useRef<HTMLElement>(null);
   const previousCardPositions = useRef(new Map<string, DOMRect>());
-  const focusedCard = useRef<string>();
+  const focusedCard = useRef<string | undefined>(undefined);
   const [Board, setBoard] = useState<ComponentType<BoardProps>>(() => DemoBoard);
   useEffect(() => {
     let active = true;

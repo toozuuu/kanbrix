@@ -21,7 +21,7 @@ pub struct WorkFilters {
     offset: i64,
 }
 
-#[derive(Serialize, ToSchema)]
+#[derive(Serialize, ToSchema, sqlx::FromRow)]
 pub struct WorkItem {
     id: Uuid,
     identifier: String,
@@ -53,24 +53,24 @@ pub async fn list(
     State(state): State<AppState>,
 ) -> Result<Json<MyWork>, AppError> {
     verify_workspace_membership(&state.pool, workspace_id, user.id).await?;
-    let mut items = sqlx::query_as!(
-        WorkItem,
+    let mut items: Vec<WorkItem> = sqlx::query_as(
         r#"
-        SELECT i.id, p.project_key || '-' || i.issue_number AS "identifier!",
+        SELECT i.id, p.project_key || '-' || i.issue_number AS identifier,
                i.title, p.name AS project_name, s.name AS status_name, i.due_date
         FROM issues i
         JOIN projects p ON p.id = i.project_id
         JOIN issue_statuses s ON s.id = i.status_id
         WHERE p.workspace_id = $1 AND i.assignee_id = $2
-          AND p.archived_at IS NULL AND i.archived_at IS NULL AND s.category <> 'Done'
+          AND p.archived_at IS NULL AND i.archived_at IS NULL
+          AND workflow_category_bucket(i.project_id, s.category) <> 'Done'
         ORDER BY i.due_date ASC NULLS LAST, i.id
         LIMIT $3 OFFSET $4
         "#,
-        workspace_id,
-        user.id,
-        PAGE_SIZE + 1,
-        filters.offset.max(0),
     )
+    .bind(workspace_id)
+    .bind(user.id)
+    .bind(PAGE_SIZE + 1)
+    .bind(filters.offset.max(0))
     .fetch_all(&state.pool)
     .await
     .map_err(AppError::DatabaseError)?;

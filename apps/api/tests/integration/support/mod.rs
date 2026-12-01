@@ -51,7 +51,9 @@ pub fn test_router_with_backup_admin(pool: PgPool, backup_admin_user_id: Option<
         cookie_domain: None,
         rate_limit_per_minute: 10_000,
         auth_rate_limit_per_minute: 10_000,
+        trust_proxy: false,
         backup_admin_user_id,
+        password_reset_workspace_id: None,
     };
     create_router(AppState::new(pool, config))
 }

@@ -68,6 +68,13 @@ async fn require_admin(
             "Only workspace owners and admins can update the workspace avatar".into(),
         ));
     }
+    crate::domain::workspaces::configuration::permit(
+        pool,
+        workspace_id,
+        role.to_str(),
+        "manage_settings",
+    )
+    .await?;
     Ok(role.to_str())
 }
 

@@ -64,13 +64,14 @@ impl Cache {
         let Ok(raw) = serde_json::to_string(value) else {
             return;
         };
-        if timeout(
-            Duration::from_millis(150),
-            conn.set_ex::<_, _, ()>(key, raw, 300),
-        )
-        .await
-        .is_err()
-        {
+        if !matches!(
+            timeout(
+                Duration::from_millis(150),
+                conn.set_ex::<_, _, ()>(key, raw, 300),
+            )
+            .await,
+            Ok(Ok(()))
+        ) {
             *self.conn.write().await = None;
         }
     }
@@ -79,10 +80,10 @@ impl Cache {
         let Some(mut conn) = self.connection().await else {
             return;
         };
-        if timeout(Duration::from_millis(150), conn.del::<_, ()>(key))
-            .await
-            .is_err()
-        {
+        if !matches!(
+            timeout(Duration::from_millis(150), conn.del::<_, ()>(key)).await,
+            Ok(Ok(()))
+        ) {
             *self.conn.write().await = None;
         }
     }

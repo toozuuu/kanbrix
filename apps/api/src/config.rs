@@ -16,7 +16,9 @@ pub struct AppConfig {
     pub cookie_domain: Option<String>,
     pub rate_limit_per_minute: u32,
     pub auth_rate_limit_per_minute: u32,
+    pub trust_proxy: bool,
     pub backup_admin_user_id: Option<Uuid>,
+    pub password_reset_workspace_id: Option<Uuid>,
 }
 
 impl AppConfig {
@@ -31,8 +33,11 @@ impl AppConfig {
     pub fn from_env() -> Self {
         dotenvy::dotenv().ok();
 
+        let app_env = env::var("APP_ENV").unwrap_or_else(|_| "development".to_string());
+        let is_production = app_env.eq_ignore_ascii_case("production");
+
         Self {
-            app_env: env::var("APP_ENV").unwrap_or_else(|_| "development".to_string()),
+            app_env,
             server_host: env::var("SERVER_HOST").unwrap_or_else(|_| "0.0.0.0".to_string()),
             server_port: env::var("SERVER_PORT")
                 .unwrap_or_else(|_| "8080".to_string())
@@ -58,9 +63,9 @@ impl AppConfig {
                 .parse()
                 .unwrap_or(168),
             cookie_secure: env::var("COOKIE_SECURE")
-                .unwrap_or_else(|_| "false".to_string())
-                .parse()
-                .unwrap_or(false),
+                .ok()
+                .and_then(|value| value.trim().parse().ok())
+                .unwrap_or(is_production),
             cookie_same_site: env::var("COOKIE_SAME_SITE")
                 .unwrap_or_else(|_| "lax".to_string())
                 .to_ascii_lowercase(),
@@ -78,6 +83,10 @@ impl AppConfig {
                 .parse()
                 .unwrap_or(30)
                 .max(1),
+            trust_proxy: env::var("TRUST_PROXY")
+                .ok()
+                .and_then(|value| value.trim().parse().ok())
+                .unwrap_or(false),
             backup_admin_user_id: env::var("KANBRIX_BACKUP_ADMIN_USER_ID")
                 .ok()
                 .filter(|value| !value.trim().is_empty())
@@ -86,6 +95,15 @@ impl AppConfig {
                         .trim()
                         .parse()
                         .expect("KANBRIX_BACKUP_ADMIN_USER_ID must be a user UUID")
+                }),
+            password_reset_workspace_id: env::var("KANBRIX_PASSWORD_RESET_WORKSPACE_ID")
+                .ok()
+                .filter(|value| !value.trim().is_empty())
+                .map(|value| {
+                    value
+                        .trim()
+                        .parse()
+                        .expect("KANBRIX_PASSWORD_RESET_WORKSPACE_ID must be a workspace UUID")
                 }),
         }
     }

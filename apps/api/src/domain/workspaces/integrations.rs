@@ -221,7 +221,7 @@ pub async fn run(pool: sqlx::PgPool) {
     loop {
         tokio::select! {
             _=due.tick()=>{
-                if let Err(e)=sqlx::query("SELECT queue_issue_event(i,'issue.due',(i.due_date AT TIME ZONE 'UTC')::date) FROM integration_settings r JOIN projects p USING(workspace_id) JOIN issues i ON i.project_id=p.id JOIN issue_statuses s ON s.id=i.status_id WHERE 'issue.due'=ANY(r.events) AND i.due_date>=now() AND i.due_date<now()+interval '1 day' AND i.archived_at IS NULL AND s.category<>'Done'").execute(&pool).await{tracing::warn!("Deadline notification failed: {e}")}
+                if let Err(e)=sqlx::query("SELECT queue_issue_event(i,'issue.due',(i.due_date AT TIME ZONE 'UTC')::date) FROM integration_settings r JOIN projects p USING(workspace_id) JOIN issues i ON i.project_id=p.id JOIN issue_statuses s ON s.id=i.status_id WHERE 'issue.due'=ANY(r.events) AND i.due_date>=now() AND i.due_date<now()+interval '1 day' AND i.archived_at IS NULL AND workflow_category_bucket(i.project_id, s.category)<>'Done'").execute(&pool).await{tracing::warn!("Deadline notification failed: {e}")}
             },
             _=notify.tick()=>{if let Err(e)=deliver(&pool,&client).await{tracing::warn!("Webhook delivery worker failed: {e}")}}
         }
@@ -243,55 +243,60 @@ async fn deliver(pool: &sqlx::PgPool, client: &reqwest::Client) -> Result<(), Ap
         Vec<String>,
         chrono::DateTime<chrono::Utc>,
     );
+    // Lease the event inside a short transaction and release the DB connection before HTTP I/O.
     let mut tx = pool.begin().await?;
-    // Events go to the named primary destination (DB or env) and to every enabled
-    // DB destination that existed when the event was created. `delivered_to` makes
-    // retries idempotent per destination.
     let row: Option<EventRow> = sqlx::query_as("SELECT e.id,e.workspace_id,e.destination,e.payload,e.delivered_to,e.created_at FROM integration_events e WHERE NOT e.delivered AND e.attempts<5 AND e.next_attempt<=now() AND (e.destination<>'' OR EXISTS(SELECT 1 FROM workspace_webhook_destinations d WHERE d.workspace_id=e.workspace_id AND d.enabled AND d.created_at<=e.created_at)) ORDER BY e.id LIMIT 1 FOR UPDATE OF e SKIP LOCKED").fetch_optional(&mut *tx).await?;
-    if let Some((id, ws, primary, payload, delivered_to, created_at)) = row {
-        let db: Vec<Db> = sqlx::query_as("SELECT name,url,bearer_token,created_at FROM workspace_webhook_destinations WHERE workspace_id=$1 AND enabled ORDER BY created_at,name").bind(ws).fetch_all(&mut *tx).await?;
-        let from_db = |d: &Db| Resolved {
-            url: d.1.clone(),
-            bearer: d.2.clone(),
-            trusted: false,
-        };
-        let mut targets: Vec<(String, Option<Resolved>)> = Vec::new();
-        if !primary.is_empty() {
-            let resolved = db.iter().find(|d| d.0 == primary).map(from_db).or_else(|| {
-                destinations()
-                    .ok()?
-                    .remove(&ws)?
-                    .remove(&primary)
-                    .map(|d| Resolved {
-                        url: d.url,
-                        bearer: d.bearer,
-                        trusted: true,
-                    })
-            });
-            targets.push((primary.clone(), resolved));
-        }
-        for d in db.iter().filter(|d| d.3 <= created_at && d.0 != primary) {
-            targets.push((d.0.clone(), Some(from_db(d))));
-        }
-        let headers = [("X-Kanbrix-Event-Id", id.to_string())];
-        let mut done = delivered_to;
-        let mut success = true;
-        for (name, dest) in targets {
-            if done.contains(&name) {
-                continue;
-            }
-            let ok = match dest {
-                Some(d) => send(client, &d, &headers, &payload).await,
-                None => false,
-            };
-            if ok {
-                done.push(name);
-            } else {
-                success = false;
-            }
-        }
-        sqlx::query("UPDATE integration_events SET delivered=$2,delivered_to=$3,attempts=attempts+1,next_attempt=now()+interval '30 seconds'*(attempts+1) WHERE id=$1").bind(id).bind(success).bind(done).execute(&mut *tx).await?;
-    }
+    let Some((id, ws, primary, payload, delivered_to, created_at)) = row else {
+        tx.commit().await?;
+        return Ok(());
+    };
+    sqlx::query("UPDATE integration_events SET next_attempt=now()+interval '2 minutes' WHERE id=$1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    let db: Vec<Db> = sqlx::query_as("SELECT name,url,bearer_token,created_at FROM workspace_webhook_destinations WHERE workspace_id=$1 AND enabled ORDER BY created_at,name").bind(ws).fetch_all(&mut *tx).await?;
     tx.commit().await?;
+
+    let from_db = |d: &Db| Resolved {
+        url: d.1.clone(),
+        bearer: d.2.clone(),
+        trusted: false,
+    };
+    let mut targets: Vec<(String, Option<Resolved>)> = Vec::new();
+    if !primary.is_empty() {
+        let resolved = db.iter().find(|d| d.0 == primary).map(from_db).or_else(|| {
+            destinations()
+                .ok()?
+                .remove(&ws)?
+                .remove(&primary)
+                .map(|d| Resolved {
+                    url: d.url,
+                    bearer: d.bearer,
+                    trusted: true,
+                })
+        });
+        targets.push((primary.clone(), resolved));
+    }
+    for d in db.iter().filter(|d| d.3 <= created_at && d.0 != primary) {
+        targets.push((d.0.clone(), Some(from_db(d))));
+    }
+    let headers = [("X-Kanbrix-Event-Id", id.to_string())];
+    let mut done = delivered_to;
+    let mut success = true;
+    for (name, dest) in targets {
+        if done.contains(&name) {
+            continue;
+        }
+        let ok = match dest {
+            Some(d) => send(client, &d, &headers, &payload).await,
+            None => false,
+        };
+        if ok {
+            done.push(name);
+        } else {
+            success = false;
+        }
+    }
+    sqlx::query("UPDATE integration_events SET delivered=$2,delivered_to=$3,attempts=attempts+1,next_attempt=now()+interval '30 seconds'*(attempts+1) WHERE id=$1").bind(id).bind(success).bind(done).execute(pool).await?;
     Ok(())
 }

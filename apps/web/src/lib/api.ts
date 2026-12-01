@@ -49,6 +49,25 @@ export class ApiError extends Error {
   }
 }
 
+type UnauthorizedListener = () => void;
+const unauthorizedListeners = new Set<UnauthorizedListener>();
+const PUBLIC_AUTH_ENDPOINT_RE = /^\/api\/v1\/auth\/(login|register|logout|me|oidc|password-reset)(\/|$|\?)/;
+
+export function onUnauthorized(listener: UnauthorizedListener): () => void {
+  unauthorizedListeners.add(listener);
+  return () => {
+    unauthorizedListeners.delete(listener);
+  };
+}
+
+export function notifyUnauthorized() {
+  unauthorizedListeners.forEach((listener) => listener());
+}
+
+export function isPublicAuthEndpoint(url: string): boolean {
+  return PUBLIC_AUTH_ENDPOINT_RE.test(url);
+}
+
 export async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const url = endpoint.startsWith("/api") ? endpoint : `/api/v1${endpoint}`;
   
@@ -76,6 +95,9 @@ export async function request<T>(endpoint: string, options: RequestInit = {}): P
   }
 
   if (!response.ok) {
+    if (response.status === 401 && !isPublicAuthEndpoint(url)) {
+      notifyUnauthorized();
+    }
     const errorDetails = data?.error;
     throw new ApiError(
       response.status,

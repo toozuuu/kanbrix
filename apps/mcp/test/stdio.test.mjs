@@ -606,3 +606,61 @@ test("supports optional KANBRIX_WORKSPACE, discovery tools, docs, and sprints", 
   assert.equal(bodies.at(-1).story_points, 5);
   assert.deepEqual(bodies.at(-1).labels, [statusTodo]);
 });
+
+test("blocks cross-workspace sprint mutations before calling start or complete", async t => {
+  const foreignSprint = "77777777-7777-4777-8777-777777777777";
+  const state = {
+    role: "Member",
+    projectWorkspace: workspace,
+    loginCount: 0,
+    forceExpiredSession: false,
+    issue: issueBody(),
+    childIssue: issueBody({ id: child, identifier: "CORE-13", title: "Child" }),
+  };
+  const { api, requests } = await startApi(state);
+  t.after(() => new Promise(resolve => api.close(resolve)));
+  const origin = `http://127.0.0.1:${api.address().port}`;
+  const client = await connectClient(origin, t, { mode: "token" });
+
+  const startResult = await client.callTool({
+    name: "kanbrix_start_sprint",
+    arguments: { sprintId: foreignSprint },
+  });
+  assert.equal(startResult.isError, true);
+  assert.match(startResult.content[0].text, /Sprint not found in the configured workspace/);
+
+  const completeResult = await client.callTool({
+    name: "kanbrix_complete_sprint",
+    arguments: { sprintId: foreignSprint },
+  });
+  assert.equal(completeResult.isError, true);
+  assert.match(completeResult.content[0].text, /Sprint not found in the configured workspace/);
+
+  assert.equal(
+    requests.some(([method, path]) => method === "POST" && path.includes(`/sprints/${foreignSprint}`)),
+    false,
+  );
+});
+
+test("allows issue mutation output when API omits status_id", async t => {
+  const state = {
+    role: "Member",
+    projectWorkspace: workspace,
+    loginCount: 0,
+    forceExpiredSession: false,
+    issue: issueBody({ status_id: undefined }),
+    childIssue: issueBody({ id: child, identifier: "CORE-13", title: "Child", status_id: undefined }),
+  };
+  const { api } = await startApi(state);
+  t.after(() => new Promise(resolve => api.close(resolve)));
+  const origin = `http://127.0.0.1:${api.address().port}`;
+  const client = await connectClient(origin, t, { mode: "token" });
+
+  const updated = await client.callTool({
+    name: "kanbrix_update_issue",
+    arguments: { reference: "CORE-12", title: "Updated without status_id" },
+  });
+  assert.equal(updated.isError, undefined);
+  assert.equal(updated.structuredContent.title, "Updated without status_id");
+  assert.equal(updated.structuredContent.status_id, undefined);
+});

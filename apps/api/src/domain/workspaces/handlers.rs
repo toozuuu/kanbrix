@@ -259,9 +259,9 @@ pub async fn delete_workspace(
     State(state): State<AppState>,
 ) -> Result<axum::http::StatusCode, AppError> {
     let role = verify_workspace_membership(&state.pool, workspace_id, auth_user.id).await?;
-    if !role.can_manage_workspace() {
+    if role != WorkspaceRole::Owner {
         return Err(AppError::Forbidden(
-            "Only workspace owners and admins can delete workspaces".into(),
+            "Only the workspace owner can delete a workspace".into(),
         ));
     }
 

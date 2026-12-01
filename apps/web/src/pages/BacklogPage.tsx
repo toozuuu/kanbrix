@@ -59,7 +59,7 @@ export function BacklogPage({ onIssueClick, onOpenNewIssue }: BacklogPageProps) 
   if (isLoading) {
     return (
       <ProjectSpinner
-        message="Loading backlog & sprintsâ€¦"
+        message="Loading backlog & sprints…"
         subMessage={`Project: ${currentProject.name}`}
       />
     );

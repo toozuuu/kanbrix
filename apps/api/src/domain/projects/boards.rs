@@ -154,6 +154,11 @@ pub async fn create_board(
         .map(str::to_string);
 
     let mut tx = state.pool.begin().await.map_err(AppError::DatabaseError)?;
+    sqlx::query("SELECT id FROM projects WHERE id = $1 FOR UPDATE")
+        .bind(project_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(AppError::DatabaseError)?;
     if make_default {
         sqlx::query("UPDATE project_boards SET is_default = false WHERE project_id = $1")
             .bind(project_id)
@@ -239,6 +244,11 @@ pub async fn update_board(
     }
 
     let mut tx = state.pool.begin().await.map_err(AppError::DatabaseError)?;
+    sqlx::query("SELECT id FROM projects WHERE id = $1 FOR UPDATE")
+        .bind(project_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(AppError::DatabaseError)?;
     if make_default && !existing.is_default {
         sqlx::query("UPDATE project_boards SET is_default = false WHERE project_id = $1")
             .bind(project_id)
@@ -287,6 +297,13 @@ pub async fn delete_board(
         ));
     }
 
+    let mut tx = state.pool.begin().await.map_err(AppError::DatabaseError)?;
+    sqlx::query("SELECT id FROM projects WHERE id = $1 FOR UPDATE")
+        .bind(project_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(AppError::DatabaseError)?;
+
     let existing = sqlx::query_as::<_, BoardResponse>(
         r#"
         SELECT id, project_id, name, description, position, filter_params, is_default, created_at, updated_at
@@ -296,7 +313,7 @@ pub async fn delete_board(
     )
     .bind(board_id)
     .bind(project_id)
-    .fetch_optional(&state.pool)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(AppError::DatabaseError)?
     .ok_or_else(|| AppError::NotFound("Board not found".into()))?;
@@ -304,7 +321,7 @@ pub async fn delete_board(
     let board_count =
         sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM project_boards WHERE project_id = $1")
             .bind(project_id)
-            .fetch_one(&state.pool)
+            .fetch_one(&mut *tx)
             .await
             .map_err(AppError::DatabaseError)?;
 
@@ -314,7 +331,6 @@ pub async fn delete_board(
         ));
     }
 
-    let mut tx = state.pool.begin().await.map_err(AppError::DatabaseError)?;
     sqlx::query("DELETE FROM project_boards WHERE id = $1 AND project_id = $2")
         .bind(board_id)
         .bind(project_id)

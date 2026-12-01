@@ -24,7 +24,17 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 1000 * 30, // 30 seconds
-      retry: (failures, error) => failures < 1 && !(error instanceof ApiError && error.status === 404),
+      retry: (failures, error) => {
+        if (failures >= 1) return false;
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403 || error.status === 404)) {
+          return false;
+        }
+        const status =
+          typeof error === "object" && error !== null && "status" in error
+            ? (error as { status?: unknown }).status
+            : undefined;
+        return status !== 401 && status !== 403 && status !== 404;
+      },
     },
   },
 });

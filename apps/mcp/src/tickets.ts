@@ -225,7 +225,7 @@ export const issueMutationOutput = {
   title: z.string(),
   type: z.string(),
   priority: z.string(),
-  status_id: uuid,
+  status_id: uuid.optional(),
   status_name: z.string(),
   parent_issue_id: uuid.nullish(),
 };
@@ -539,6 +539,17 @@ export function createKanbrixClient(settings: KanbrixSettings) {
     return (await request("GET", `/projects/${match.id}`, projectDetails))!;
   }
 
+  async function verifySprintInWorkspace(workspaceId: string, sprintId: string) {
+    const projects = (await request("GET", `/workspaces/${workspaceId}/projects`, projectList))!;
+    for (const project of projects) {
+      const sprints = (await request("GET", `/projects/${project.id}/sprints`, sprintListResponse))!;
+      if (sprints.some(sprint => sprint.id === sprintId)) {
+        return;
+      }
+    }
+    throw new TicketError("Sprint not found in the configured workspace.");
+  }
+
   function resolveStatusId(project: z.infer<typeof projectDetails>, status: string) {
     const statuses = project.statuses ?? [];
     if (uuidPattern.test(status)) {
@@ -563,7 +574,7 @@ export function createKanbrixClient(settings: KanbrixSettings) {
       title: issue.title,
       type: issue.type,
       priority: issue.priority,
-      status_id: issue.status_id ?? "",
+      ...(issue.status_id ? { status_id: issue.status_id } : {}),
       status_name: issue.status_name,
       parent_issue_id: issue.parent_issue_id ?? null,
     };
@@ -952,14 +963,18 @@ export function createKanbrixClient(settings: KanbrixSettings) {
     },
 
     async startSprint(sprintId: string, workspaceRef?: string) {
-      await resolveWorkspace(true, workspaceRef);
-      const sprint = (await request("POST", `/sprints/${sprintId.toLowerCase()}/start`, sprintResponse))!;
+      const workspace = await resolveWorkspace(true, workspaceRef);
+      const normalizedId = sprintId.toLowerCase();
+      await verifySprintInWorkspace(workspace.id, normalizedId);
+      const sprint = (await request("POST", `/sprints/${normalizedId}/start`, sprintResponse))!;
       return { sprint: sprintResult(sprint) };
     },
 
     async completeSprint(sprintId: string, workspaceRef?: string) {
-      await resolveWorkspace(true, workspaceRef);
-      const sprint = (await request("POST", `/sprints/${sprintId.toLowerCase()}/complete`, sprintResponse))!;
+      const workspace = await resolveWorkspace(true, workspaceRef);
+      const normalizedId = sprintId.toLowerCase();
+      await verifySprintInWorkspace(workspace.id, normalizedId);
+      const sprint = (await request("POST", `/sprints/${normalizedId}/complete`, sprintResponse))!;
       return { sprint: sprintResult(sprint) };
     },
   };
