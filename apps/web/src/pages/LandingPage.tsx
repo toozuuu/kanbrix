@@ -286,6 +286,7 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
     </main>
     <footer className="launch-footer mx-auto flex max-w-6xl flex-wrap gap-x-5 gap-y-2 px-6 py-8 text-sm">
       <a className="underline underline-offset-4" href="https://github.com/toozuuu/kanbrix" target="_blank" rel="noopener noreferrer">Kanbrix source code on GitHub</a>
+      <a className="underline underline-offset-4" href="https://buymeacoffee.com/toozuuu" target="_blank" rel="noopener noreferrer">Buy Me a Coffee</a>
       {marketingOnly && <>
         <a className="underline underline-offset-4" href={import.meta.env.BASE_URL + "install/"}>Install with Docker</a>
         <a className="underline underline-offset-4" href={import.meta.env.BASE_URL + "import-from-jira/"}>Import from Jira</a>

@@ -4,7 +4,7 @@ Kanbrix is a self-hosted issue tracker for software teams. Run it with Docker Co
 
 Kanbrix is an independent Jira alternative. The [roadmap](docs/ROADMAP.md) tracks compatibility with Jira Cloud company-managed software projects.
 
-[Try the interactive demo](https://toozuuu.github.io/kanbrix/#demo) · [Install with Docker](#run-locally) · [Import from Jira](docs/IMPORT-FROM-JIRA.md) · [Fork Kanbrix](https://github.com/toozuuu/kanbrix/fork)
+[Try the interactive demo](https://toozuuu.github.io/kanbrix/#demo) · [Install with Docker](#run-locally) · [Import from Jira](docs/IMPORT-FROM-JIRA.md) · [Fork Kanbrix](https://github.com/toozuuu/kanbrix/fork) · [Buy Me a Coffee](https://buymeacoffee.com/toozuuu)
 
 ## What you can do
 
@@ -145,6 +145,10 @@ npm run lint
 npm test
 npm run build
 ```
+
+## Support the project
+
+If Kanbrix helps your team, you can [Buy Me a Coffee](https://buymeacoffee.com/toozuuu).
 
 ## License
 
