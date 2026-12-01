@@ -1,0 +1,37 @@
+name: kanbrix-mcp-oauth
+
+services:
+  mcp:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.mcp
+    entrypoint: ["node", "dist/http.js"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      KANBRIX_URL: ${KANBRIX_URL:-}
+      KANBRIX_WORKSPACE: ${KANBRIX_WORKSPACE:-}
+      KANBRIX_MCP_URL: ${KANBRIX_MCP_URL:-}
+      KANBRIX_OAUTH_ISSUER: ${KANBRIX_OAUTH_ISSUER:-}
+      KANBRIX_OAUTH_JWKS_URL: ${KANBRIX_OAUTH_JWKS_URL:-}
+      KANBRIX_OAUTH_BINDINGS_FILE: /run/secrets/kanbrix_oauth_bindings
+      KANBRIX_MCP_ALLOWED_ORIGINS: ${KANBRIX_MCP_ALLOWED_ORIGINS:-}
+    secrets: [kanbrix_oauth_bindings]
+    ports:
+      - "127.0.0.1:${KANBRIX_MCP_HOST_PORT:-8081}:8081"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - 'fetch("http://127.0.0.1:8081/.well-known/oauth-protected-resource/mcp").then(r => { if (!r.ok) process.exitCode = 1; }, () => { process.exitCode = 1; })'
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 5s
+
+secrets:
+  kanbrix_oauth_bindings:
+    file: ${KANBRIX_OAUTH_BINDINGS_FILE:-/etc/kanbrix-mcp/oauth-bindings.json}

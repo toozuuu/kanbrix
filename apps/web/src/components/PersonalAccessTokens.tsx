@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronRight, ExternalLink, Plug } from "lucide-react";
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
@@ -26,7 +27,7 @@ function formatWhen(value: string | null | undefined) {
   }
 }
 
-export function PersonalAccessTokens() {
+export function PersonalAccessTokens({ onOpenMcpConnect }: { onOpenMcpConnect: () => void }) {
   const { user } = useAuth();
   const client = useQueryClient();
   const { toast } = useToast();
@@ -121,7 +122,7 @@ export function PersonalAccessTokens() {
 
         {created && (
           <label className="block space-y-1 text-sm">
-            <span>Copy this bearer token now</span>
+            <span>Copy this personal access token now</span>
             <Input
               readOnly
               value={created.token}
@@ -129,10 +130,50 @@ export function PersonalAccessTokens() {
               className="font-mono text-xs"
             />
             <span className="block text-xs text-muted-foreground">
-              Store it in your local `kanbrix.env` as `KANBRIX_TOKEN`. It will not be shown again.
+              Save it privately now. Kanbrix shows it only once.
             </span>
           </label>
         )}
+
+        <details className="group rounded-lg border border-border/70 bg-secondary/20">
+          <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+            <Plug className="size-4 shrink-0 text-primary" aria-hidden="true" />
+            Configure MCP
+            <ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground group-open:rotate-90" aria-hidden="true" />
+          </summary>
+          <div className="grid gap-4 border-t border-border/60 px-3 py-3 text-sm xl:grid-cols-2">
+            <div className="space-y-2">
+              <h3 className="font-semibold">Cursor, Copilot, and Claude Code</h3>
+              <p className="text-muted-foreground">
+                Use the local stdio connector. Store the token as <code>KANBRIX_TOKEN</code> in a private environment file.
+              </p>
+              <Button type="button" size="sm" variant="outline" aria-haspopup="dialog" onClick={onOpenMcpConnect}>
+                Open local MCP setup
+              </Button>
+            </div>
+            <div className="space-y-2">
+              <h3 className="font-semibold">HTTPS MCP with OAuth (any cloud)</h3>
+              <p className="text-muted-foreground">
+                On any VPS or cloud host, deploy the connector at <code>/mcp</code> on this board. Remote assistants
+                (ChatGPT and other HTTPS MCP clients) use{" "}
+                <code>{`${window.location.origin}/mcp`}</code> with <strong>OAuth</strong>. Auth0 API audience must match
+                that URL. Cursor, Copilot, and Claude Code can keep using the local stdio connector against the same board.
+              </p>
+              <p className="text-muted-foreground">
+                Keep each user’s Kanbrix token in the server’s Auth0 <code>sub</code> bindings file.
+              </p>
+              <a
+                href="https://github.com/toozuuu/kanbrix/blob/main/docs/MCP-OAUTH-HTTPS.md"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-8 items-center gap-1.5 rounded px-0.5 font-medium text-primary underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                HTTPS OAuth guide
+                <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
+              </a>
+            </div>
+          </div>
+        </details>
 
         <div className="space-y-2">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">

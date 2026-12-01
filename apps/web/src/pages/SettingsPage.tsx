@@ -68,7 +68,7 @@ function SettingsPanel({
   );
 }
 
-export function SettingsPage() {
+export function SettingsPage({ onOpenMcpConnect }: { onOpenMcpConnect: () => void }) {
   const {
     workspaces,
     currentWorkspace,
@@ -812,7 +812,7 @@ export function SettingsPage() {
               </div>
             </SettingsPanel>
             <PersonalSettings />
-            <PersonalAccessTokens />
+            <PersonalAccessTokens onOpenMcpConnect={onOpenMcpConnect} />
           </div>
 
           <div hidden={active !== "system"} className="space-y-3">
@@ -834,7 +834,7 @@ export function SettingsPage() {
                 ))}
               </dl>
             </SettingsPanel>
-            {user ? (
+            {active === "system" && user?.can_manage_instance_backups ? (
               <SettingsPanel>
                 <BackupSettings userId={user.id} />
               </SettingsPanel>

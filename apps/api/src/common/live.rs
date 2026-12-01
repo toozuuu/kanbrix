@@ -7,7 +7,7 @@ use axum::{
 use sqlx::{postgres::PgListener, PgPool};
 use tokio::{
     sync::broadcast,
-    time::{sleep, Duration},
+    time::{interval_at, sleep, Duration, Instant},
 };
 use uuid::Uuid;
 
@@ -82,12 +82,22 @@ pub fn refresh_socket(
         // Reauthenticate on reconnect. Send invalidations without exposing IDs or data.
         let expiry = sleep(Duration::from_secs(60));
         tokio::pin!(expiry);
+        let heartbeat_period = Duration::from_secs(25);
+        let mut heartbeat = interval_at(Instant::now() + heartbeat_period, heartbeat_period);
         if socket.send(Message::Text("refresh".into())).await.is_err() {
             return;
         }
         loop {
             tokio::select! {
-                _ = &mut expiry => break,
+                _ = &mut expiry => {
+                    let _ = socket.send(Message::Close(None)).await;
+                    break;
+                }
+                _ = heartbeat.tick() => {
+                    if socket.send(Message::Ping(Default::default())).await.is_err() {
+                        break;
+                    }
+                }
                 message = socket.recv() => {
                     if !matches!(message, Some(Ok(Message::Pong(_) | Message::Ping(_)))) {
                         break;

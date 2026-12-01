@@ -29,14 +29,17 @@ vi.mock("../components/MarkdownEditor", () => ({
     value,
     onChange,
     mentionMembers,
+    mentionDocs = [],
   }: {
     value: string;
     onChange: (val: string) => void;
     mentionMembers: WorkspaceMember[];
+    mentionDocs?: Array<{ id: string }>;
   }) => (
     <textarea
       aria-label="Page content"
       data-members={mentionMembers.map(member => member.user_id).join(",")}
+      data-docs={mentionDocs.map(doc => doc.id).join(",")}
       value={value}
       onChange={(e) => onChange(e.target.value)}
     />

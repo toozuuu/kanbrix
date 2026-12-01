@@ -131,6 +131,11 @@ export function IssueDetailModal({
     queryFn: () => api.workspaces.members(workspaceId!),
     enabled: isOpen && !!workspaceId,
   });
+  const docs = useQuery({
+    queryKey: ["project-docs", projectId],
+    queryFn: () => api.projects.docs.list(projectId!),
+    enabled: isOpen && !!projectId,
+  });
   const [comments, setComments] = useState<Comment[]>([]);
   const linkedCommentRef = useRef<HTMLElement>(null);
   const [activityView, setActivityView] = useState<"comments" | "history">("comments");
@@ -459,8 +464,9 @@ export function IssueDetailModal({
                       label="Edit description"
                       initialContent={draft?.description ?? descriptionDraft ?? ""}
                       onChange={description => draft ? changeDraft({ description }) : setDescriptionDraft(description)}
-                      placeholder="Write a description…"
+                      placeholder="Write a description… Type @ to mention a member or doc"
                       mentionMembers={members.data ?? []}
+                      mentionDocs={docs.data ?? []}
                       autoFocus={!draft}
                       disabled={isUpdating}
                     />
@@ -498,7 +504,8 @@ export function IssueDetailModal({
                 <IssueRelationsPanel
                   issue={issue}
                   statuses={statuses}
-                  readOnly={!draft}
+                  config={cfg}
+                  readOnly={!canEditIssues}
                   onChanged={() => onIssueUpdated(issue)}
                 />
               </section>
@@ -583,6 +590,7 @@ export function IssueDetailModal({
                       userName={user?.name ?? "User"}
                       userAvatarUrl={user?.avatar_url}
                       members={members.data ?? []}
+                      docs={docs.data ?? []}
                     />}
                   </div>
                 ) : (

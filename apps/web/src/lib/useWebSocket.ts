@@ -27,7 +27,7 @@ export function useLiveRefresh(path: string | undefined, user: string | undefine
       socket.onclose = () => {
         if (disposed) return;
         retryTimer = setTimeout(connect, retryDelay);
-        retryDelay = Math.min(15_000, retryDelay * 2);
+        retryDelay = Math.min(60_000, retryDelay * 2);
       };
     }
 

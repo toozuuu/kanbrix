@@ -7,8 +7,8 @@ import type { Values } from "../../types/configuration";
 import { DateField } from "../ui/DateField";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { FolderKanban, SlidersHorizontal } from "lucide-react";
-import React, { useState } from "react";
+import { FolderKanban, GitBranch, Link2, Plus, SlidersHorizontal, X } from "lucide-react";
+import React, { useId, useState, type KeyboardEvent } from "react";
 import { Modal } from "../ui/Modal";
 import { Input } from "../ui/Input";
 import { MarkdownEditor } from "../MarkdownEditor";
@@ -17,6 +17,26 @@ import { useWorkspace } from "../../context/WorkspaceContext";
 import { api } from "../../lib/api";
 import { IssueStatus, IssueType, IssuePriority } from "../../types";
 import { useToast } from "../ui/Toast";
+
+type DraftSubtask = {
+  id: string;
+  title: string;
+  type: string;
+  custom_values: Values;
+};
+
+type DraftLink = {
+  id: string;
+  target_identifier: string;
+  link_type: string;
+};
+
+const LINK_TYPES = [
+  { value: "relates_to", label: "relates to" },
+  { value: "blocks", label: "blocks" },
+  { value: "is_blocked_by", label: "is blocked by" },
+  { value: "duplicates", label: "duplicates" },
+] as const;
 
 interface NewIssueModalProps {
   isOpen: boolean;
@@ -43,6 +63,14 @@ export function NewIssueModal({
   const [priority, setPriority] = useState<IssuePriority>("Medium");
   const [storyPoints, setStoryPoints] = useState("");
   const [selectedLabels, setSelectedLabels] = useState<string[]>([]);
+  const [subtasks, setSubtasks] = useState<DraftSubtask[]>([]);
+  const [links, setLinks] = useState<DraftLink[]>([]);
+  const [draftSubtaskTitle, setDraftSubtaskTitle] = useState("");
+  const [draftSubtaskType, setDraftSubtaskType] = useState<string>();
+  const [draftSubtaskValues, setDraftSubtaskValues] = useState<Values>({});
+  const [draftLinkTarget, setDraftLinkTarget] = useState("");
+  const [draftLinkType, setDraftLinkType] = useState<string>("relates_to");
+  const draftId = useId();
   const workflow = useQuery({
     queryKey: ["project-workflow", currentProject?.id],
     queryFn: () => api.projects.get(currentProject!.id),
@@ -54,6 +82,11 @@ export function NewIssueModal({
     queryFn: () => api.workspaces.members(workspaceId!),
     enabled: isOpen && !!workspaceId,
   });
+  const docs = useQuery({
+    queryKey: ["project-docs", currentProject?.id],
+    queryFn: () => api.projects.docs.list(currentProject!.id),
+    enabled: isOpen && !!currentProject,
+  });
   const statuses = suppliedStatuses.length ? suppliedStatuses : workflow.data?.statuses ?? [];
   const [chosenStatus, setStatusId] = useState("");
   const statusId = [chosenStatus, initialStatusId, statuses[0]?.id]
@@ -64,11 +97,37 @@ export function NewIssueModal({
   const issueType = cfg?.types.includes(type) ? type : cfg?.types[0] ?? "";
   const issuePriority = cfg?.priorities.includes(priority) ? priority : cfg?.priorities[0] ?? "";
   const canSubmit = Boolean(issueType && issuePriority && statusId && title.trim().length >= 2);
+  const types = cfg?.types ?? [];
+  const priorities = cfg?.priorities ?? [];
+  const subtaskType = types.find(value => value === draftSubtaskType)
+    ?? types.find(value => value.toLowerCase() === "subtask")
+    ?? types.find(value => value === "Task")
+    ?? types[0]
+    ?? "";
+  const subtaskPriority = priorities.includes("Medium") ? "Medium" : priorities[0] ?? "";
+  const requiredSubtaskFields = cfg?.fields.filter(field =>
+    field.required && (!field.issue_type || field.issue_type === subtaskType),
+  ) ?? [];
+  const canQueueSubtask = draftSubtaskTitle.trim().length >= 2 && !!subtaskType && !!subtaskPriority
+    && requiredSubtaskFields.every(field => {
+      const value = draftSubtaskValues[field.id];
+      return typeof value === "number" ? Number.isFinite(value)
+        : typeof value === "string" ? value.trim().length > 0
+        : Array.isArray(value) && value.length > 0;
+    });
+  const canQueueLink = draftLinkTarget.trim().length > 0;
 
   React.useEffect(() => {
     setValues({});
     setStatusId("");
     setSelectedLabels([]);
+    setSubtasks([]);
+    setLinks([]);
+    setDraftSubtaskTitle("");
+    setDraftSubtaskType(undefined);
+    setDraftSubtaskValues({});
+    setDraftLinkTarget("");
+    setDraftLinkType("relates_to");
   }, [isOpen, currentProject?.id, initialStatusId]);
 
   const handleToggleLabel = (labelId: string) => {
@@ -78,6 +137,63 @@ export function NewIssueModal({
         : [...prev, labelId]
     );
   };
+
+  function resetDrafts() {
+    setTitle("");
+    setDescription("");
+    setDueDate("");
+    setStoryPoints("");
+    setSelectedLabels([]);
+    setSubtasks([]);
+    setLinks([]);
+    setDraftSubtaskTitle("");
+    setDraftSubtaskType(undefined);
+    setDraftSubtaskValues({});
+    setDraftLinkTarget("");
+    setDraftLinkType("relates_to");
+  }
+
+  function queueSubtask() {
+    if (!canQueueSubtask) return;
+    setSubtasks(prev => [
+      ...prev,
+      {
+        id: `${draftId}-subtask-${prev.length}-${Date.now()}`,
+        title: draftSubtaskTitle.trim(),
+        type: subtaskType,
+        custom_values: Object.fromEntries(
+          requiredSubtaskFields.map(field => [field.id, draftSubtaskValues[field.id]]),
+        ),
+      },
+    ]);
+    setDraftSubtaskTitle("");
+    setDraftSubtaskValues({});
+  }
+
+  function queueLink() {
+    const target = draftLinkTarget.trim().toUpperCase();
+    if (!target) return;
+    if (links.some(link => link.target_identifier === target && link.link_type === draftLinkType)) {
+      toast("That link is already queued", "error");
+      return;
+    }
+    setLinks(prev => [
+      ...prev,
+      {
+        id: `${draftId}-link-${prev.length}-${Date.now()}`,
+        target_identifier: target,
+        link_type: draftLinkType,
+      },
+    ]);
+    setDraftLinkTarget("");
+  }
+
+  function submitOnEnter(event: KeyboardEvent, submit: () => void) {
+    if (event.key !== "Enter" || event.defaultPrevented || event.nativeEvent.isComposing
+      || !(event.target instanceof HTMLInputElement) || event.target.type === "checkbox") return;
+    event.preventDefault();
+    submit();
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -97,14 +213,24 @@ export function NewIssueModal({
         story_points: storyPoints ? Number(storyPoints) : undefined,
         due_date: dueDate ? new Date(dueDate).toISOString() : undefined,
         labels: selectedLabels.length > 0 ? selectedLabels : undefined,
+        subtasks: subtasks.length
+          ? subtasks.map(subtask => ({
+              title: subtask.title,
+              type: subtask.type,
+              priority: subtaskPriority,
+              custom_values: Object.keys(subtask.custom_values).length ? subtask.custom_values : undefined,
+            }))
+          : undefined,
+        links: links.length
+          ? links.map(link => ({
+              target_identifier: link.target_identifier,
+              link_type: link.link_type,
+            }))
+          : undefined,
       });
 
       toast("Issue created successfully!", "success");
-      setTitle("");
-      setDescription("");
-      setDueDate("");
-      setStoryPoints("");
-      setSelectedLabels([]);
+      resetDrafts();
       onSuccess();
       onClose();
     } catch (err: any) {
@@ -149,7 +275,9 @@ export function NewIssueModal({
           onChange={setDescription}
           defaultMode="rich"
           mentionMembers={members.data ?? []}
+          mentionDocs={docs.data ?? []}
           disabled={isLoading}
+          placeholder="Write a description… Type @ to mention a member or doc"
         />
 
         <fieldset className="space-y-3 rounded-lg border border-border bg-secondary/40 px-4 pb-4">
@@ -232,6 +360,143 @@ export function NewIssueModal({
 
         </fieldset>
         <CustomFields fields={cfg?.fields ?? []} kind={issueType} values={values} change={setValues}/>
+
+        <div className="space-y-4 rounded-lg border border-border bg-secondary/30 px-4 py-3">
+          <div className="space-y-2">
+            <div className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+              <GitBranch className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              <h3>Subtasks ({subtasks.length})</h3>
+            </div>
+            {subtasks.length > 0 && (
+              <ul className="space-y-1">
+                {subtasks.map(subtask => (
+                  <li
+                    key={subtask.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/70 px-2.5 py-1.5 text-xs"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{subtask.type}</span>
+                      <span className="truncate font-medium">{subtask.title}</span>
+                    </div>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      aria-label={`Remove subtask ${subtask.title}`}
+                      disabled={isLoading}
+                      onClick={() => setSubtasks(prev => prev.filter(item => item.id !== subtask.id))}
+                      className="text-muted-foreground hover:text-destructive"
+                    >
+                      <X className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <fieldset
+              aria-label="New subtask"
+              disabled={isLoading}
+              className="min-w-0 space-y-2"
+              onKeyDown={event => submitOnEnter(event, queueSubtask)}
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <Input
+                    aria-label="Subtask title"
+                    placeholder="Add subtask..."
+                    value={draftSubtaskTitle}
+                    maxLength={255}
+                    onChange={event => setDraftSubtaskTitle(event.target.value)}
+                  />
+                </div>
+                <Button type="button" size="sm" variant="secondary" className="shrink-0 gap-1" disabled={!canQueueSubtask} onClick={queueSubtask}>
+                  <Plus className="size-3" aria-hidden="true" /> Add
+                </Button>
+              </div>
+              {types.length > 1 && (
+                <label className="block space-y-1 text-sm">
+                  <span>Subtask type</span>
+                  <SelectBox fullWidth value={subtaskType} onChange={event => setDraftSubtaskType(event.target.value)}>
+                    {types.map(value => <option key={value} value={value}>{value}</option>)}
+                  </SelectBox>
+                </label>
+              )}
+              {requiredSubtaskFields.length > 0 && (
+                <CustomFields
+                  fields={requiredSubtaskFields}
+                  kind={subtaskType}
+                  values={draftSubtaskValues}
+                  change={setDraftSubtaskValues}
+                  nativeValidation={false}
+                />
+              )}
+            </fieldset>
+          </div>
+
+          <div className="space-y-2 border-t border-border/60 pt-3">
+            <div className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+              <Link2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              <h3>Linked Issues ({links.length})</h3>
+            </div>
+            {links.length > 0 && (
+              <ul className="space-y-1">
+                {links.map(link => (
+                  <li
+                    key={link.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/70 px-2.5 py-1.5 text-xs"
+                  >
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                        {link.link_type.replace(/_/g, " ")}
+                      </span>
+                      <span className="truncate font-mono font-medium text-primary">{link.target_identifier}</span>
+                    </div>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      aria-label={`Remove link to ${link.target_identifier}`}
+                      disabled={isLoading}
+                      onClick={() => setLinks(prev => prev.filter(item => item.id !== link.id))}
+                      className="text-muted-foreground hover:text-destructive"
+                    >
+                      <X className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <fieldset
+              aria-label="New issue link"
+              disabled={isLoading}
+              className="flex min-w-0 items-center gap-2"
+              onKeyDown={event => submitOnEnter(event, queueLink)}
+            >
+              <SelectBox
+                aria-label="Link type"
+                value={draftLinkType}
+                onChange={event => setDraftLinkType(event.target.value)}
+              >
+                {LINK_TYPES.map(option => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </SelectBox>
+              <div className="min-w-[7rem] flex-1">
+                <Input
+                  aria-label="Target issue key"
+                  placeholder="e.g. CORE-12"
+                  value={draftLinkTarget}
+                  onChange={event => setDraftLinkTarget(event.target.value.toUpperCase())}
+                  className="font-mono"
+                />
+              </div>
+              <Button type="button" size="sm" variant="secondary" className="shrink-0" disabled={!canQueueLink} onClick={queueLink}>
+                Link
+              </Button>
+            </fieldset>
+          </div>
+        </div>
+
         {cfg?.usesBuiltInOptions && (
           <p className="text-xs text-muted-foreground">Using built-in issue options. Update the API to use workspace-specific fields.</p>
         )}

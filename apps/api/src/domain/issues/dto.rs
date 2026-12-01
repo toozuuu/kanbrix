@@ -6,7 +6,7 @@ use validator::Validate;
 
 use crate::domain::labels::dto::Label;
 
-#[derive(Debug, Deserialize, Validate, ToSchema)]
+#[derive(Debug, Default, Deserialize, Validate, ToSchema)]
 pub struct CreateIssueRequest {
     pub custom_values: Option<serde_json::Value>,
     #[validate(length(
@@ -26,6 +26,26 @@ pub struct CreateIssueRequest {
     pub before_issue_id: Option<Uuid>,
     pub due_date: Option<DateTime<Utc>>,
     pub labels: Option<Vec<Uuid>>,
+    #[serde(default)]
+    #[validate(nested)]
+    pub subtasks: Vec<CreateSubtaskRequest>,
+    #[serde(default)]
+    pub links: Vec<CreateIssueLinkRequest>,
+}
+
+#[derive(Debug, Deserialize, Validate, ToSchema)]
+pub struct CreateSubtaskRequest {
+    #[validate(length(min = 2, max = 255))]
+    pub title: String,
+    pub r#type: Option<String>,
+    pub priority: Option<String>,
+    pub custom_values: Option<serde_json::Value>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CreateIssueLinkRequest {
+    pub target_identifier: String,
+    pub link_type: String,
 }
 
 #[derive(Debug, Deserialize, Validate, ToSchema)]

@@ -1,0 +1,6 @@
+[
+  {
+    "subject": "auth0|REPLACE_WITH_AUTH0_USER_SUB",
+    "token": "kbx_pat_REPLACE_WITH_64_HEX_CHARS_FROM_KANBRIX_SETTINGS"
+  }
+]

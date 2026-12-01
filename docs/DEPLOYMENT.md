@@ -189,7 +189,9 @@ For an existing local Docker stack, stop the API with `docker compose stop api` 
 
 ## 5. Deploy the optional MCP connector
 
-Build the [MCP connector image](MCP.md#deploy-the-connector-with-docker) on a Docker host that can reach your Kanbrix site. MCP clients can start it over SSH using standard input and output, without opening another port on the Kanbrix server.
+**HTTPS OAuth (any cloud/VPS, ChatGPT and remote MCP clients):** deploy the Auth0 connector beside production and route `/mcp` on the same public board host. Follow [MCP-OAUTH-HTTPS.md](MCP-OAUTH-HTTPS.md). Use [`.env.mcp-oauth.example`](../.env.mcp-oauth.example), [deploy/caddy-board-with-mcp.caddyfile.example](../deploy/caddy-board-with-mcp.caddyfile.example), and `./deploy/install-mcp-oauth.sh`.
+
+**Cursor / Copilot / Claude Code (stdio):** build the [MCP connector image](MCP.md#deploy-the-connector-with-docker) on a Docker host that can reach your Kanbrix site. MCP clients can start it over SSH using standard input and output, without opening another MCP port on the Kanbrix server.
 
 ## Troubleshooting
 

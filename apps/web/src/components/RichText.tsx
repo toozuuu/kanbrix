@@ -11,17 +11,24 @@ import { CharacterCount, Placeholder } from "@tiptap/extensions";
 import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
 import { common, createLowlight } from "lowlight";
 import {
-  AtSign, Bold, Code2, Highlighter, ImagePlus, Italic, Link2, List, ListOrdered,
+  AtSign, Bold, Code2, FileText, Highlighter, ImagePlus, Italic, Link2, List, ListOrdered,
   Quote, Redo2, Table2, Underline, Undo2, UserPlus, Video as VideoIcon,
   type LucideIcon,
 } from "lucide-react";
+import { projectDocPath } from "../lib/docLinks";
 import { isRichText, sanitizeRichText } from "../lib/richText";
 import { cn } from "../lib/utils";
 import { LinkDialog } from "./ui/ActionDialogs";
 import { ProjectSpinner } from "./ui/ProjectSpinner";
 import { SelectBox } from "./ui/SelectBox";
 import { Avatar } from "./ui/Avatar";
-import type { WorkspaceMember } from "../types";
+import type { ProjectDoc, WorkspaceMember } from "../types";
+
+export type MentionDoc = Pick<ProjectDoc, "id" | "project_id" | "title">;
+
+type MentionMatch =
+  | { key: string; kind: "member"; label: string; member: WorkspaceMember }
+  | { key: string; kind: "doc"; label: string; doc: MentionDoc };
 
 const HtmlSourceEditor = lazy(() => import("./HtmlSourceEditor"));
 const lowlight = createLowlight(common);
@@ -53,6 +60,41 @@ const MentionNode = Node.create({
   },
   renderText({ node }) {
     return `@${node.attrs.label}`;
+  },
+});
+
+const DocMentionNode = Node.create({
+  name: "docMention",
+  group: "inline",
+  inline: true,
+  atom: true,
+  addAttributes() {
+    return {
+      docId: {
+        default: null,
+        parseHTML: element => element.getAttribute("data-doc-id"),
+        renderHTML: attributes => ({ "data-doc-id": attributes.docId }),
+      },
+      href: {
+        default: null,
+        parseHTML: element => element.getAttribute("href"),
+        renderHTML: attributes => (attributes.href ? { href: attributes.href } : {}),
+      },
+      label: {
+        default: "",
+        parseHTML: element => element.textContent?.trim() ?? "",
+        rendered: false,
+      },
+    };
+  },
+  parseHTML() {
+    return [{ tag: "a[data-doc-id]" }, { tag: "span[data-doc-id]" }];
+  },
+  renderHTML({ node, HTMLAttributes }) {
+    return ["a", mergeAttributes({ class: "doc-mention" }, HTMLAttributes), node.attrs.label];
+  },
+  renderText({ node }) {
+    return node.attrs.label;
   },
 });
 
@@ -93,7 +135,7 @@ function readFileAsDataUrl(file: File): Promise<string> {
 
 export default function RichText({
   initialContent, onChange, label, placeholder, compact = false, autoFocus = false,
-  disabled = false, mentionMembers, showMentionShortcuts = false, convertMarkdown = false,
+  disabled = false, mentionMembers, mentionDocs, showMentionShortcuts = false, convertMarkdown = false,
 }: {
   initialContent: string;
   onChange: (value: string) => void;
@@ -103,6 +145,7 @@ export default function RichText({
   autoFocus?: boolean;
   disabled?: boolean;
   mentionMembers?: WorkspaceMember[];
+  mentionDocs?: MentionDoc[];
   showMentionShortcuts?: boolean;
   convertMarkdown?: boolean;
 }) {
@@ -125,6 +168,7 @@ export default function RichText({
       Image.configure({ allowBase64: true }),
       VideoNode,
       MentionNode,
+      DocMentionNode,
       Placeholder.configure({ placeholder }),
       CharacterCount,
       CodeBlockLowlight.configure({ lowlight }),
@@ -184,26 +228,55 @@ export default function RichText({
 
   if (!editor || !state) return <ProjectSpinner size="sm" message="Loading editor…" />;
 
-  const mention = focused && !disabled && mentionMembers?.length ? state.mention : null;
+  const canMention = !!(mentionMembers?.length || mentionDocs?.length);
+  const mention = focused && !disabled && canMention ? state.mention : null;
   const mentionKey = mention ? `${mention.from}:${mention.query}` : "";
   const choice = mentionChoice?.key === mentionKey ? mentionChoice.index : 0;
   const query = mention?.query.trim().toLocaleLowerCase() ?? "";
-  const matches = mention && mentionMembers && choice !== -1
-    ? mentionMembers.filter(member => member.name.toLocaleLowerCase().includes(query)).slice(0, 6)
+  const matches: MentionMatch[] = mention && choice !== -1
+    ? [
+        ...(mentionMembers ?? [])
+          .filter(member => member.name.toLocaleLowerCase().includes(query))
+          .map(member => ({
+            key: `member:${member.user_id}`,
+            kind: "member" as const,
+            label: member.name,
+            member,
+          })),
+        ...(mentionDocs ?? [])
+          .filter(doc => doc.title.toLocaleLowerCase().includes(query))
+          .map(doc => ({
+            key: `doc:${doc.id}`,
+            kind: "doc" as const,
+            label: doc.title,
+            doc,
+          })),
+      ].slice(0, 8)
     : [];
-  const activeChoice = Math.min(choice, matches.length - 1);
+  const activeChoice = Math.min(choice, Math.max(matches.length - 1, 0));
 
-  function insertMention(member: WorkspaceMember, range?: { from: number; to: number }) {
+  function insertMentionMatch(match: MentionMatch, range?: { from: number; to: number }) {
     if (!editor || !editor.isEditable) return;
     const { $from, from, to } = editor.state.selection;
     const before = $from.parent.textBetween(Math.max(0, $from.parentOffset - 1), $from.parentOffset, undefined, "\uFFFC");
-    const content = [
-      { type: "memberMention", attrs: { memberId: member.user_id, label: member.name } },
-      { type: "text", text: " " },
-    ];
+    const node = match.kind === "member"
+      ? { type: "memberMention", attrs: { memberId: match.member.user_id, label: match.member.name } }
+      : {
+          type: "docMention",
+          attrs: {
+            docId: match.doc.id,
+            href: projectDocPath(match.doc.project_id, match.doc.id),
+            label: match.doc.title,
+          },
+        };
+    const content = [node, { type: "text", text: " " }];
     if (!range && before && !/[\s(]/.test(before)) content.unshift({ type: "text", text: " " });
     editor.chain().focus().insertContentAt(range ?? { from, to }, content).run();
     setMentionChoice(null);
+  }
+
+  function insertMention(member: WorkspaceMember, range?: { from: number; to: number }) {
+    insertMentionMatch({ key: `member:${member.user_id}`, kind: "member", label: member.name, member }, range);
   }
 
   function startMention() {
@@ -232,7 +305,7 @@ export default function RichText({
       }
       case "Enter":
         if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
-        insertMention(matches[activeChoice], mention);
+        insertMentionMatch(matches[activeChoice], mention);
         break;
       case "Escape":
         setMentionChoice({ key: mentionKey, index: -1 });
@@ -322,8 +395,8 @@ export default function RichText({
                 ))}
               </div>
             ))}
-            {!!mentionMembers?.length && (
-              <button type="button" aria-label="Mention a member" title="Mention a member"
+            {canMention && (
+              <button type="button" aria-label="Mention a member or doc" title="Mention a member or doc"
                 className={cn(buttonClass, compact ? "w-7" : "w-9")}
                 disabled={disabled || state.code} onMouseDown={event => event.preventDefault()} onClick={startMention}>
                 <AtSign size={compact ? 14 : 16} aria-hidden="true" />
@@ -344,26 +417,43 @@ export default function RichText({
           )}
           <EditorContent editor={editor} />
           {matches.length > 0 ? (
-            <div role="group" aria-label="Matching members" className="grid gap-0.5 border-t border-border/60 px-2 py-1.5 sm:grid-cols-2">
-              <span className="sr-only" aria-live="polite">{matches[activeChoice]?.name}</span>
-              {matches.map((member, index) => (
-                <button key={member.user_id} type="button" aria-label={member.name} onMouseDown={event => event.preventDefault()}
-                  onClick={() => insertMention(member, mention ?? undefined)}
+            <div role="group" aria-label="Matching mentions" className="grid gap-0.5 border-t border-border/60 px-2 py-1.5 sm:grid-cols-2">
+              <span className="sr-only" aria-live="polite">{matches[activeChoice]?.label}</span>
+              {matches.map((match, index) => (
+                <button key={match.key} type="button" aria-label={match.kind === "doc" ? `Doc ${match.label}` : match.label}
+                  onMouseDown={event => event.preventDefault()}
+                  onClick={() => insertMentionMatch(match, mention ?? undefined)}
                   className={cn("flex min-h-8 min-w-0 items-center gap-2 rounded-md px-2 text-left text-xs hover:bg-accent", index === activeChoice && "bg-accent")}>
-                  <Avatar name={member.name} src={member.avatar_url} size="xs" className="shrink-0" />
-                  <span className="truncate">{member.name}</span>
+                  {match.kind === "member" ? (
+                    <Avatar name={match.member.name} src={match.member.avatar_url} size="xs" className="shrink-0" />
+                  ) : (
+                    <FileText className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                  )}
+                  <span className="min-w-0 truncate">
+                    {match.label}
+                    {match.kind === "doc" && <span className="ms-1 text-muted-foreground">doc</span>}
+                  </span>
                 </button>
               ))}
             </div>
-          ) : showMentionShortcuts && !!mentionMembers?.length && (
-            <div role="group" aria-label="Quick member mentions" className="flex items-center gap-1 overflow-x-auto border-t border-border/60 px-2 py-1.5">
+          ) : showMentionShortcuts && canMention && (
+            <div role="group" aria-label="Quick mentions" className="flex items-center gap-1 overflow-x-auto border-t border-border/60 px-2 py-1.5">
               <UserPlus className="mx-1 h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              {mentionMembers.map(member => (
+              {(mentionMembers ?? []).map(member => (
                 <button key={member.user_id} type="button" aria-label={`Mention ${member.name}`} disabled={disabled}
                   onMouseDown={event => event.preventDefault()} onClick={() => insertMention(member, mention ?? undefined)}
                   className="inline-flex min-h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-foreground hover:bg-accent">
                   <Avatar name={member.name} src={member.avatar_url} size="xs" className="h-4 w-4" />
                   <span className="max-w-[10rem] truncate">+ {member.name}</span>
+                </button>
+              ))}
+              {(mentionDocs ?? []).slice(0, 6).map(doc => (
+                <button key={doc.id} type="button" aria-label={`Mention doc ${doc.title}`} disabled={disabled}
+                  onMouseDown={event => event.preventDefault()}
+                  onClick={() => insertMentionMatch({ key: `doc:${doc.id}`, kind: "doc", label: doc.title, doc }, mention ?? undefined)}
+                  className="inline-flex min-h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-foreground hover:bg-accent">
+                  <FileText className="size-3.5 text-primary" aria-hidden="true" />
+                  <span className="max-w-[10rem] truncate">+ {doc.title}</span>
                 </button>
               ))}
             </div>

@@ -1,0 +1,18 @@
+# Serve Kanbrix and the OAuth MCP connector on the same public board host (any cloud/VPS).
+# Replace board.example.com with your SITE_URL host. Merge into /etc/caddy/Caddyfile,
+# then: sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+
+board.example.com {
+	# MCP HTTP connector (docker compose mcp-oauth → 127.0.0.1:8081)
+	handle /mcp* {
+		reverse_proxy 127.0.0.1:8081
+	}
+	handle /.well-known/oauth-protected-resource* {
+		reverse_proxy 127.0.0.1:8081
+	}
+
+	# Kanbrix web + API (production web container)
+	handle {
+		reverse_proxy 127.0.0.1:5173
+	}
+}

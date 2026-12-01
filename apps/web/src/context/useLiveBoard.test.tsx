@@ -2,11 +2,43 @@
 import { renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
+import { useLiveRefresh } from "../lib/useWebSocket";
 import { useLiveBoard } from "./useLiveBoard";
 
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+it("keeps polling while repeated socket failures back off to one attempt per minute", () => {
+  vi.useFakeTimers();
+  const sockets: FailedSocket[] = [];
+  class FailedSocket {
+    static OPEN = 1;
+    readyState = 3;
+    onclose?: () => void;
+    close() { this.onclose?.(); }
+    constructor() { sockets.push(this); }
+  }
+  vi.stubGlobal("WebSocket", FailedSocket);
+  const refresh = vi.fn();
+  const { unmount } = renderHook(() => useLiveRefresh("/api/v1/notifications/live", "viewer", refresh));
+
+  vi.advanceTimersByTime(0);
+  for (const delay of [500, 1000, 2000, 4000, 8000, 16000, 32000]) {
+    sockets[sockets.length - 1].close();
+    vi.advanceTimersByTime(delay);
+  }
+  expect(sockets).toHaveLength(8);
+  sockets[sockets.length - 1].close();
+
+  const polls = refresh.mock.calls.length;
+  vi.advanceTimersByTime(59_999);
+  expect(sockets).toHaveLength(8);
+  expect(refresh.mock.calls.length).toBeGreaterThan(polls);
+  vi.advanceTimersByTime(1);
+  expect(sockets).toHaveLength(9);
+  unmount();
 });
 
 it("coalesces board changes, reconnects, and stops listening after leaving", () => {

@@ -9,11 +9,13 @@ export function CustomFields({
   kind,
   values,
   change,
+  nativeValidation = true,
 }: {
   fields: CustomField[];
   kind: string;
   values: Values;
   change: (v: Values) => void;
+  nativeValidation?: boolean;
 }) {
   return (
     <>
@@ -23,7 +25,8 @@ export function CustomFields({
           const value = values[f.id];
           const set = (v: Values[string]) => change({ ...values, [f.id]: v });
           if (f.kind === "date") {
-            return <DateField key={f.id} label={f.label} value={String(value ?? "")} onChange={set} required={f.required} help={f.help} />;
+            return <DateField key={f.id} label={f.label} value={String(value ?? "")} onChange={set}
+              required={f.required} nativeValidation={nativeValidation} help={f.help} />;
           }
           if (f.kind === "multi") {
             const selected = Array.isArray(value) ? value : [];
@@ -35,7 +38,7 @@ export function CustomFields({
                   {f.options.map((option, index) => (
                     <label key={option}>
                       <input type="checkbox" checked={selected.includes(option)}
-                        required={f.required && index === 0 && !selected.length}
+                        required={nativeValidation && f.required && index === 0 && !selected.length}
                         onChange={event => set(event.target.checked
                           ? [...selected, option] : selected.filter(item => item !== option))} />
                       <span>{f.option_labels?.[option] || option}</span>
@@ -51,7 +54,7 @@ export function CustomFields({
               {f.required && " *"}
               {f.kind === "select" ? (
                 <SelectBox fullWidth
-                  required={f.required}
+                  required={nativeValidation && f.required}
                   value={String(value ?? "")}
                   onChange={e => set(e.target.value)}
                 >
@@ -66,7 +69,7 @@ export function CustomFields({
                 <input
                   className={control}
                   type={f.kind}
-                  required={f.required}
+                  required={nativeValidation && f.required}
                   step={f.kind === "number" ? "any" : undefined}
                   value={String(value ?? "")}
                   onChange={(e) =>

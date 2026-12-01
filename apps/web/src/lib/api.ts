@@ -317,6 +317,16 @@ export const api = {
         before_issue_id?: string;
         due_date?: string | null;
         labels?: string[];
+        subtasks?: Array<{
+          title: string;
+          type?: string;
+          priority?: string;
+          custom_values?: Values;
+        }>;
+        links?: Array<{
+          target_identifier: string;
+          link_type: string;
+        }>;
       }
     ) =>
       request<Issue>(`/projects/${projectId}/issues`, {

@@ -1,20 +1,28 @@
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { GitBranch, Link2, Plus, X } from "lucide-react";
+import { Link } from "react-router-dom";
+import type { useIssueForm } from "../../context/useIssueForm";
 import { api } from "../../lib/api";
-import { Issue, IssueStatus } from "../../types";
+import { issuePath } from "../../lib/issueLinks";
+import type { Issue, IssueStatus } from "../../types";
+import type { Values } from "../../types/configuration";
+import { CustomFields } from "../CustomFields";
 import { Button } from "../ui/Button";
+import { Input } from "../ui/Input";
 import { SelectBox } from "../ui/SelectBox";
 import { useToast } from "../ui/Toast";
 
 export function IssueRelationsPanel({
   issue,
   statuses,
+  config,
   onChanged,
   readOnly,
 }: {
   issue: Issue;
   statuses: IssueStatus[];
+  config: ReturnType<typeof useIssueForm>;
   onChanged: () => void;
   readOnly: boolean;
 }) {
@@ -25,27 +33,49 @@ export function IssueRelationsPanel({
     queryFn: () => api.issues.relations(issue.id),
   });
 
+  const [openComposer, setOpenComposer] = useState<"subtask" | "link">();
   const [subtaskTitle, setSubtaskTitle] = useState("");
+  const [selectedType, setSelectedType] = useState<string>();
+  const [subtaskValues, setSubtaskValues] = useState<Values>({});
   const [addingSubtask, setAddingSubtask] = useState(false);
   const [linkTarget, setLinkTarget] = useState("");
   const [linkType, setLinkType] = useState("relates_to");
   const [addingLink, setAddingLink] = useState(false);
+  const [removingLink, setRemovingLink] = useState<string>();
 
   const defaultStatusId = statuses[0]?.id ?? issue.status_id;
+  const types = config?.types ?? [];
+  const subtaskType = types.find(type => type === selectedType)
+    ?? types.find(type => type.toLowerCase() === "subtask")
+    ?? types.find(type => type === "Task")
+    ?? types[0];
+  const priorities = config?.priorities ?? [];
+  const subtaskPriority = priorities.includes("Medium") ? "Medium" : priorities[0];
+  const requiredFields = config?.fields.filter(field => field.required && (!field.issue_type || field.issue_type === subtaskType)) ?? [];
+  const canCreateSubtask = subtaskTitle.trim().length >= 2 && !!subtaskType && !!subtaskPriority
+    && requiredFields.every(field => {
+      const value = subtaskValues[field.id];
+      return typeof value === "number" ? Number.isFinite(value)
+        : typeof value === "string" ? value.trim().length > 0
+        : Array.isArray(value) && value.length > 0;
+    });
 
-  async function handleAddSubtask(e: React.FormEvent) {
-    e.preventDefault();
-    if (!subtaskTitle.trim()) return;
+  async function handleAddSubtask() {
+    const title = subtaskTitle.trim();
+    if (readOnly || addingSubtask || !canCreateSubtask) return;
     setAddingSubtask(true);
     try {
       await api.issues.create(issue.project_id, {
-        title: subtaskTitle.trim(),
-        type: "Task",
-        priority: "Medium",
+        title,
+        type: subtaskType,
+        priority: subtaskPriority,
         status_id: defaultStatusId,
         parent_issue_id: issue.id,
+        custom_values: Object.fromEntries(requiredFields.map(field => [field.id, subtaskValues[field.id]])),
       });
       setSubtaskTitle("");
+      setSubtaskValues({});
+      setOpenComposer(undefined);
       await client.invalidateQueries({ queryKey: ["issue-relations", issue.id] });
       onChanged();
       toast("Subtask created", "success");
@@ -56,17 +86,18 @@ export function IssueRelationsPanel({
     }
   }
 
-  async function handleAddLink(e: React.FormEvent) {
-    e.preventDefault();
-    if (!linkTarget.trim()) return;
+  async function handleAddLink() {
+    const target = linkTarget.trim();
+    if (readOnly || addingLink || !target) return;
     setAddingLink(true);
     try {
       await api.issues.addLink(issue.id, {
-        target_identifier: linkTarget.trim(),
+        target_identifier: target,
         link_type: linkType,
       });
       setLinkTarget("");
-      await client.invalidateQueries({ queryKey: ["issue-relations", issue.id] });
+      setOpenComposer(undefined);
+      await client.invalidateQueries({ queryKey: ["issue-relations"] });
       toast("Issue linked", "success");
     } catch (err) {
       toast(err instanceof Error ? err.message : "Failed to link issue", "error");
@@ -76,24 +107,53 @@ export function IssueRelationsPanel({
   }
 
   async function handleRemoveLink(linkId: string) {
+    if (readOnly || removingLink) return;
+    setRemovingLink(linkId);
     try {
       await api.issues.removeLink(issue.id, linkId);
-      await client.invalidateQueries({ queryKey: ["issue-relations", issue.id] });
+      await client.invalidateQueries({ queryKey: ["issue-relations"] });
     } catch (err) {
       toast(err instanceof Error ? err.message : "Failed to remove link", "error");
+    } finally {
+      setRemovingLink(undefined);
     }
   }
 
   const subtasks = relations.data?.subtasks ?? [];
   const links = relations.data?.links ?? [];
+  const busy = addingSubtask || addingLink;
+
+  function submitOnEnter(event: KeyboardEvent, submit: () => void) {
+    if (event.key !== "Enter" || event.defaultPrevented || event.nativeEvent.isComposing
+      || !(event.target instanceof HTMLInputElement) || event.target.type === "checkbox") return;
+    event.preventDefault();
+    submit();
+  }
 
   return (
     <div className="space-y-4 pt-2 border-t border-border/60">
-      {/* Subtasks */}
+      {issue.parent_issue_id && (
+        <Link to={issuePath(issue.parent_issue_id)} className="text-sm font-medium text-primary underline">
+          Open parent issue
+        </Link>
+      )}
+      {relations.isPending && <p role="status" className="text-sm text-muted-foreground">Loading issue relationships…</p>}
+      {relations.isError && (
+        <p role="alert" className="text-sm text-destructive">
+          Could not load issue relationships.{" "}
+          <button type="button" className="underline" onClick={() => void relations.refetch()}>Retry</button>
+        </p>
+      )}
       <div className="space-y-2">
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+        <div className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
           <GitBranch className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-          <span>Subtasks ({subtasks.length})</span>
+          <h3>Subtasks{relations.data ? ` (${subtasks.length})` : ""}</h3>
+          {!readOnly && (
+            <Button type="button" size="xs" variant="outline" className="ml-auto gap-1" disabled={busy}
+              aria-expanded={openComposer === "subtask"} onClick={() => setOpenComposer(openComposer === "subtask" ? undefined : "subtask")}>
+              <Plus className="size-3" aria-hidden="true" /> Add subtask
+            </Button>
+          )}
         </div>
         {subtasks.length > 0 && (
           <ul className="space-y-1">
@@ -102,37 +162,48 @@ export function IssueRelationsPanel({
                 key={st.id}
                 className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-secondary/20 px-2.5 py-1.5 text-xs"
               >
-                <div className="flex items-center gap-2 min-w-0">
+                <Link to={issuePath(st.id)} className="flex min-w-0 items-center gap-2 rounded-sm hover:underline">
                   <span className="font-mono text-primary shrink-0">{st.identifier}</span>
                   <span className="truncate font-medium">{st.title}</span>
-                </div>
-                <span className="rounded bg-secondary px-1.5 py-0.5 text-[11px] text-muted-foreground shrink-0">
+                </Link>
+                <span className="max-w-[40%] shrink-0 truncate rounded bg-secondary px-1.5 py-0.5 text-[11px] text-muted-foreground" title={st.status_name}>
                   {st.status_name}
                 </span>
               </li>
             ))}
           </ul>
         )}
-        {!readOnly && <form onSubmit={(e) => void handleAddSubtask(e)} className="flex gap-1.5">
-          <input
-            aria-label="New subtask title"
-            placeholder="Add subtask…"
-            value={subtaskTitle}
-            onChange={(e) => setSubtaskTitle(e.target.value)}
-            className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-card px-2.5 text-xs"
-          />
-          <Button type="submit" size="xs" variant="secondary" isLoading={addingSubtask} className="gap-1 h-9">
-            <Plus className="h-3 w-3" aria-hidden="true" />
-            <span>Add</span>
-          </Button>
-        </form>}
+        {!readOnly && openComposer === "subtask" && (
+          <fieldset aria-label="New subtask" disabled={addingSubtask} className="min-w-0 space-y-2 rounded-lg border border-border p-3"
+            onKeyDown={event => submitOnEnter(event, () => void handleAddSubtask())}>
+            <Input label="Subtask title" value={subtaskTitle} maxLength={255} onChange={event => setSubtaskTitle(event.target.value)} />
+            {types.length > 1 && (
+              <label className="block space-y-1 text-sm">
+                <span>Subtask type</span>
+                <SelectBox fullWidth value={subtaskType} onChange={event => setSelectedType(event.target.value)}>
+                  {types.map(type => <option key={type}>{type}</option>)}
+                </SelectBox>
+              </label>
+            )}
+            <CustomFields fields={requiredFields} kind={subtaskType ?? ""} values={subtaskValues} change={setSubtaskValues} nativeValidation={false} />
+            {!config && <p className="text-sm text-muted-foreground">Issue configuration is unavailable.</p>}
+            <Button type="button" size="sm" isLoading={addingSubtask} disabled={!canCreateSubtask} onClick={() => void handleAddSubtask()}>
+              Create subtask
+            </Button>
+          </fieldset>
+        )}
       </div>
 
-      {/* Linked Issues */}
       <div className="space-y-2">
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+        <div className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
           <Link2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-          <span>Linked Issues ({links.length})</span>
+          <h3>Linked issues{relations.data ? ` (${links.length})` : ""}</h3>
+          {!readOnly && (
+            <Button type="button" size="xs" variant="outline" className="ml-auto gap-1" disabled={busy}
+              aria-expanded={openComposer === "link"} onClick={() => setOpenComposer(openComposer === "link" ? undefined : "link")}>
+              <Plus className="size-3" aria-hidden="true" /> Link issue
+            </Button>
+          )}
         </div>
         {links.length > 0 && (
           <ul className="space-y-1">
@@ -141,26 +212,35 @@ export function IssueRelationsPanel({
                 key={lk.id}
                 className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-secondary/20 px-2.5 py-1.5 text-xs"
               >
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground shrink-0">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
                     {lk.link_type.replace(/_/g, " ")}
                   </span>
-                  <span className="font-mono text-primary shrink-0">{lk.identifier}</span>
-                  <span className="truncate font-medium">{lk.title}</span>
+                  <Link to={issuePath(lk.issue_id)} className="inline-flex min-w-0 items-center gap-2 rounded-sm hover:underline">
+                    <span className="shrink-0 font-mono text-primary">{lk.identifier}</span>
+                    <span className="truncate font-medium">{lk.title}</span>
+                  </Link>
                 </div>
-                {!readOnly && <button
-                  type="button"
-                  aria-label={`Remove link to ${lk.identifier}`}
-                  onClick={() => void handleRemoveLink(lk.id)}
-                  className="text-muted-foreground hover:text-destructive shrink-0"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>}
+                <div className="flex max-w-[50%] shrink-0 items-center gap-2">
+                  <span className="min-w-0 truncate rounded bg-secondary px-1.5 py-0.5 text-[11px] text-muted-foreground" title={lk.status_name}>{lk.status_name}</span>
+                  {!readOnly && <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    aria-label={`Remove link to ${lk.identifier}`}
+                    disabled={!!removingLink}
+                    onClick={() => void handleRemoveLink(lk.id)}
+                    className="text-muted-foreground hover:text-destructive"
+                  >
+                    <X className="size-3.5" aria-hidden="true" />
+                  </Button>}
+                </div>
               </li>
             ))}
           </ul>
         )}
-        {!readOnly && <form onSubmit={(e) => void handleAddLink(e)} className="flex flex-wrap gap-1.5">
+        {!readOnly && openComposer === "link" && <fieldset aria-label="New issue link" disabled={addingLink} className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-border p-3"
+          onKeyDown={event => submitOnEnter(event, () => void handleAddLink())}>
           <SelectBox
             aria-label="Link type"
             value={linkType}
@@ -171,17 +251,19 @@ export function IssueRelationsPanel({
             <option value="is_blocked_by">is blocked by</option>
             <option value="duplicates">duplicates</option>
           </SelectBox>
-          <input
-            aria-label="Target issue key"
-            placeholder="e.g. CORE-12"
-            value={linkTarget}
-            onChange={(e) => setLinkTarget(e.target.value.toUpperCase())}
-            className="h-9 min-w-[7rem] flex-1 rounded-lg border border-input bg-card px-2.5 text-xs font-mono"
-          />
-          <Button type="submit" size="xs" variant="secondary" isLoading={addingLink} className="h-9">
+          <div className="min-w-[7rem] flex-1">
+            <Input
+              aria-label="Target issue key"
+              placeholder="e.g. CORE-12"
+              value={linkTarget}
+              onChange={(e) => setLinkTarget(e.target.value.toUpperCase())}
+              className="font-mono"
+            />
+          </div>
+          <Button type="button" size="sm" variant="secondary" className="shrink-0" isLoading={addingLink} disabled={!linkTarget.trim()} onClick={() => void handleAddLink()}>
             Link
           </Button>
-        </form>}
+        </fieldset>}
       </div>
     </div>
   );

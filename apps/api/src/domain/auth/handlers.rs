@@ -134,6 +134,7 @@ pub async fn register(
 
     let user_resp = UserResponse {
         id: user_row.id,
+        can_manage_instance_backups: state.config.can_manage_instance_backups(user_row.id),
         name: user_row.name,
         email: user_row.email,
         avatar_url: user_row.avatar_url,
@@ -233,6 +234,7 @@ pub async fn login(
 
     let user_resp = UserResponse {
         id: user.id,
+        can_manage_instance_backups: state.config.can_manage_instance_backups(user.id),
         name: user.name,
         email: user.email,
         avatar_url: user.avatar_url,
@@ -351,6 +353,7 @@ pub async fn me(
 
     Ok(Json(UserResponse {
         id: user.id,
+        can_manage_instance_backups: state.config.can_manage_instance_backups(user.id),
         name: user.name,
         email: user.email,
         avatar_url: user.avatar_url,
