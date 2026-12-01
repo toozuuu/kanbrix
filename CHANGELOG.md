@@ -5,6 +5,23 @@ All notable changes to Kanbrix will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-01
+
+### Fixed
+
+- Keep external issue IDs separate by source. Imports report older issues with an unknown source when their IDs collide.
+- Follow pagination in GitHub and Linear import previews and report when the preview limit is exceeded.
+- Allow new manual and scheduled backups after an interrupted run.
+- Preserve a successful sign-in when an older session check completes, and send returning signed-in users to the dashboard.
+- Correct the documented attachment limit to 100 MiB per file.
+- Align dashboard empty-state styles.
+
+### Security
+
+- Restrict instance backups to the configured instance operator.
+- Require the invitation link to claim a workspace invitation.
+- Validate outbound email webhook destinations and use patched OpenSSL packages in Docker images.
+
 ## [0.2.0] - 2026-12-01
 
 ### Added
