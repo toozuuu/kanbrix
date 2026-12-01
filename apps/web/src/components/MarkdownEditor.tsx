@@ -84,7 +84,7 @@ export function Markdown({ text, className = "" }: { text: string; className?: s
   const classes = cn(
     "prose prose-sm dark:prose-invert max-w-none break-words",
     "[&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5",
-    "[&_pre]:overflow-auto [&_pre]:rounded-md [&_pre]:bg-secondary [&_pre]:p-3",
+    "[&_pre]:overflow-auto [&_pre]:rounded-lg [&_pre]:border [&_pre]:border-border/75 [&_pre]:bg-secondary/75 [&_pre]:p-3.5 [&_pre]:text-foreground [&_pre_code]:bg-transparent [&_pre_code]:text-foreground",
     "[&_a]:underline",
     className,
   );
