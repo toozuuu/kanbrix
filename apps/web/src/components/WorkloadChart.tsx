@@ -48,7 +48,7 @@ export default function WorkloadChart({ rows, project, onSelectIssue }: {
     {sprints.isError && <p>Could not load sprints. <button onClick={() => void sprints.refetch()}>Retry</button></p>}
     {metric === "points" && data && <p className="text-sm">{unestimated} open {unestimated === 1 ? "issue" : "issues"} without an estimate</p>}
     {sprint && filtered.isLoading ? <p>Loading workload…</p> : !data ? <p>Workload data is unavailable.</p> :
-      !data.length ? <p>No open issues in this selection.</p> :
+      !data.length ? <p className="py-8 text-sm text-muted-foreground">No open issues in this selection.</p> :
       <div className="flex flex-wrap items-center justify-center gap-3">
         {total > 0 && <PieChart width={164} height={164}>
           <Pie data={data} dataKey={metric} nameKey="name" innerRadius={49} outerRadius={77} isAnimationActive={false} stroke="hsl(var(--card))"

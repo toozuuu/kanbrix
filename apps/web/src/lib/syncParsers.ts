@@ -10,6 +10,7 @@ export interface SyncIssueItem {
 
 export interface SyncPreviewData {
   provider: string;
+  source_id?: string;
   project_name: string;
   project_key: string;
   description?: string | null;

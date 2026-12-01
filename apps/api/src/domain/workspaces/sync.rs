@@ -13,6 +13,8 @@ use std::collections::{BTreeSet, HashMap};
 use std::time::Duration;
 use uuid::Uuid;
 
+const MAX_SYNC_PAGES: usize = 100;
+
 #[derive(Deserialize)]
 pub struct SyncPreviewRequest {
     pub provider: String,
@@ -37,6 +39,7 @@ pub struct SyncIssueItem {
 #[derive(Serialize)]
 pub struct SyncPreviewResponse {
     pub provider: String,
+    pub source_id: String,
     pub project_name: String,
     pub project_key: String,
     pub description: Option<String>,
@@ -47,6 +50,7 @@ pub struct SyncPreviewResponse {
 #[derive(Deserialize)]
 pub struct SyncImportRequest {
     pub target_project_id: Option<Uuid>,
+    pub source_id: Option<String>,
     pub project_name: String,
     pub project_key: String,
     pub description: Option<String>,
@@ -70,6 +74,7 @@ pub struct SyncImportResponse {
     pub updated_count: usize,
     pub outcomes: Vec<serde_json::Value>,
     pub skipped_count: usize,
+    pub unknown_source_count: usize,
 }
 
 fn normalize_key(raw: &str) -> String {
@@ -460,6 +465,17 @@ async fn preview_jira_with_client(
 
     Ok(SyncPreviewResponse {
         provider: "jira".into(),
+        source_id: format!(
+            "jira:{base}:{}",
+            proj_json
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or_else(|| proj_json
+                    .get("key")
+                    .and_then(Value::as_str)
+                    .unwrap_or(project_key))
+                .to_ascii_uppercase()
+        ),
         project_name: proj_json
             .get("name")
             .and_then(Value::as_str)
@@ -486,6 +502,15 @@ async fn preview_github(
     token: &str,
     repo: &str,
 ) -> Result<SyncPreviewResponse, AppError> {
+    preview_github_with_client(client, "https://api.github.com", token, repo).await
+}
+
+async fn preview_github_with_client(
+    client: &reqwest::Client,
+    api_base: &str,
+    token: &str,
+    repo: &str,
+) -> Result<SyncPreviewResponse, AppError> {
     let (owner, name) = repo
         .split_once('/')
         .map(|(o, n)| (o.trim(), n.trim()))
@@ -493,7 +518,7 @@ async fn preview_github(
         .ok_or_else(|| AppError::BadRequest("GitHub target must be in owner/repo format".into()))?;
 
     let repo_resp = client
-        .get(format!("https://api.github.com/repos/{owner}/{name}"))
+        .get(format!("{api_base}/repos/{owner}/{name}"))
         .bearer_auth(token)
         .send()
         .await
@@ -509,14 +534,16 @@ async fn preview_github(
         .json()
         .await
         .map_err(|_| AppError::BadRequest("Invalid GitHub repository response".into()))?;
+    let repository_id = repo_json
+        .get("id")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| AppError::BadRequest("GitHub repository ID is missing".into()))?;
 
     let mut statuses = BTreeSet::new();
     let mut issues = Vec::new();
-    for page in 1..=5 {
+    for page in 1..=MAX_SYNC_PAGES {
         let issues_resp = client
-            .get(format!(
-                "https://api.github.com/repos/{owner}/{name}/issues"
-            ))
+            .get(format!("{api_base}/repositories/{repository_id}/issues"))
             .query(&[
                 ("state", "all".to_string()),
                 ("per_page", "100".to_string()),
@@ -533,18 +560,32 @@ async fn preview_github(
                 issues_resp.status()
             )));
         }
-        let issues_json: Value = issues_resp
+        // Use the header to detect another page and keep the authenticated request on GitHub.
+        let has_next = issues_resp
+            .headers()
+            .get_all(reqwest::header::LINK)
+            .iter()
+            .any(|value| {
+                value.to_str().is_ok_and(|links| {
+                    links.split(',').any(|link| {
+                        link.split_once('>').is_some_and(|(_, attrs)| {
+                            attrs.split(';').any(|attr| attr.trim() == "rel=\"next\"")
+                        })
+                    })
+                })
+            });
+        let items: Vec<Value> = issues_resp
             .json()
             .await
             .map_err(|_| AppError::BadRequest("Invalid GitHub issues response".into()))?;
 
-        let items = issues_json.as_array().cloned().unwrap_or_default();
-        let raw_count = items.len();
         for item in &items {
             if item.get("pull_request").is_some() {
                 continue;
             }
-            let num = item.get("number").and_then(Value::as_i64).unwrap_or(0);
+            let num = item.get("number").and_then(Value::as_u64).ok_or_else(|| {
+                AppError::BadRequest("GitHub returned an issue without a number".into())
+            })?;
             let title = item
                 .get("title")
                 .and_then(Value::as_str)
@@ -586,13 +627,19 @@ async fn preview_github(
                 labels,
             });
         }
-        if raw_count < 100 {
+        if !has_next {
             break;
+        }
+        if page == MAX_SYNC_PAGES {
+            return Err(AppError::BadRequest(
+                "GitHub preview exceeds 10,000 issues and pull requests. Import a CSV or JSON export instead.".into(),
+            ));
         }
     }
 
     Ok(SyncPreviewResponse {
         provider: "github".into(),
+        source_id: format!("github:{repository_id}"),
         project_name: repo_json
             .get("name")
             .and_then(Value::as_str)
@@ -614,14 +661,25 @@ async fn preview_linear(
     token: &str,
     team_key: &str,
 ) -> Result<SyncPreviewResponse, AppError> {
+    preview_linear_with_client(client, "https://api.linear.app/graphql", token, team_key).await
+}
+
+async fn preview_linear_with_client(
+    client: &reqwest::Client,
+    endpoint: &str,
+    token: &str,
+    team_key: &str,
+) -> Result<SyncPreviewResponse, AppError> {
     let query = r#"
-      query($key: String!) {
+      query($key: String!, $after: String) {
         teams(filter: { key: { eq: $key } }, first: 1) {
           nodes {
+            id
             name
             key
             description
-            issues(first: 100) {
+            issues(first: 100, after: $after) {
+              pageInfo { hasNextPage endCursor }
               nodes {
                 identifier
                 title
@@ -636,37 +694,75 @@ async fn preview_linear(
       }
     "#;
 
-    let resp = client
-        .post("https://api.linear.app/graphql")
-        .header("Authorization", token)
-        .json(&json!({ "query": query, "variables": { "key": team_key.to_ascii_uppercase() } }))
-        .send()
-        .await
-        .map_err(|e| AppError::BadRequest(format!("Could not reach Linear: {e}")))?;
-
-    if !resp.status().is_success() {
-        return Err(AppError::BadRequest(format!(
-            "Linear query failed (HTTP {})",
-            resp.status()
-        )));
-    }
-    let body: Value = resp
-        .json()
-        .await
-        .map_err(|_| AppError::BadRequest("Invalid Linear response".into()))?;
-
-    let team = body
-        .pointer("/data/teams/nodes/0")
-        .ok_or_else(|| AppError::NotFound(format!("Linear team '{team_key}' not found")))?;
-
+    let normalized_key = team_key.to_ascii_uppercase();
     let mut statuses = BTreeSet::new();
     let mut issues = Vec::new();
-    if let Some(items) = team.pointer("/issues/nodes").and_then(Value::as_array) {
+    let mut after = None;
+    let mut cursors = BTreeSet::new();
+    let mut source_team = None;
+    for _ in 0..MAX_SYNC_PAGES {
+        let resp = client
+            .post(endpoint)
+            .header("Authorization", token)
+            .json(
+                &json!({ "query": query, "variables": { "key": normalized_key, "after": after } }),
+            )
+            .send()
+            .await
+            .map_err(|e| AppError::BadRequest(format!("Could not reach Linear: {e}")))?;
+
+        if !resp.status().is_success() {
+            return Err(AppError::BadRequest(format!(
+                "Linear query failed (HTTP {})",
+                resp.status()
+            )));
+        }
+        let body: Value = resp
+            .json()
+            .await
+            .map_err(|_| AppError::BadRequest("Invalid Linear response".into()))?;
+
+        if body
+            .get("errors")
+            .and_then(Value::as_array)
+            .is_some_and(|errors| !errors.is_empty())
+        {
+            return Err(AppError::BadRequest(
+                "Linear reported errors while reading the team or its issues".into(),
+            ));
+        }
+        let team = body
+            .pointer("/data/teams/nodes/0")
+            .ok_or_else(|| AppError::NotFound(format!("Linear team '{team_key}' not found")))?;
+
+        let team_id = team
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| AppError::BadRequest("Linear team ID is missing".into()))?;
+        if source_team
+            .get_or_insert_with(|| team_id.to_owned())
+            .as_str()
+            != team_id
+        {
+            return Err(AppError::BadRequest(
+                "Linear team changed during the preview".into(),
+            ));
+        }
+        let items = team
+            .pointer("/issues/nodes")
+            .and_then(Value::as_array)
+            .ok_or_else(|| {
+                AppError::BadRequest("Linear response is missing its issues list".into())
+            })?;
         for item in items {
             let external_id = item
                 .get("identifier")
                 .and_then(Value::as_str)
-                .unwrap_or("LIN-0")
+                .filter(|identifier| !identifier.is_empty())
+                .ok_or_else(|| {
+                    AppError::BadRequest("Linear returned an issue without an identifier".into())
+                })?
                 .to_string();
             let title = item
                 .get("title")
@@ -709,24 +805,49 @@ async fn preview_linear(
                 labels,
             });
         }
+        let has_next = team
+            .pointer("/issues/pageInfo/hasNextPage")
+            .and_then(Value::as_bool)
+            .ok_or_else(|| {
+                AppError::BadRequest("Linear pagination information is missing".into())
+            })?;
+        if !has_next {
+            return Ok(SyncPreviewResponse {
+                provider: "linear".into(),
+                source_id: format!("linear:{team_id}"),
+                project_name: team
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or(team_key)
+                    .to_string(),
+                project_key: normalize_key(
+                    team.get("key").and_then(Value::as_str).unwrap_or(team_key),
+                ),
+                description: team
+                    .get("description")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string),
+                statuses: statuses.into_iter().collect(),
+                issues,
+            });
+        }
+        let cursor = team
+            .pointer("/issues/pageInfo/endCursor")
+            .and_then(Value::as_str)
+            .filter(|cursor| !cursor.is_empty())
+            .ok_or_else(|| {
+                AppError::BadRequest("Linear did not return a cursor for its next page".into())
+            })?;
+        if !cursors.insert(cursor.to_owned()) {
+            return Err(AppError::BadRequest("Linear repeated a page cursor".into()));
+        }
+        after = Some(cursor.to_owned());
     }
 
-    Ok(SyncPreviewResponse {
-        provider: "linear".into(),
-        project_name: team
-            .get("name")
-            .and_then(Value::as_str)
-            .unwrap_or(team_key)
-            .to_string(),
-        project_key: normalize_key(team.get("key").and_then(Value::as_str).unwrap_or(team_key)),
-        description: team
-            .get("description")
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string),
-        statuses: statuses.into_iter().collect(),
-        issues,
-    })
+    Err(AppError::BadRequest(
+        "Linear preview exceeds 10,000 issues. Import a CSV or JSON export instead.".into(),
+    ))
 }
 
 pub async fn import_project(
@@ -743,6 +864,10 @@ pub async fn import_project(
     let project_name = req.project_name.trim();
     if project_name.is_empty() {
         return Err(AppError::BadRequest("Project name is required".into()));
+    }
+    let source_id = req.source_id.as_deref().map(str::trim);
+    if source_id.is_some_and(|id| id.is_empty() || id.len() > 1024 || id.contains('\0')) {
+        return Err(AppError::BadRequest("Invalid import source ID".into()));
     }
     let project_key = normalize_key(&req.project_key);
     if req.status_mapping.is_some() && req.target_project_id.is_none() {
@@ -875,6 +1000,7 @@ pub async fn import_project(
 
     let mut imported_count = 0usize;
     let mut updated_count = 0usize;
+    let mut unknown_source_count = 0usize;
     let mut outcomes = Vec::with_capacity(req.issues.len());
     for (idx, item) in req.issues.iter().enumerate() {
         let title = item.title.trim();
@@ -896,16 +1022,34 @@ pub async fn import_project(
         let norm_type = normalize_type(&item.issue_type);
         let norm_prio = normalize_priority(&item.priority);
 
-        let existing_id: Option<Uuid> = if let Some(eid) = ext_opt {
-            sqlx::query_scalar("SELECT id FROM issues WHERE project_id = $1 AND external_id = $2")
-                .bind(project_id)
-                .bind(eid)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(AppError::DatabaseError)?
+        let existing: Option<(Uuid, bool)> = if let Some(eid) = ext_opt {
+            sqlx::query_as(
+                "SELECT id, external_source IS NULL
+                 FROM issues
+                 WHERE project_id = $1 AND external_id = $2
+                   AND (COALESCE(external_source, '') = COALESCE($3, '') OR external_source IS NULL)
+                 ORDER BY external_source NULLS LAST LIMIT 1",
+            )
+            .bind(project_id)
+            .bind(eid)
+            .bind(source_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(AppError::DatabaseError)?
         } else {
             None
         };
+        if source_id.is_some() && existing.is_some_and(|(_, source_unknown)| source_unknown) {
+            unknown_source_count += 1;
+            outcomes.push(json!({
+                "row": idx + 1,
+                "external_id": item.external_id,
+                "result": "skipped",
+                "reason": "An existing issue has this external ID and an unknown source",
+            }));
+            continue;
+        }
+        let existing_id = existing.map(|(id, _)| id);
 
         let issue_id = if let Some(eid) = existing_id {
             updated_count += 1;
@@ -931,8 +1075,8 @@ pub async fn import_project(
             let position = ((idx as f64) + 1.0) * 1000.0;
             sqlx::query_scalar::<_, Uuid>(
                 r#"
-                INSERT INTO issues (project_id, issue_number, title, description, type, priority, status_id, position, reporter_id, external_id)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                INSERT INTO issues (project_id, issue_number, title, description, type, priority, status_id, position, reporter_id, external_id, external_source)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
                 RETURNING id
                 "#,
             )
@@ -946,6 +1090,7 @@ pub async fn import_project(
             .bind(position)
             .bind(user.id)
             .bind(ext_opt)
+            .bind(source_id.filter(|_| ext_opt.is_some()))
             .fetch_one(&mut *tx)
             .await
             .map_err(AppError::DatabaseError)?
@@ -1009,6 +1154,7 @@ pub async fn import_project(
         updated_count,
         outcomes,
         skipped_count: req.issues.len() - imported_count,
+        unknown_source_count,
     }))
 }
 
@@ -1107,6 +1253,7 @@ pub async fn seed_demo(
         Path(ws),
         Json(SyncImportRequest {
             target_project_id: None,
+            source_id: None,
             project_name: format!("Sample Product ({suffix})"),
             project_key: format!("DM{suffix}"),
             description: Some(
@@ -1336,8 +1483,86 @@ pub async fn git_webhook(
     Ok(Json(json!({ "linked_issues": linked })))
 }
 #[cfg(test)]
-mod jira_tests {
+mod sync_tests {
     use super::*;
+    use axum::{
+        extract::Query,
+        http::{header::LINK, HeaderMap, HeaderValue},
+        routing::{get, post},
+        Router,
+    };
+
+    #[tokio::test]
+    async fn github_preview_follows_link_headers_past_pull_request_pages() {
+        async fn issues(Query(params): Query<HashMap<String, String>>) -> (HeaderMap, Json<Value>) {
+            let page = params["page"].parse::<usize>().unwrap();
+            let mut headers = HeaderMap::new();
+            let item = if page < 6 {
+                headers.insert(
+                    LINK,
+                    HeaderValue::from_str(&format!(
+                        "<https://api.github.com/repositories/42/issues?page={}>; rel=\"next\"",
+                        page + 1
+                    ))
+                    .unwrap(),
+                );
+                json!({"number": page, "title": "Pull request", "pull_request": {}})
+            } else {
+                json!({"number": 67, "title": "An issue", "state": "open"})
+            };
+            (headers, Json(json!([item])))
+        }
+
+        let app = Router::new()
+            .route(
+                "/repos/example/review",
+                get(|| async { Json(json!({"id": 42, "name": "Review"})) }),
+            )
+            .route("/repositories/42/issues", get(issues));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let result =
+            preview_github_with_client(&reqwest::Client::new(), &base, "fixture", "example/review")
+                .await
+                .unwrap();
+        server.abort();
+        assert_eq!(result.source_id, "github:42");
+        assert_eq!(result.issues.len(), 1);
+        assert_eq!(result.issues[0].external_id, "#67");
+    }
+
+    #[tokio::test]
+    async fn linear_preview_reads_each_page_using_the_end_cursor() {
+        async fn issues(Json(request): Json<Value>) -> Json<Value> {
+            let (identifier, has_next_page, end_cursor) = match &request["variables"]["after"] {
+                Value::Null => ("ENG-1", true, Some("page-2")),
+                Value::String(cursor) if cursor == "page-2" => ("ENG-2", false, None),
+                cursor => panic!("unexpected cursor: {cursor}"),
+            };
+            Json(json!({"data": {"teams": {"nodes": [{
+                "id": "test-team", "key": "ENG", "name": "Engineering",
+                "issues": {
+                    "pageInfo": {"hasNextPage": has_next_page, "endCursor": end_cursor},
+                    "nodes": [{"identifier": identifier, "title": "An issue"}],
+                },
+            }]}}}))
+        }
+
+        let app = Router::new().route("/graphql", post(issues));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}/graphql", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let result =
+            preview_linear_with_client(&reqwest::Client::new(), &endpoint, "fixture", "ENG")
+                .await
+                .unwrap();
+        server.abort();
+        assert_eq!(result.source_id, "linear:test-team");
+        assert_eq!(result.issues.len(), 2);
+        assert_eq!(result.issues[0].external_id, "ENG-1");
+        assert_eq!(result.issues[1].external_id, "ENG-2");
+    }
 
     #[test]
     fn strict_status_mapping_requires_an_explicit_column_in_the_destination() {
@@ -1368,7 +1593,6 @@ mod jira_tests {
         mapping.status_ids.insert("Todo".into(), destination);
         assert!(validate_import_status_mapping(&mapping, &issues, &columns).is_ok());
     }
-    use axum::{extract::Query, routing::get, Router};
 
     #[test]
     fn blocks_private_and_reserved_ip_ranges() {

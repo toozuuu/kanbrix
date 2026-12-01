@@ -6,5 +6,7 @@ mod mention_notifications_test;
 mod security_endpoints_test;
 #[path = "integration/support/mod.rs"]
 mod support;
+#[path = "integration/sync_import_test.rs"]
+mod sync_import_test;
 #[path = "integration/ticket_tools_test.rs"]
 mod ticket_tools_test;

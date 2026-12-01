@@ -9,7 +9,11 @@ use axum::{
 };
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::PgPool;
+use sqlx::{
+    pool::PoolConnection,
+    postgres::{PgAdvisoryLock, PgAdvisoryLockGuard},
+    PgPool, Postgres,
+};
 use std::path::PathBuf;
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
@@ -85,6 +89,10 @@ pub async fn run(pool: PgPool, database_url: String) {
 }
 
 async fn maybe_run_scheduled(pool: &PgPool, database_url: &str) -> Result<(), AppError> {
+    let Some(_lock) = acquire_backup_lock(pool).await? else {
+        return Ok(());
+    };
+    recover_interrupted_backups(pool).await?;
     let settings = load_settings(pool).await?;
     let Some(next_run_at) = settings.next_run_at else {
         return Ok(());
@@ -92,37 +100,50 @@ async fn maybe_run_scheduled(pool: &PgPool, database_url: &str) -> Result<(), Ap
     if !settings.enabled || next_run_at > Utc::now() {
         return Ok(());
     }
-    let running: bool =
-        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM system_backups WHERE status = 'running')")
-            .fetch_one(pool)
-            .await?;
-    if running {
-        return Ok(());
-    }
-    match create_backup(pool, database_url, None, "scheduled").await {
-        Ok(_) => {
-            let next = Utc::now() + Duration::hours(settings.interval_hours as i64);
-            sqlx::query(
-                "UPDATE system_backup_settings
-                 SET next_run_at = $1, updated_at = NOW()
-                 WHERE id = TRUE",
-            )
-            .bind(next)
-            .execute(pool)
-            .await?;
-        }
+    let retry_hours = match create_backup(pool, database_url, None, "scheduled").await {
+        Ok(_) => i64::from(settings.interval_hours),
         Err(error) => {
             tracing::error!("Scheduled backup failed: {error}");
-            let next = Utc::now() + Duration::hours(1);
-            sqlx::query(
-                "UPDATE system_backup_settings
-                 SET next_run_at = $1, updated_at = NOW()
-                 WHERE id = TRUE",
-            )
-            .bind(next)
-            .execute(pool)
-            .await?;
+            1
         }
+    };
+    sqlx::query(
+        "UPDATE system_backup_settings
+         SET next_run_at = $1, updated_at = NOW()
+         WHERE id = TRUE AND enabled AND next_run_at = $2",
+    )
+    .bind(Utc::now() + Duration::hours(retry_hours))
+    .bind(next_run_at)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+async fn acquire_backup_lock(
+    pool: &PgPool,
+) -> Result<Option<PgAdvisoryLockGuard<PoolConnection<Postgres>>>, AppError> {
+    let mut connection = pool.acquire().await?;
+    // Close the session if lock acquisition is cancelled before its result is known.
+    connection.close_on_drop();
+    Ok(PgAdvisoryLock::new("kanbrix.instance-backup")
+        .try_acquire(connection)
+        .await?
+        .left())
+}
+
+async fn recover_interrupted_backups(pool: &PgPool) -> Result<(), AppError> {
+    // The caller holds the instance lock, so no worker can own these records.
+    let interrupted: Vec<Uuid> = sqlx::query_scalar(
+        "UPDATE system_backups SET status = 'failed', finished_at = NOW(),
+             error = 'Backup was interrupted'
+         WHERE status = 'running' RETURNING id",
+    )
+    .fetch_all(pool)
+    .await?;
+    for id in interrupted {
+        let root = backup_root();
+        let _ = tokio::fs::remove_dir_all(root.join(format!(".work-{id}"))).await;
+        let _ = tokio::fs::remove_file(root.join(format!("{id}.tar.gz"))).await;
     }
     Ok(())
 }
@@ -207,13 +228,10 @@ async fn run_backup(
     State(state): State<AppState>,
 ) -> Result<(StatusCode, Json<BackupRecord>), AppError> {
     require_admin(&state, user.id)?;
-    let running: bool =
-        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM system_backups WHERE status = 'running')")
-            .fetch_one(&state.pool)
-            .await?;
-    if running {
+    let Some(_lock) = acquire_backup_lock(&state.pool).await? else {
         return Err(AppError::Conflict("A backup is already running".into()));
-    }
+    };
+    recover_interrupted_backups(&state.pool).await?;
     let record = create_backup(
         &state.pool,
         &state.config.database_url,
@@ -365,6 +383,7 @@ async fn build_backup_archive(
     let meta_path = work.join("meta.json");
 
     let dump_status = Command::new("pg_dump")
+        .kill_on_drop(true)
         .arg("--format=custom")
         .arg("--no-owner")
         .arg("--no-acl")
@@ -397,6 +416,7 @@ async fn build_backup_archive(
         empty
     };
     let status = Command::new("tar")
+        .kill_on_drop(true)
         .arg("-czf")
         .arg(&uploads_archive)
         .arg("-C")
@@ -423,6 +443,7 @@ async fn build_backup_archive(
         .map_err(|e| AppError::Internal(format!("Could not write backup metadata: {e}")))?;
 
     let status = Command::new("tar")
+        .kill_on_drop(true)
         .arg("-czf")
         .arg(&archive_path)
         .arg("-C")

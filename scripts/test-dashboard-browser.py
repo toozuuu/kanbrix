@@ -198,6 +198,15 @@ def check_sample_setup(browser):
 
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch()
+    guest = browser.new_context(base_url=ORIGIN)
+    landing = guest.new_page()
+    with landing.expect_response(lambda r: r.url.endswith("/api/v1/auth/me")) as guest_session:
+        landing.goto("/")
+    assert guest_session.value.status == 401
+    expect(landing.get_by_role("link", name="Sign in", exact=True)).to_be_visible()
+    expect(landing).to_have_url(ORIGIN + "/")
+    guest.close()
+
     owner = browser.new_context(base_url=ORIGIN)
     member = browser.new_context(base_url=ORIGIN)
     _, _, ada = account(owner, "Ada")
@@ -205,8 +214,14 @@ with sync_playwright() as playwright:
     api = owner.request
     ws = api.get("/api/v1/workspaces").json()[0]["id"]
     base = f"/api/v1/workspaces/{ws}"
+    previous_tab = owner.new_page()
+    previous_tab.goto("/dashboard")
+    expect(previous_tab.get_by_role("heading", name="Set up your first project")).to_be_visible()
+    previous_tab.close()
+
     page = owner.new_page()
-    page.goto("/dashboard")
+    page.goto("/")
+    expect(page).to_have_url(ORIGIN + "/dashboard")
     expect(page.get_by_role("heading", name="Set up your first project")).to_be_visible()
     expect(page.get_by_role("button", name="New Issue", exact=True)).to_have_count(0)
     page.get_by_role("link", name="Import from Jira", exact=True).click()

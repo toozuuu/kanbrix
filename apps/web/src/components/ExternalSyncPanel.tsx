@@ -61,6 +61,7 @@ export function ExternalSyncPanel({ workspaceId, jiraOnly = false }: { workspace
     report: string;
     updated: number;
     skipped: number;
+    unknownSource: number;
   } | null>(null);
 
   const isJira = preview?.provider === "jira";
@@ -162,10 +163,12 @@ export function ExternalSyncPanel({ workspaceId, jiraOnly = false }: { workspace
         outcomes?: {row:number; external_id:string; issue_id?:string; result:string; reason?:string}[];
         updated_count: number;
         skipped_count: number;
+        unknown_source_count?: number;
       }>(`/workspaces/${workspaceId}/sync/import`, {
         method: "POST",
         body: JSON.stringify({
           target_project_id: targetProjectId || undefined,
+          source_id: preview.source_id,
           project_name: projectName.trim() || preview.project_name,
           project_key: projectKey.trim() || preview.project_key,
           description: preview.description,
@@ -187,6 +190,7 @@ export function ExternalSyncPanel({ workspaceId, jiraOnly = false }: { workspace
           excluded_fields:["attachments","comments","assignees"], outcomes:res.outcomes}, null, 2),
         updated: res.updated_count,
         skipped: res.skipped_count,
+        unknownSource: res.unknown_source_count ?? 0,
       });
       toast(
         `Synced ${res.imported_count} tickets into ${res.project_key}`,
@@ -591,7 +595,10 @@ export function ExternalSyncPanel({ workspaceId, jiraOnly = false }: { workspace
             }}>Download import report</Button>}
             {lastResult && (
               <span role="status" className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                {lastResult.projectKey}: {lastResult.importedCount - lastResult.updated} created, {lastResult.updated} updated, {lastResult.skipped} skipped (empty title).
+                {lastResult.projectKey}: {lastResult.importedCount - lastResult.updated} created, {lastResult.updated} updated, {lastResult.skipped} skipped.
+                {lastResult.unknownSource > 0 && (
+                  <> {lastResult.unknownSource} matched existing issues with an unknown source. See the import report for details.</>
+                )}
               </span>
             )}
           </div>

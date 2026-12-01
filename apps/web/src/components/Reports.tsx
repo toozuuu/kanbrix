@@ -32,7 +32,9 @@ export default function Reports({project}:{project:string}){
     </div>
     {sprints.isError && <p role="alert" className="text-sm">Could not load sprint choices. <button className="underline" onClick={() => void sprints.refetch()}>Retry sprints</button></p>}
     <p className="text-xs text-muted-foreground">{view==="Flow"?"Issues in each workflow category at the end of each UTC day.":view==="Burndown"?"Remaining open issues. Select a sprint to track its changing scope.":"Daily averages for first completions. Lead time starts at creation. Cycle time starts at first entry into In Progress."} History starts when tracking was enabled and shows up to 90 days.</p>
-    {rows.isError?<button onClick={()=>rows.refetch()}>Retry report</button>:rows.isPending?<ProjectSpinner size="sm" message={"Loading report."}/>:!data.length?<p>{"No recorded history yet."}</p>:
+    {rows.isError?<button onClick={()=>rows.refetch()}>Retry report</button>:rows.isPending?<ProjectSpinner size="sm" message={"Loading report."}/>:!data.length?(
+      <p className="py-8 text-sm text-muted-foreground">No recorded history yet.</p>
+    ):
     <div className="min-w-0 space-y-3">
       <ResponsiveContainer key={view} className="motion-report" width="100%" height={280}>
         {view==="Flow" ? (

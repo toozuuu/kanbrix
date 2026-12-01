@@ -62,7 +62,7 @@ Open [Kanbrix](http://localhost:5173). The API exposes a [readiness check](http:
 
 ## Working with issues
 
-Issue descriptions and comments support Markdown with a preview and a rich-text editor. Open an issue to attach files by dropping them into the attachments area or using the file chooser. Each file can be up to 10 MiB. Self-hosted installations should back up the uploads volume alongside PostgreSQL.
+Issue descriptions and comments support Markdown with a preview and a rich-text editor. Open an issue to attach files by dropping them into the attachments area or using the file chooser. Each file can be up to 100 MiB. Self-hosted installations should back up the uploads volume alongside PostgreSQL.
 
 Use **Copy issue link** in the issue details to share a link with workspace members. Developers can also read tickets, create follow-on work, comment, and update status from Cursor, GitHub Copilot Chat in VS Code, or Claude Code after setting up the [Kanbrix MCP connector](docs/MCP.md).
 
@@ -98,10 +98,10 @@ For local installation, VPS setup, HTTPS, backups, restore, upgrades, and troubl
 
 ## Syncing from Jira, GitHub, Linear & Git Webhooks
 
-- **External Sync & Import**: Under **Settings → Integrations**, workspace admins can fetch and preview tickets from **Jira** (Cloud REST v3 or Server/DC v2), **GitHub Issues**, **Linear**, or **CSV/JSON** exports, map external statuses to Kanbrix workflow columns, and import or re-sync without duplicates (deduplicated by `external_id`). You can also export any project's issues to CSV or JSON, or click **Load sample project** on **Projects** to seed a demo project in seconds.
+- **External Sync & Import**: Under **Settings → Integrations**, workspace admins can fetch and preview tickets from **Jira** (Cloud REST v3 or Server/DC v2), **GitHub Issues**, **Linear**, or **CSV/JSON** exports, and map external statuses to Kanbrix workflow columns. Re-syncing from a connected source matches issues by their source and external ID. You can also export any project's issues to CSV or JSON, or click **Load sample project** on **Projects** to seed a demo project in seconds.
 - **Git PR Auto-Linking**: Point a GitHub or GitLab webhook at `POST /api/v1/workspaces/{workspace_id}/integrations/git-webhook` with `Authorization: Bearer <integration_feed_token>`. Issue keys like `CORE-12` in PR titles or commit messages automatically post a link comment and transition the issue (`opened` → `InReview`, `merged` → `Done`).
 
-Jira preview follows Cloud page tokens or Server offsets up to 10,000 issues, subject to the request size limit. Jira rich-text descriptions transfer as plain text. Imports report created, updated and skipped counts. Select the same destination project to update issues by source ID. Database errors roll back the entire import.
+Jira, GitHub, and Linear previews follow pagination up to 10,000 items. For GitHub, this limit includes pull requests, which are excluded from the import. The preview reports when the limit is exceeded. Jira rich-text descriptions transfer as plain text. Imports report created, updated, and skipped counts. If a connected source matches an external ID on an older issue whose source was never recorded, the import skips that row and explains why in the import report. Database errors roll back the entire import.
 
 Under **Settings > Integrations**, select the opened and merged pull-request destinations for the active project. The defaults use the In Review and Done categories.
 
