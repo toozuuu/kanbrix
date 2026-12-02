@@ -6,27 +6,55 @@ interface SelectBoxProps extends SelectHTMLAttributes<HTMLSelectElement> {
   unavailableLabel?: string;
 }
 
-function hasOption(children: ReactNode, value: string): boolean {
-  return Children.toArray(children).some(child => {
-    if (!isValidElement<{ value?: unknown; children?: ReactNode }>(child)) return false;
+function textContent(node: ReactNode): string {
+  return Children.toArray(node)
+    .map(child => {
+      if (typeof child === "string" || typeof child === "number") return String(child);
+      if (isValidElement<{ children?: ReactNode }>(child)) return textContent(child.props.children);
+      return "";
+    })
+    .join("");
+}
+
+function findOptionLabel(children: ReactNode, value: string): string | null {
+  for (const child of Children.toArray(children)) {
+    if (!isValidElement<{ value?: unknown; children?: ReactNode }>(child)) continue;
     if (child.type === "option") {
-      const optionValue = child.props.value ?? Children.toArray(child.props.children).join("");
-      return String(optionValue) === value;
+      const label = textContent(child.props.children);
+      const optionValue = child.props.value ?? label;
+      if (String(optionValue) === value) return label;
+    } else {
+      const nested = findOptionLabel(child.props.children, value);
+      if (nested !== null) return nested;
     }
-    return hasOption(child.props.children, value);
-  });
+  }
+  return null;
 }
 
 export const SelectBox = forwardRef<HTMLSelectElement, SelectBoxProps>(
   function SelectBox({ fullWidth, unavailableLabel, className, children, ...props }, ref) {
     const value = props.value;
-    const missingValue = value != null && !Array.isArray(value) && !hasOption(children, String(value));
+    const isControlledSingle = value != null && !Array.isArray(value) && !props.multiple;
+    const matchedLabel = isControlledSingle ? findOptionLabel(children, String(value)) : null;
+    const missingValue = isControlledSingle && matchedLabel === null;
+    const fallbackLabel = unavailableLabel ?? (value === "" ? "Choose an option" : "Selection unavailable");
+    const hasCustomOverlay = Boolean(className?.includes("sidebar-project-control"));
+    const displayLabel = isControlledSingle && !hasCustomOverlay ? (matchedLabel ?? fallbackLabel) : null;
+    const selectClassName = displayLabel !== null
+      ? (className ? `${className} select-box-has-overlay` : "select-box-has-overlay")
+      : className;
+
     return (
       <span className={`select-box${fullWidth ? " select-box-wide" : ""}`}>
-        <select {...props} ref={ref} className={className}>
-          {missingValue && <option value={value} disabled>{unavailableLabel ?? (value === "" ? "Choose an option" : "Selection unavailable")}</option>}
+        <select {...props} ref={ref} className={selectClassName}>
+          {missingValue && <option value={value} disabled>{fallbackLabel}</option>}
           {children}
         </select>
+        {displayLabel !== null && (
+          <span aria-hidden="true" className="select-box-value">
+            {displayLabel}
+          </span>
+        )}
         <ChevronDown aria-hidden="true" size={15} className="select-box-arrow transition-transform duration-150" />
       </span>
     );

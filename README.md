@@ -144,4 +144,4 @@ If Kanbrix helps your team, you can [Buy Me a Coffee](https://buymeacoffee.com/t
 
 ## License
 
-[MIT](LICENSE)
+[Kanbrix Non-Commercial License](LICENSE) — personal and non-commercial use only; commercial use requires permission from `sachindilshan040@gmail.com`.

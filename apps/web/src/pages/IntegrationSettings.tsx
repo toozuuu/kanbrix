@@ -111,29 +111,39 @@ function Editor({
     });
   }
   return (
-    <section className="space-y-3 rounded-xl border border-border/70 bg-card p-4 shadow-[var(--shadow-sm)]">
+    <section className="space-y-4 rounded-xl border border-border/70 bg-card p-5 shadow-[var(--shadow-sm)]">
       {tokenAction !== null && <ConfirmAction title={tokenAction ? "Rotate feed token?" : "Revoke feed token?"} description="Clients using the current token will lose access." action={tokenAction ? "Rotate token" : "Revoke token"} onCancel={() => setTokenAction(null)} onConfirm={() => changeToken(tokenAction)} />}
-      <h2 className="font-semibold">Integrations and automation</h2>
-      <fieldset className="space-y-3" disabled={busy}>
-        {["issue.created", "issue.status_changed", "issue.due"].map((ev) => (
-          <label className="flex gap-2" key={ev}>
-            <input
-              type="checkbox"
-              checked={draft.events.includes(ev)}
-              onChange={(e) =>
-                set({
-                  ...draft,
-                  events: e.target.checked
-                    ? [...draft.events, ev]
-                    : draft.events.filter((v) => v !== ev),
-                })
-              }
-            />
-            {ev}
-          </label>
-        ))}
-        <label className="block text-sm">
-          Webhook destination
+      <div>
+        <h2 className="text-base font-semibold">Integrations and automation</h2>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          Choose which issue events are published to your webhook or read-only event feed.
+        </p>
+      </div>
+      <fieldset className="space-y-4" disabled={busy}>
+        <div className="space-y-2">
+          <p className="text-xs font-medium text-muted-foreground">Events</p>
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
+            {["issue.created", "issue.status_changed", "issue.due"].map((ev) => (
+              <label className="flex items-center gap-2 text-sm" key={ev}>
+                <input
+                  type="checkbox"
+                  checked={draft.events.includes(ev)}
+                  onChange={(e) =>
+                    set({
+                      ...draft,
+                      events: e.target.checked
+                        ? [...draft.events, ev]
+                        : draft.events.filter((v) => v !== ev),
+                    })
+                  }
+                />
+                <span className="font-mono text-xs">{ev}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+        <label className="block space-y-1.5 text-sm">
+          <span>Webhook destination</span>
           <SelectBox fullWidth
             value={draft.destination}
             onChange={(e) => set({ ...draft, destination: e.target.value })}
@@ -144,7 +154,7 @@ function Editor({
             ))}
           </SelectBox>
         </label>
-        <label className="flex gap-2">
+        <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
             checked={draft.notify_assignee}
@@ -154,10 +164,10 @@ function Editor({
           />
           Notify the issue assignee
         </label>
-        <label className="block text-sm">
-          Approved Jira HTTPS origins (one per line)
+        <label className="block space-y-1.5 text-sm">
+          <span>Approved Jira HTTPS origins (one per line)</span>
           <textarea
-            className={`${control} mt-1 min-h-24 w-full`}
+            className={`${control} min-h-24 w-full`}
             value={(draft.jira_allowed_origins ?? []).join("\n")}
             onChange={(e) =>
               set({
@@ -172,11 +182,14 @@ function Editor({
             placeholder="https://jira.company.example"
             aria-describedby="jira-origin-help"
           />
-          <span id="jira-origin-help" className="mt-1 block text-xs text-muted-foreground">
+          <span id="jira-origin-help" className="block text-xs text-muted-foreground">
             Only workspace Owners and Admins can change this list. Add HTTPS origins only, with no path. Destinations must resolve to public IP addresses.
           </span>
         </label>
         <Button
+          type="button"
+          size="sm"
+          isLoading={busy}
           onClick={() =>
             act(() =>
               request(base, { method: "PUT", body: JSON.stringify(draft) }),
@@ -185,72 +198,86 @@ function Editor({
         >
           Save rules
         </Button>
-        <p className="text-sm">Read-only event feed</p>
-        <code className="block break-all text-xs">
-          {location.origin}/api/v1{base}/events?after=0
-        </code>
-        <div className="flex gap-2">
-          {[true, false]
-            .filter((enable) => enable || integration.settings.credential)
-            .map((enable) => (
-              <Button
-                key={String(enable)}
-                size="sm"
-                variant="secondary"
-                onClick={() => integration.settings.credential ? setTokenAction(enable) : changeToken(enable)}
-              >
-                {enable
-                  ? integration.settings.credential
-                    ? "Rotate token"
-                    : "Create token"
-                  : "Revoke token"}
-              </Button>
-            ))}
-        </div>
-        {token && (
-          <label className="block text-sm">
-            Copy this bearer token now
-            <input
-              className={control}
-              readOnly
-              value={token}
-              onFocus={(e) => e.target.select()}
-            />
-          </label>
-        )}
-        <details>
-          <summary>Recent events ({integration.history.length})</summary>
-          {integration.history.map((h) => (
-            <div
-              key={h.id}
-              className="flex justify-between gap-3 border-b border-border py-2 text-xs"
-            >
-              <span>
-                {h.event} ·{" "}
-                {h.destination
-                  ? h.delivered
-                    ? "Delivered"
-                    : h.attempts >= 5
-                      ? "Failed"
-                      : "Pending"
-                  : "Feed"}{" "}
-                · {new Date(h.created_at).toLocaleString()}
-              </span>
-              {!h.delivered && h.attempts >= 5 && (
-                <button
-                  onClick={() =>
-                    act(() =>
-                      request(base + "/events/" + h.id + "/retry", {
-                        method: "POST",
-                      }),
-                    )
-                  }
+        <div className="space-y-2 border-t border-border/60 pt-4">
+          <p className="text-sm font-medium">Read-only event feed</p>
+          <code className="block break-all rounded-md border border-border/60 bg-secondary/40 px-3 py-2 font-mono text-xs text-foreground">
+            {location.origin}/api/v1{base}/events?after=0
+          </code>
+          <div className="flex flex-wrap gap-2">
+            {[true, false]
+              .filter((enable) => enable || integration.settings.credential)
+              .map((enable) => (
+                <Button
+                  type="button"
+                  key={String(enable)}
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => integration.settings.credential ? setTokenAction(enable) : changeToken(enable)}
                 >
-                  Retry
-                </button>
-              )}
+                  {enable
+                    ? integration.settings.credential
+                      ? "Rotate token"
+                      : "Create token"
+                    : "Revoke token"}
+                </Button>
+              ))}
+          </div>
+          {token && (
+            <label className="block space-y-1.5 text-sm">
+              <span>Copy this bearer token now</span>
+              <input
+                className={control}
+                readOnly
+                value={token}
+                onFocus={(e) => e.target.select()}
+              />
+            </label>
+          )}
+        </div>
+        <details className="border-t border-border/60 pt-3">
+          <summary className="cursor-pointer text-sm font-medium text-foreground">
+            Recent events ({integration.history.length})
+          </summary>
+          {integration.history.length === 0 ? (
+            <p className="mt-2 text-xs text-muted-foreground">No events recorded yet.</p>
+          ) : (
+            <div className="mt-2 divide-y divide-border/60">
+              {integration.history.map((h) => (
+                <div
+                  key={h.id}
+                  className="flex flex-wrap items-center justify-between gap-3 py-2 text-xs"
+                >
+                  <span>
+                    {h.event} ·{" "}
+                    {h.destination
+                      ? h.delivered
+                        ? "Delivered"
+                        : h.attempts >= 5
+                          ? "Failed"
+                          : "Pending"
+                      : "Feed"}{" "}
+                    · {new Date(h.created_at).toLocaleString()}
+                  </span>
+                  {!h.delivered && h.attempts >= 5 && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() =>
+                        act(() =>
+                          request(base + "/events/" + h.id + "/retry", {
+                            method: "POST",
+                          }),
+                        )
+                      }
+                    >
+                      Retry
+                    </Button>
+                  )}
+                </div>
+              ))}
             </div>
-          ))}
+          )}
         </details>
       </fieldset>
     </section>
@@ -265,7 +292,17 @@ function GitTransitions({ base, statuses }: { base: string; statuses: {id: strin
   const [saving, setSaving] = useState(false);
   const { toast } = useToast();
   const rules = draft ?? query.data;
-  if (!rules) return <p>{query.isError ? "Could not load Git transitions." : "Loading Git transitions…"}</p>;
+  if (!rules) {
+    return (
+      <section className="rounded-xl border border-border/70 bg-card p-5 shadow-[var(--shadow-sm)]">
+        {query.isError ? (
+          <p role="alert" className="text-sm text-destructive">Could not load Git transitions.</p>
+        ) : (
+          <ProjectSpinner size="sm" message="Loading Git transitions…" />
+        )}
+      </section>
+    );
+  }
   async function save() {
     setSaving(true);
     try {
@@ -277,15 +314,35 @@ function GitTransitions({ base, statuses }: { base: string; statuses: {id: strin
       toast("Could not save Git transitions", "error");
     } finally { setSaving(false); }
   }
-  return <fieldset disabled={saving} className="space-y-3">
-    <legend>Project pull request transitions</legend>
-    {(["opened", "merged"] as const).map(event => <label key={event} className="block">
-      Pull request {event}
-      <select className={control} value={rules[event] ?? ""} onChange={e => setDraft({...rules, [event]: e.target.value || null})}>
-        <option value="">Default ({event === "opened" ? "In Review" : "Done"})</option>
-        {statuses.map(status => <option key={status.id} value={status.id}>{status.name}</option>)}
-      </select>
-    </label>)}
-    <Button disabled={!draft} onClick={() => void save()}>Save transitions</Button>
-  </fieldset>;
+  return (
+    <section className="space-y-4 rounded-xl border border-border/70 bg-card p-5 shadow-[var(--shadow-sm)]">
+      <div>
+        <h2 className="text-base font-semibold">Project pull request transitions</h2>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          Automatically move linked issues when a pull request is opened or merged.
+        </p>
+      </div>
+      <fieldset disabled={saving} className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          {(["opened", "merged"] as const).map(event => (
+            <label key={event} className="block space-y-1.5 text-sm">
+              <span>Pull request {event}</span>
+              <SelectBox
+                fullWidth
+                aria-label={`Pull request ${event}`}
+                value={rules[event] ?? ""}
+                onChange={e => setDraft({...rules, [event]: e.target.value || null})}
+              >
+                <option value="">Default ({event === "opened" ? "In Review" : "Done"})</option>
+                {statuses.map(status => <option key={status.id} value={status.id}>{status.name}</option>)}
+              </SelectBox>
+            </label>
+          ))}
+        </div>
+        <Button type="button" size="sm" isLoading={saving} disabled={!draft} onClick={() => void save()}>
+          Save transitions
+        </Button>
+      </fieldset>
+    </section>
+  );
 }

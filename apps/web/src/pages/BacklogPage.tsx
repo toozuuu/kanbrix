@@ -67,7 +67,7 @@ export function BacklogPage({ onIssueClick, onOpenNewIssue }: BacklogPageProps) 
 
   if (loadFailed) {
     return (
-      <section className="mx-auto max-w-[96rem] space-y-4">
+      <section className="mx-auto max-w-[112rem] space-y-4">
         <div className="page-header">
           <h1 className="page-heading">Backlog &amp; Sprints</h1>
         </div>
@@ -86,7 +86,7 @@ export function BacklogPage({ onIssueClick, onOpenNewIssue }: BacklogPageProps) 
   }
 
   return (
-    <div className="mx-auto max-w-[96rem]">
+    <div className="mx-auto max-w-[112rem]">
       <SprintPlanning
         sprints={sprints}
         issues={issues}

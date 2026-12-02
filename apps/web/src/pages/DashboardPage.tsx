@@ -87,7 +87,7 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
   ];
 
   return (
-    <div className="project-dashboard mx-auto max-w-[96rem] space-y-6">
+    <div className="project-dashboard mx-auto max-w-[112rem] space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-5">
         <div className="min-w-0">
           {currentProject && currentWorkspace && (

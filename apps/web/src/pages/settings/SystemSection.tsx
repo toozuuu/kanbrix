@@ -15,7 +15,7 @@ export function SystemSection({ active }: { active: boolean }) {
             ["Application version", appVersion],
             ["Backend runtime", "Rust (Axum + Tokio + SQLx)"],
             ["Frontend stack", "React 18 + Vite + Tailwind CSS"],
-            ["License", "MIT"],
+            ["License", "Non-Commercial (permission required for commercial use)"],
           ].map(([label, value]) => (
             <div
               key={label}

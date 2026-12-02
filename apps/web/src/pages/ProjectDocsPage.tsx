@@ -386,19 +386,23 @@ export function ProjectDocsPage() {
     const items = childrenByParent.get(parentId) ?? [];
     if (items.length === 0) return null;
     return (
-      <ul className="space-y-0.5">
+      <ul
+        className={cn(
+          "space-y-1",
+          depth > 0 && "ml-3 mt-1 border-l border-border/60 pl-2",
+        )}
+      >
         {items.map((doc) => {
           const isSelected = !isCreating && activeDoc?.id === doc.id;
           return (
             <li key={doc.id}>
               <div
                 className={cn(
-                  "group flex items-center gap-1 rounded-lg pr-1 text-sm transition-colors",
+                  "group flex items-center gap-1 rounded-md px-2 text-sm transition-colors",
                   isSelected
                     ? "bg-primary/10 font-medium text-primary"
                     : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground",
                 )}
-                style={{ paddingLeft: `${8 + depth * 14}px` }}
               >
                 <button
                   type="button"
@@ -418,7 +422,7 @@ export function ProjectDocsPage() {
                     aria-label={`Add child page under ${doc.title}`}
                     title="Add child page"
                     onClick={() => startCreate(doc.id)}
-                    className="rounded p-1 opacity-0 transition-opacity hover:bg-accent group-hover:opacity-100 focus:opacity-100"
+                    className="shrink-0 rounded-sm p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover:opacity-100 focus:opacity-100"
                   >
                     <Plus className="h-3 w-3" aria-hidden="true" />
                   </button>
@@ -433,7 +437,7 @@ export function ProjectDocsPage() {
   };
 
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-[96rem] flex-col gap-4">
+    <div className="mx-auto flex min-h-full w-full max-w-[112rem] flex-col gap-4">
       <header className="page-header">
         <div>
           <p className="text-xs font-medium text-muted-foreground">{currentProject.project_key}</p>

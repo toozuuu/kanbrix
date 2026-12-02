@@ -400,11 +400,14 @@ hr {
 .select-box > select[data-filter-active="true"] + svg { color: hsl(var(--primary)); }
 
 /* Paint the closed project name separately so the native options can retain their full labels. */
-.select-box > select.sidebar-project-control { color: transparent; }
-.select-box > select.sidebar-project-control option { color: hsl(var(--foreground)); }
-.sidebar-project-value {
+.select-box > select.sidebar-project-control,
+.select-box > select.select-box-has-overlay { color: transparent; }
+.select-box > select.sidebar-project-control option,
+.select-box > select.select-box-has-overlay option { color: hsl(var(--foreground)); }
+.sidebar-project-value,
+.select-box-value {
   position: absolute;
-  inset-inline: calc(.8rem + 1px) calc(2.35rem + 1px);
+  inset-inline: calc(.75rem + 1px) calc(2.25rem + 1px);
   top: 50%;
   transform: translateY(-50%);
   pointer-events: none;
@@ -414,6 +417,9 @@ hr {
   font-size: var(--type-body);
   line-height: 1.4;
 }
+.sidebar-project-value { inset-inline: calc(.8rem + 1px) calc(2.35rem + 1px); }
+.select-box > select[data-filter-active="true"] ~ .select-box-value { color: hsl(var(--primary)); }
+.select-box > select:disabled ~ .select-box-value { color: hsl(var(--muted-foreground)); opacity: .6; }
 .select-checklist {
   max-height: 14rem;
   overflow-y: auto;
@@ -431,7 +437,12 @@ hr {
     .select-box > select,
     .select-box > select::picker(select) { appearance: base-select; }
 
-    .select-box > select { align-items: center; }
+    .select-box > select {
+      align-items: center;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
     .select-box > select::picker-icon { display: none; }
     .select-box > select::picker(select) {
       margin-block: 4px;
@@ -486,8 +497,11 @@ hr {
   .select-box > select:disabled + svg { color: GrayText; opacity: 1; }
   .select-box > select option:checked { outline: 1px solid Highlight; }
   .select-box > select.sidebar-project-control,
-  .select-box > select.sidebar-project-control option { color: CanvasText; }
-  .sidebar-project-value { display: none; }
+  .select-box > select.sidebar-project-control option,
+  .select-box > select.select-box-has-overlay,
+  .select-box > select.select-box-has-overlay option { color: CanvasText; }
+  .sidebar-project-value,
+  .select-box-value { display: none; }
 }
 
 .page-heading {
@@ -578,8 +592,8 @@ hr {
   color: hsl(var(--primary));
 }
 .ui-button .project-loader-mark { color: inherit; }
-.project-spinner-svg {
-  display: block;
+.project-spinner-svg { display: block; }
+.project-loader-mark > .project-spinner-svg {
   width: 100%;
   height: 100%;
 }

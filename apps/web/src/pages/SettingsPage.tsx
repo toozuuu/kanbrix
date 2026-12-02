@@ -189,7 +189,7 @@ export function SettingsPage({ onOpenMcpConnect }: { onOpenMcpConnect: () => voi
   const active = available.find(item => item.id === requested)?.id || "workspace";
 
   return (
-    <div className="mx-auto w-full max-w-[96rem] min-w-0 space-y-3">
+    <div className="mx-auto w-full max-w-[112rem] min-w-0 space-y-3">
       <header className="flex flex-wrap items-end justify-between gap-2">
         <div>
           {currentWorkspace ? (

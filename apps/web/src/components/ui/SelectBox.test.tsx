@@ -24,3 +24,15 @@ it("keeps a saved choice selected until its options load", () => {
   expect((screen.getByRole("option", { name: "Urgent" }) as HTMLOptionElement).selected).toBe(true);
   expect(screen.queryByText("Saved priority")).toBeNull();
 });
+
+it("renders a truncated overlay label for the selected option", () => {
+  const { container } = render(
+    <SelectBox aria-label="Parent page" fullWidth value="doc-1" onChange={() => {}}>
+      <option value="doc-1">Property Management Data Service: Secret Key Flow for Developers</option>
+    </SelectBox>,
+  );
+
+  const overlay = container.querySelector(".select-box-value");
+  expect(overlay).toHaveTextContent("Property Management Data Service: Secret Key Flow for Developers");
+  expect(screen.getByRole("combobox")).toHaveClass("select-box-has-overlay");
+});

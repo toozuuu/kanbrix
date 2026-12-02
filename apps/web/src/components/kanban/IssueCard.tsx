@@ -62,7 +62,6 @@ export function IssueCard({
     attributes,
     listeners,
     setNodeRef,
-    setActivatorNodeRef,
     transform,
     transition,
     isDragging,
@@ -71,6 +70,7 @@ export function IssueCard({
     data: { issue },
     disabled: isOverlay || !onMove || moving,
   });
+  const canDrag = Boolean(onMove && !isOverlay && !moving);
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -115,6 +115,7 @@ export function IssueCard({
     <div
       ref={setNodeRef}
       style={style}
+      {...(canDrag ? listeners : {})}
       data-issue-card
       data-density={density}
       aria-hidden={isOverlay || undefined}
@@ -122,6 +123,7 @@ export function IssueCard({
         "board-card group relative flex flex-col",
         compact ? "gap-1.5 p-2" : "gap-2 p-3",
         priorityAccent,
+        canDrag && "cursor-grab active:cursor-grabbing",
         selected && "border-primary ring-2 ring-primary/30 bg-primary/[0.03]",
         isDragging && "opacity-30 border-dashed border-primary",
         isOverlay && "rotate-2 scale-105 shadow-2xl border-primary ring-2 ring-primary/20 z-50"
@@ -134,6 +136,7 @@ export function IssueCard({
             aria-label={`Select ${issue.identifier}`}
             checked={selected}
             onChange={() => onToggleSelect(issue.id)}
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
             className="mt-1 h-4 w-4 shrink-0 cursor-pointer accent-primary"
           />
@@ -153,7 +156,6 @@ export function IssueCard({
         {onMove && !isOverlay && (
           <button
             type="button"
-            ref={setActivatorNodeRef}
             {...attributes}
             {...listeners}
             aria-label={`Drag issue ${issue.identifier}`}
@@ -235,7 +237,11 @@ export function IssueCard({
           )}
         </div>
       </div>
-      {!compact && onMove && statuses && !isOverlay && <IssueStatusSelect issue={issue} statuses={statuses} onMove={onMove} moving={moving} compact />}
+      {!compact && onMove && statuses && !isOverlay && (
+        <div onPointerDown={(e) => e.stopPropagation()}>
+          <IssueStatusSelect issue={issue} statuses={statuses} onMove={onMove} moving={moving} compact />
+        </div>
+      )}
     </div>
   );
 }

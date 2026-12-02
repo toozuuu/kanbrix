@@ -18,13 +18,46 @@ use std::path::PathBuf;
 use tokio::process::Command;
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BackupSettings {
     pub enabled: bool,
     pub interval_hours: i32,
     pub retention_count: i32,
     pub next_run_at: Option<DateTime<Utc>>,
     pub updated_at: DateTime<Utc>,
+    pub cloud_provider: String,
+    pub cloud_folder: String,
+    pub has_cloud_access_token: bool,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+struct BackupSettingsRow {
+    enabled: bool,
+    interval_hours: i32,
+    retention_count: i32,
+    next_run_at: Option<DateTime<Utc>>,
+    updated_at: DateTime<Utc>,
+    cloud_provider: String,
+    cloud_folder: String,
+    cloud_access_token: Option<String>,
+}
+
+impl From<BackupSettingsRow> for BackupSettings {
+    fn from(row: BackupSettingsRow) -> Self {
+        Self {
+            enabled: row.enabled,
+            interval_hours: row.interval_hours,
+            retention_count: row.retention_count,
+            next_run_at: row.next_run_at,
+            updated_at: row.updated_at,
+            cloud_provider: row.cloud_provider,
+            cloud_folder: row.cloud_folder,
+            has_cloud_access_token: row
+                .cloud_access_token
+                .as_deref()
+                .is_some_and(|t| !t.trim().is_empty()),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -32,6 +65,10 @@ pub struct UpdateBackupSettings {
     pub enabled: bool,
     pub interval_hours: i32,
     pub retention_count: i32,
+    pub cloud_provider: Option<String>,
+    pub cloud_folder: Option<String>,
+    pub cloud_access_token: Option<String>,
+    pub clear_cloud_token: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
@@ -45,6 +82,11 @@ pub struct BackupRecord {
     pub filename: Option<String>,
     pub size_bytes: Option<i64>,
     pub error: Option<String>,
+    pub cloud_provider: Option<String>,
+    pub cloud_status: Option<String>,
+    pub cloud_remote_id: Option<String>,
+    pub cloud_web_url: Option<String>,
+    pub cloud_error: Option<String>,
 }
 
 fn backup_root() -> PathBuf {
@@ -74,6 +116,10 @@ pub fn routes() -> Router<AppState> {
         .route("/settings", get(read_settings).put(update_settings))
         .route("/", get(list_backups).post(run_backup))
         .route("/{id}/download", get(download_backup))
+        .route(
+            "/{id}/upload-cloud",
+            axum::routing::post(upload_backup_to_cloud),
+        )
 }
 
 pub async fn run(pool: PgPool, database_url: String) {
@@ -147,14 +193,45 @@ async fn recover_interrupted_backups(pool: &PgPool) -> Result<(), AppError> {
     Ok(())
 }
 
-async fn load_settings(pool: &PgPool) -> Result<BackupSettings, AppError> {
+async fn load_settings_row(pool: &PgPool) -> Result<BackupSettingsRow, AppError> {
     Ok(sqlx::query_as(
-        "SELECT enabled, interval_hours, retention_count, next_run_at, updated_at
+        "SELECT enabled, interval_hours, retention_count, next_run_at, updated_at,
+                cloud_provider, cloud_folder, cloud_access_token
          FROM system_backup_settings
          WHERE id = TRUE",
     )
     .fetch_one(pool)
     .await?)
+}
+
+async fn load_settings(pool: &PgPool) -> Result<BackupSettings, AppError> {
+    Ok(load_settings_row(pool).await?.into())
+}
+
+fn validate_cloud_provider(raw: &str) -> Result<&'static str, AppError> {
+    match raw.trim() {
+        "none" => Ok("none"),
+        "google_drive" => Ok("google_drive"),
+        "onedrive" => Ok("onedrive"),
+        _ => Err(AppError::BadRequest(
+            "Cloud backup provider must be none, google_drive, or onedrive".into(),
+        )),
+    }
+}
+
+fn validate_cloud_folder(raw: &str) -> Result<String, AppError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 120
+        || trimmed.contains(['/', '\\', '\0'])
+        || trimmed == "."
+        || trimmed == ".."
+    {
+        return Err(AppError::BadRequest(
+            "Cloud folder name must be 1 to 120 characters without path separators".into(),
+        ));
+    }
+    Ok(trimmed.to_owned())
 }
 
 async fn read_settings(
@@ -181,6 +258,27 @@ async fn update_settings(
             "Retention must be between 1 and 30 backups".into(),
         ));
     }
+    let current = load_settings_row(&state.pool).await?;
+    let cloud_provider = match body.cloud_provider.as_deref() {
+        Some(value) => validate_cloud_provider(value)?,
+        None => current.cloud_provider.as_str(),
+    };
+    let cloud_folder = match body.cloud_folder.as_deref() {
+        Some(value) => validate_cloud_folder(value)?,
+        None => current.cloud_folder.clone(),
+    };
+    let cloud_access_token = if body.clear_cloud_token.unwrap_or(false) {
+        None
+    } else if let Some(token) = body
+        .cloud_access_token
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+    {
+        Some(token.to_owned())
+    } else {
+        current.cloud_access_token
+    };
     let next_run_at = if body.enabled {
         Some(Utc::now() + Duration::hours(body.interval_hours as i64))
     } else {
@@ -192,14 +290,20 @@ async fn update_settings(
              interval_hours = $2,
              retention_count = $3,
              next_run_at = $4,
+             cloud_provider = $5,
+             cloud_folder = $6,
+             cloud_access_token = $7,
              updated_at = NOW(),
-             updated_by = $5
+             updated_by = $8
          WHERE id = TRUE",
     )
     .bind(body.enabled)
     .bind(body.interval_hours)
     .bind(body.retention_count)
     .bind(next_run_at)
+    .bind(cloud_provider)
+    .bind(&cloud_folder)
+    .bind(cloud_access_token)
     .bind(user.id)
     .execute(&state.pool)
     .await?;
@@ -212,7 +316,8 @@ async fn list_backups(
 ) -> Result<Json<Vec<BackupRecord>>, AppError> {
     require_admin(&state, user.id)?;
     let rows = sqlx::query_as(
-        "SELECT id, created_at, finished_at, created_by, trigger, status, filename, size_bytes, error
+        "SELECT id, created_at, finished_at, created_by, trigger, status, filename, size_bytes, error,
+                cloud_provider, cloud_status, cloud_remote_id, cloud_web_url, cloud_error
          FROM system_backups
          ORDER BY created_at DESC
          LIMIT 50",
@@ -324,6 +429,9 @@ async fn create_backup(
             if let Err(error) = prune_backups(pool).await {
                 tracing::warn!("Backup prune failed: {error}");
             }
+            if let Err(error) = sync_backup_to_cloud(pool, id).await {
+                tracing::warn!("Cloud backup sync failed: {error}");
+            }
         }
         Err(error) => {
             let message = error.to_string();
@@ -342,14 +450,280 @@ async fn create_backup(
         }
     }
 
+    fetch_backup_record(pool, id).await
+}
+
+async fn fetch_backup_record(pool: &PgPool, id: Uuid) -> Result<BackupRecord, AppError> {
     Ok(sqlx::query_as(
-        "SELECT id, created_at, finished_at, created_by, trigger, status, filename, size_bytes, error
+        "SELECT id, created_at, finished_at, created_by, trigger, status, filename, size_bytes, error,
+                cloud_provider, cloud_status, cloud_remote_id, cloud_web_url, cloud_error
          FROM system_backups
          WHERE id = $1",
     )
     .bind(id)
     .fetch_one(pool)
     .await?)
+}
+
+async fn upload_backup_to_cloud(
+    user: AuthenticatedUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<Json<BackupRecord>, AppError> {
+    require_admin(&state, user.id)?;
+    let settings = load_settings_row(&state.pool).await?;
+    if settings.cloud_provider == "none" {
+        return Err(AppError::BadRequest(
+            "Select Google Drive or OneDrive in backup settings first".into(),
+        ));
+    }
+    if settings
+        .cloud_access_token
+        .as_deref()
+        .is_none_or(|t| t.trim().is_empty())
+    {
+        return Err(AppError::BadRequest(
+            "Save a cloud access token before uploading".into(),
+        ));
+    }
+    sync_backup_to_cloud(&state.pool, id).await?;
+    Ok(Json(fetch_backup_record(&state.pool, id).await?))
+}
+
+async fn sync_backup_to_cloud(pool: &PgPool, id: Uuid) -> Result<(), AppError> {
+    let settings = load_settings_row(pool).await?;
+    if settings.cloud_provider == "none" {
+        return Ok(());
+    }
+    let Some(token) = settings
+        .cloud_access_token
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+    else {
+        return Ok(());
+    };
+
+    let row: (String, Option<String>, Option<String>) =
+        sqlx::query_as("SELECT status, filename, storage_key FROM system_backups WHERE id = $1")
+            .bind(id)
+            .fetch_optional(pool)
+            .await?
+            .ok_or_else(|| AppError::NotFound("Backup unavailable".into()))?;
+    if row.0 != "ready" {
+        return Err(AppError::BadRequest("Backup is not ready to upload".into()));
+    }
+    let (Some(filename), Some(storage_key)) = (row.1, row.2) else {
+        return Err(AppError::NotFound("Backup file metadata missing".into()));
+    };
+    let bytes = tokio::fs::read(backup_root().join(&storage_key))
+        .await
+        .map_err(|e| AppError::Internal(format!("Could not read backup archive: {e}")))?;
+
+    let upload_result = match settings.cloud_provider.as_str() {
+        "google_drive" => {
+            upload_to_google_drive(token, &settings.cloud_folder, &filename, bytes).await
+        }
+        "onedrive" => upload_to_onedrive(token, &settings.cloud_folder, &filename, bytes).await,
+        _ => return Ok(()),
+    };
+
+    match upload_result {
+        Ok((remote_id, web_url)) => {
+            sqlx::query(
+                "UPDATE system_backups
+                 SET cloud_provider = $2,
+                     cloud_status = 'uploaded',
+                     cloud_remote_id = $3,
+                     cloud_web_url = $4,
+                     cloud_error = NULL
+                 WHERE id = $1",
+            )
+            .bind(id)
+            .bind(&settings.cloud_provider)
+            .bind(&remote_id)
+            .bind(web_url.as_deref())
+            .execute(pool)
+            .await?;
+            Ok(())
+        }
+        Err(err) => {
+            let message = err.to_string();
+            sqlx::query(
+                "UPDATE system_backups
+                 SET cloud_provider = $2,
+                     cloud_status = 'failed',
+                     cloud_error = $3
+                 WHERE id = $1",
+            )
+            .bind(id)
+            .bind(&settings.cloud_provider)
+            .bind(&message)
+            .execute(pool)
+            .await?;
+            Err(err)
+        }
+    }
+}
+
+fn cloud_http_client() -> Result<reqwest::Client, AppError> {
+    reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(120))
+        .build()
+        .map_err(|e| AppError::Internal(format!("HTTP client error: {e}")))
+}
+
+async fn upload_to_google_drive(
+    token: &str,
+    folder_name: &str,
+    filename: &str,
+    bytes: Vec<u8>,
+) -> Result<(String, Option<String>), AppError> {
+    let client = cloud_http_client()?;
+    let escaped_folder = folder_name.replace('\\', "\\\\").replace('\'', "\\'");
+    let query = format!(
+        "name = '{escaped_folder}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+    );
+    let search_res = client
+        .get("https://www.googleapis.com/drive/v3/files")
+        .bearer_auth(token)
+        .query(&[("q", query.as_str()), ("fields", "files(id)")])
+        .send()
+        .await
+        .map_err(|e| AppError::Internal(format!("Google Drive request failed: {e}")))?;
+    if !search_res.status().is_success() {
+        let status = search_res.status();
+        let body = search_res.text().await.unwrap_or_default();
+        return Err(AppError::BadRequest(format!(
+            "Google Drive folder lookup failed ({status}): {body}"
+        )));
+    }
+    let search_json: serde_json::Value = search_res
+        .json()
+        .await
+        .map_err(|e| AppError::Internal(format!("Google Drive response error: {e}")))?;
+    let folder_id = if let Some(id) = search_json["files"]
+        .as_array()
+        .and_then(|arr| arr.first())
+        .and_then(|f| f["id"].as_str())
+    {
+        id.to_owned()
+    } else {
+        let create_res = client
+            .post("https://www.googleapis.com/drive/v3/files")
+            .bearer_auth(token)
+            .json(&serde_json::json!({
+                "name": folder_name,
+                "mimeType": "application/vnd.google-apps.folder",
+            }))
+            .send()
+            .await
+            .map_err(|e| AppError::Internal(format!("Google Drive folder create failed: {e}")))?;
+        if !create_res.status().is_success() {
+            let status = create_res.status();
+            let body = create_res.text().await.unwrap_or_default();
+            return Err(AppError::BadRequest(format!(
+                "Google Drive folder create failed ({status}): {body}"
+            )));
+        }
+        let created: serde_json::Value = create_res
+            .json()
+            .await
+            .map_err(|e| AppError::Internal(format!("Google Drive response error: {e}")))?;
+        created["id"]
+            .as_str()
+            .ok_or_else(|| AppError::Internal("Google Drive folder response missing id".into()))?
+            .to_owned()
+    };
+
+    let boundary = format!("kanbrix_{}", Uuid::new_v4().simple());
+    let metadata = serde_json::json!({
+        "name": filename,
+        "parents": [folder_id],
+    });
+    let mut body = Vec::with_capacity(bytes.len() + 512);
+    body.extend_from_slice(
+        format!(
+            "--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{}\r\n--{boundary}\r\nContent-Type: application/gzip\r\n\r\n",
+            metadata
+        )
+        .as_bytes(),
+    );
+    body.extend_from_slice(&bytes);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+
+    let upload_res = client
+        .post("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink")
+        .bearer_auth(token)
+        .header(
+            header::CONTENT_TYPE,
+            format!("multipart/related; boundary={boundary}"),
+        )
+        .body(body)
+        .send()
+        .await
+        .map_err(|e| AppError::Internal(format!("Google Drive upload failed: {e}")))?;
+    if !upload_res.status().is_success() {
+        let status = upload_res.status();
+        let err_body = upload_res.text().await.unwrap_or_default();
+        return Err(AppError::BadRequest(format!(
+            "Google Drive upload failed ({status}): {err_body}"
+        )));
+    }
+    let uploaded: serde_json::Value = upload_res
+        .json()
+        .await
+        .map_err(|e| AppError::Internal(format!("Google Drive upload response error: {e}")))?;
+    let remote_id = uploaded["id"]
+        .as_str()
+        .ok_or_else(|| AppError::Internal("Google Drive upload missing file id".into()))?
+        .to_owned();
+    let web_url = uploaded["webViewLink"].as_str().map(str::to_owned);
+    Ok((remote_id, web_url))
+}
+
+async fn upload_to_onedrive(
+    token: &str,
+    folder_name: &str,
+    filename: &str,
+    bytes: Vec<u8>,
+) -> Result<(String, Option<String>), AppError> {
+    let client = cloud_http_client()?;
+    let mut url = reqwest::Url::parse("https://graph.microsoft.com/v1.0/me/drive/root:")
+        .map_err(|e| AppError::Internal(format!("Invalid OneDrive URL: {e}")))?;
+    {
+        let mut segments = url
+            .path_segments_mut()
+            .map_err(|_| AppError::Internal("Invalid OneDrive base URL".into()))?;
+        segments.push(folder_name);
+        segments.push(&format!("{filename}:"));
+        segments.push("content");
+    }
+    let res = client
+        .put(url)
+        .bearer_auth(token)
+        .header(header::CONTENT_TYPE, "application/gzip")
+        .body(bytes)
+        .send()
+        .await
+        .map_err(|e| AppError::Internal(format!("OneDrive upload failed: {e}")))?;
+    if !res.status().is_success() {
+        let status = res.status();
+        let err_body = res.text().await.unwrap_or_default();
+        return Err(AppError::BadRequest(format!(
+            "OneDrive upload failed ({status}): {err_body}"
+        )));
+    }
+    let uploaded: serde_json::Value = res
+        .json()
+        .await
+        .map_err(|e| AppError::Internal(format!("OneDrive response error: {e}")))?;
+    let remote_id = uploaded["id"]
+        .as_str()
+        .ok_or_else(|| AppError::Internal("OneDrive upload missing item id".into()))?
+        .to_owned();
+    let web_url = uploaded["webUrl"].as_str().map(str::to_owned);
+    Ok((remote_id, web_url))
 }
 
 async fn build_backup_archive(
@@ -517,4 +891,28 @@ async fn prune_backups(pool: &PgPool) -> Result<(), AppError> {
             .await?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{validate_cloud_folder, validate_cloud_provider};
+
+    #[test]
+    fn cloud_provider_and_folder_validation() {
+        assert_eq!(validate_cloud_provider("none").unwrap(), "none");
+        assert_eq!(
+            validate_cloud_provider("google_drive").unwrap(),
+            "google_drive"
+        );
+        assert_eq!(validate_cloud_provider("onedrive").unwrap(), "onedrive");
+        assert!(validate_cloud_provider("dropbox").is_err());
+
+        assert_eq!(
+            validate_cloud_folder("  Kanbrix Backups  ").unwrap(),
+            "Kanbrix Backups"
+        );
+        assert!(validate_cloud_folder("").is_err());
+        assert!(validate_cloud_folder("nested/folder").is_err());
+        assert!(validate_cloud_folder("..").is_err());
+    }
 }
