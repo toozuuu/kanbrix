@@ -7,7 +7,7 @@ on:
       - '.github/workflows/pages.yml'
       - '.github/pages/**'
       - 'apps/web/**'
-      - 'docs/INSTALL-KANBRIX.md'
+      - 'docs/DEPLOYMENT.md'
       - 'docs/IMPORT-FROM-JIRA.md'
       - 'docs/screenshots/kanban-board.png'
   workflow_dispatch:

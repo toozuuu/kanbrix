@@ -84,12 +84,12 @@ try {
     if (pages) {
       await copyFile(new URL("../../../docs/screenshots/kanban-board.png", import.meta.url), "dist/kanban-board.png");
       const guideLinks = {
-        "INSTALL-KANBRIX.md": "../install/",
+        "DEPLOYMENT.md": "../install/",
         "IMPORT-FROM-JIRA.md": "../import-from-jira/",
         "screenshots/kanban-board.png": "../kanban-board.png",
       };
       for (const guide of [
-        { path: "install", file: "INSTALL-KANBRIX.md", title: "Self-host Kanbrix with Docker Compose",
+        { path: "install", file: "DEPLOYMENT.md", title: "Self-host Kanbrix with Docker Compose",
           description: "Install Kanbrix with Docker Compose, create your first project, and check that the app is ready." },
         { path: "import-from-jira", file: "IMPORT-FROM-JIRA.md", title: "Import Jira issues into Kanbrix",
           description: "Preview a Jira import, map workflow statuses, and verify the imported issues on your Kanban board." },
