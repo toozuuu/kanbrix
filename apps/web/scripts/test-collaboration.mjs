@@ -21,8 +21,19 @@ const project=await user.json(`/workspaces/${ws}/projects`,{name:"Feature checks
 const prefix=`/projects/${project.id}`;
 const socket=new WebSocket(base.replace("http:","ws:")+prefix+"/live",{origin,headers:{Cookie:user.cookie}});
 function message(){return new Promise((resolve,reject)=>{
-  const t=setTimeout(()=>reject(Error("Board notification timed out")),10000);
-  socket.once("message",data=>{clearTimeout(t);resolve(String(data))});socket.once("error",reject);
+  const cleanup=()=>{clearTimeout(t);socket.off("message",onMessage);socket.off("error",onError);};
+  const t=setTimeout(()=>{cleanup();reject(Error("Board notification timed out"));},10000);
+  const onMessage=data=>{
+    const text=String(data);
+    // Presence frames share the board socket; wait for board invalidations only.
+    if(text.startsWith("{")){
+      try{if(JSON.parse(text)?.type==="presence")return;}catch{/* treat as board payload */}
+    }
+    cleanup();
+    resolve(text);
+  };
+  const onError=err=>{cleanup();reject(err);};
+  socket.on("message",onMessage);socket.on("error",onError);
 });}
 try{
   assert.equal(await message(),"refresh");
