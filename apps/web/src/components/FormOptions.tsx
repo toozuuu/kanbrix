@@ -60,7 +60,7 @@ export function FormOptions({
           </label>
         ))}
       </fieldset>
-      <button onClick={() => change(empty)}>
+      <button type="button" onClick={() => change(empty)}>
         Reset to organization defaults
       </button>
     </details>

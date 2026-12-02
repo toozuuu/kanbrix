@@ -22,6 +22,7 @@ import {
   ticketOutput,
   workspaceListOutput,
 } from "./tickets.js";
+import { registerResourcesAndPrompts } from "./resources-and-prompts.js";
 
 const { name, version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
   name: string;
@@ -509,6 +510,8 @@ export function createMcpServer(
       return toolFailure(error);
     }
   });
+
+  registerResourcesAndPrompts(server, client);
 
   return server;
 }

@@ -40,6 +40,8 @@ src/
 
 `src/setupTests.ts` is automatically loaded before tests and includes:
 - jest-dom extensions for better DOM assertions
+- `Range.prototype.getClientRects` / `getBoundingClientRect` shims for ProseMirror/TipTap
+- `HTMLDialogElement.prototype.showModal` / `close` shims for native `<dialog>` modals in jsdom
 
 ## Writing Tests
 

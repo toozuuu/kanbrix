@@ -54,7 +54,7 @@ export function IntegrationSettings({ focusJiraImport = false }: { focusJiraImpo
   }, [q.isSuccess, focusJiraImport, hash]);
   if (!admin) return null;
   if (focusJiraImport) return <ExternalSyncPanel key={`${ws}-jira`} workspaceId={ws!} jiraOnly />;
-  if (q.isError && !q.data) return <p role="alert">Could not load integrations. <button className="underline" onClick={() => void q.refetch()}>Retry</button></p>;
+  if (q.isError && !q.data) return <p role="alert">Could not load integrations. <button type="button" className="underline" onClick={() => void q.refetch()}>Retry</button></p>;
   if (!q.data) return <ProjectSpinner size="sm" message="Loading integrations."/>;
   return (
     <div className="space-y-6">

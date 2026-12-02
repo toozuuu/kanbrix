@@ -15,10 +15,10 @@ vi.mock("../lib/api", () => ({api:{
 function Switcher() {
   const ctx = useWorkspace();
   return <>
-    <button onClick={() => ctx.setCurrentWorkspace(ctx.workspaces[1])}>Switch workspace</button>
-    <button onClick={() => ctx.setCurrentWorkspace(ctx.workspaces[0])}>First workspace</button>
-    <button onClick={() => ctx.setCurrentProject(ctx.projects[1])}>Second project</button>
-    <button onClick={() => void ctx.refreshWorkspaces()}>Reload workspaces</button>
+    <button type="button" onClick={() => ctx.setCurrentWorkspace(ctx.workspaces[1])}>Switch workspace</button>
+    <button type="button" onClick={() => ctx.setCurrentWorkspace(ctx.workspaces[0])}>First workspace</button>
+    <button type="button" onClick={() => ctx.setCurrentProject(ctx.projects[1])}>Second project</button>
+    <button type="button" onClick={() => void ctx.refreshWorkspaces()}>Reload workspaces</button>
     <p>Workspaces {ctx.workspaceStatus}</p>
     <output>{ctx.currentProject?.name ?? "No project"}</output>
   </>;

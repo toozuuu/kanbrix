@@ -553,8 +553,8 @@ export function ExternalSyncPanel({ workspaceId, jiraOnly = false }: { workspace
           )}
 
           <div className="max-h-48 overflow-y-auto rounded-lg border border-border/60 bg-card divide-y divide-border/50 text-xs">
-            {preview.issues.slice(0, 10).map((issue, idx) => (
-              <div key={`${issue.external_id}-${idx}`} className="flex items-center gap-2 px-3 py-2">
+            {preview.issues.slice(0, 10).map((issue) => (
+              <div key={`${issue.external_id}-${issue.title}`} className="flex items-center gap-2 px-3 py-2">
                 <span className="font-mono text-primary shrink-0">{issue.external_id}</span>
                 <span className="min-w-0 flex-1 truncate font-medium">{issue.title}</span>
                 <span className="rounded bg-secondary px-1.5 py-0.5 text-muted-foreground shrink-0">

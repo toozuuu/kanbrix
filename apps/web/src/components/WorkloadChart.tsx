@@ -45,7 +45,7 @@ export default function WorkloadChart({ rows, project, onSelectIssue }: {
         <option value="count">Open issues</option><option value="points">Estimated story points</option>
       </SelectBox></label>
     </div>
-    {sprints.isError && <p>Could not load sprints. <button onClick={() => void sprints.refetch()}>Retry</button></p>}
+    {sprints.isError && <p>Could not load sprints. <button type="button" onClick={() => void sprints.refetch()}>Retry</button></p>}
     {metric === "points" && data && <p className="text-sm">{unestimated} open {unestimated === 1 ? "issue" : "issues"} without an estimate</p>}
     {sprint && filtered.isLoading ? <p>Loading workload…</p> : !data ? <p>Workload data is unavailable.</p> :
       !data.length ? <p className="py-8 text-sm text-muted-foreground">No open issues in this selection.</p> :
@@ -57,7 +57,7 @@ export default function WorkloadChart({ rows, project, onSelectIssue }: {
           </Pie><Tooltip />
         </PieChart>}
         <ul className="min-w-0 flex-1 basis-40 divide-y divide-border/75">{data.map(row =>
-          <li key={row.id ?? "unassigned"}><button onClick={() => select(row.id)} aria-pressed={member === row.id}
+          <li key={row.id ?? "unassigned"}><button type="button" onClick={() => select(row.id)} aria-pressed={member === row.id}
             className="flex w-full items-center gap-2 rounded-md p-2 text-left text-sm hover:bg-accent aria-pressed:bg-accent">
             <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-full" style={{backgroundColor:memberColor(row.id)}} />
             <span className="min-w-0 flex-1 break-words">{row.name}</span><span className="shrink-0 tabular-nums">{row[metric]} ({total ? Math.round(row[metric]*100/total) : 0}%)</span>
@@ -65,11 +65,11 @@ export default function WorkloadChart({ rows, project, onSelectIssue }: {
       </div>}
     {member !== undefined && <div className="border-t border-border pt-3">
       <h3 className="font-semibold">Open issues · {data?.find(row => row.id === member)?.name ?? "Selected assignee"}</h3>
-      {details.isError ? <button onClick={() => void details.refetch()}>Retry loading issues</button> :
+      {details.isError ? <button type="button" onClick={() => void details.refetch()}>Retry loading issues</button> :
         !details.data ? <p>Loading issues…</p> : !details.data.length ? <p>No issues on this page.</p> :
-        <ul>{details.data.slice(0,20).map(issue => <li key={issue.id}><button className="py-1 text-left underline" onClick={() => onSelectIssue(issue)}>{issue.identifier} {issue.title}</button></li>)}</ul>}
-      {offset > 0 && <button className="mr-3" onClick={() => setOffset(offset-20)}>Previous</button>}
-      {(details.data?.length ?? 0)>20 && <button onClick={() => setOffset(offset+20)}>Next</button>}
+        <ul>{details.data.slice(0,20).map(issue => <li key={issue.id}><button type="button" className="py-1 text-left underline" onClick={() => onSelectIssue(issue)}>{issue.identifier} {issue.title}</button></li>)}</ul>}
+      {offset > 0 && <button type="button" className="mr-3" onClick={() => setOffset(offset-20)}>Previous</button>}
+      {(details.data?.length ?? 0)>20 && <button type="button" onClick={() => setOffset(offset+20)}>Next</button>}
     </div>}
   </section>;
 }

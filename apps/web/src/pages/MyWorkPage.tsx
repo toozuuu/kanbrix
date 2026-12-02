@@ -7,7 +7,7 @@ import { api } from "../lib/api";
 import { formatDate } from "../lib/utils";
 import type { Issue, Project } from "../types";
 import { Button } from "../components/ui/Button";
-import { ProjectSpinner } from "../components/ui/ProjectSpinner";
+import { ListSkeleton } from "../components/ui/Skeleton";
 import { useToast } from "../components/ui/Toast";
 import { useCalendar } from "./PersonalSettings";
 
@@ -44,7 +44,7 @@ export function MyWorkPage({ onSelectIssue }: { onSelectIssue: (issue: Issue, pr
         <h1 className="page-heading">My Work</h1>
         {currentWorkspace && <p className="break-words text-sm text-muted-foreground">{currentWorkspace.name}</p>}
       </header>
-      {isLoading || (workspaceId && work.isPending) ? <ProjectSpinner message="Loading assignments." /> :
+      {isLoading || (workspaceId && work.isPending) ? <ListSkeleton /> :
         !workspaceId ? <p className="text-sm text-muted-foreground">Select a workspace to see your assignments.</p> :
         work.isError ? (
           <p role="alert" className="text-sm">

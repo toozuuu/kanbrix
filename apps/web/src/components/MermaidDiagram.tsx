@@ -1,7 +1,21 @@
 import { useEffect, useId, useState } from "react";
+import { useTheme } from "../context/ThemeContext";
+
+function resolveIsDark(theme: "dark" | "light" | "system"): boolean {
+  if (theme === "dark") return true;
+  if (theme === "light") return false;
+  if (typeof document !== "undefined" && document.documentElement.classList.contains("dark")) {
+    return true;
+  }
+  return typeof window !== "undefined" && typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-color-scheme: dark)").matches
+    : false;
+}
 
 export function MermaidDiagram({ chart }: { chart: string }) {
   const reactId = useId().replace(/:/g, "");
+  const { theme } = useTheme();
+  const isDark = resolveIsDark(theme);
   const [svg, setSvg] = useState<string>();
   const [error, setError] = useState<string>();
 
@@ -20,7 +34,7 @@ export function MermaidDiagram({ chart }: { chart: string }) {
         mermaid.initialize({
           startOnLoad: false,
           securityLevel: "strict",
-          theme: "neutral",
+          theme: isDark ? "dark" : "neutral",
           fontFamily: "inherit",
         });
         const { svg: rendered } = await mermaid.render(`mermaid-${reactId}-${Date.now()}`, source);
@@ -39,7 +53,7 @@ export function MermaidDiagram({ chart }: { chart: string }) {
     return () => {
       cancelled = true;
     };
-  }, [chart, reactId]);
+  }, [chart, reactId, isDark]);
 
   if (error) {
     return (

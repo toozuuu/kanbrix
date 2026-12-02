@@ -51,7 +51,7 @@ export function Sidebar({ collapsed, onCollapsedChange }: {
 
   return (
     <div className="motion-rail relative w-[var(--sidebar-width)] shrink-0">
-      {!collapsed && <button aria-label="Close navigation" onClick={toggle}
+      {!collapsed && <button type="button" aria-label="Close navigation" onClick={toggle}
         className="fixed inset-x-0 bottom-0 top-14 z-20 bg-black/35 md:hidden" />}
       <aside aria-label="Workspace sidebar"
         onKeyDown={event => { if (event.key === "Escape") closeMobileNavigation(); }}
@@ -59,7 +59,7 @@ export function Sidebar({ collapsed, onCollapsedChange }: {
           collapsed ? "w-14" : "w-64 max-w-[90vw] shadow-xl md:shadow-none")}>
         <div className={cn("flex items-center gap-2 border-b border-border p-2", collapsed && "justify-center")}>
           {!collapsed && <div className="min-w-0 flex-1"><WorkspaceSwitcher /></div>}
-          <button onClick={toggle} title={collapsed ? "Expand navigation" : "Collapse navigation"}
+          <button type="button" onClick={toggle} title={collapsed ? "Expand navigation" : "Collapse navigation"}
             aria-expanded={!collapsed} className="grid h-11 w-10 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-secondary">
             {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
           </button>
@@ -83,7 +83,7 @@ export function Sidebar({ collapsed, onCollapsedChange }: {
                 </span>
               )}
             </div>
-            {projectStatus === "error" ? <p role="alert" className="text-sm">Could not load projects. <button className="underline" onClick={() => void refreshProjects()}>Retry</button></p>
+            {projectStatus === "error" ? <p role="alert" className="text-sm">Could not load projects. <button type="button" className="underline" onClick={() => void refreshProjects()}>Retry</button></p>
               : projectStatus === "loading" ? <ProjectSpinner size="sm" message="Loading projects."/>
               : projects.length === 0 ? <NavLink to="/projects" onClick={closeMobileNavigation} className="text-sm underline">No projects yet. View projects</NavLink>
               : <div className="relative">
@@ -117,7 +117,7 @@ export function Sidebar({ collapsed, onCollapsedChange }: {
         </nav>
         <footer className="space-y-3 border-t border-border p-2">
           {!collapsed && <div className="flex rounded-lg bg-secondary p-1" role="group" aria-label="Appearance">
-            {themes.map(({value,label,icon:Icon}) => <button key={value} onClick={() => setTheme(value)} aria-pressed={theme === value}
+            {themes.map(({value,label,icon:Icon}) => <button type="button" key={value} onClick={() => setTheme(value)} aria-pressed={theme === value}
               className="flex flex-1 items-center justify-center gap-1 rounded-md py-2 text-xs text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm">
               <Icon size={13}/>{label}
             </button>)}
@@ -137,7 +137,7 @@ export function Sidebar({ collapsed, onCollapsedChange }: {
                 </div>
               </Link>
             )}
-            <button onClick={() => setShowLogoutConfirm(true)} title="Log out" className="grid h-9 w-9 place-items-center rounded-md text-muted-foreground hover:bg-secondary hover:text-destructive"><LogOut size={16}/></button>
+            <button type="button" onClick={() => setShowLogoutConfirm(true)} title="Log out" className="grid h-9 w-9 place-items-center rounded-md text-muted-foreground hover:bg-secondary hover:text-destructive"><LogOut size={16}/></button>
           </div>}
         </footer>
       </aside>

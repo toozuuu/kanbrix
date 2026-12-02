@@ -95,5 +95,19 @@ describe("matchesIssueQuery", () => {
     expect(matchesIssueQuery(baseIssue, parseIssueQuery("updated:>3h"), { now })).toBe(true);
     expect(matchesIssueQuery(baseIssue, parseIssueQuery("updated:>1h"), { now })).toBe(false);
     expect(matchesIssueQuery(baseIssue, parseIssueQuery("updated:<1h"), { now })).toBe(true);
+    expect(matchesIssueQuery(baseIssue, parseIssueQuery("updated:-3h"), { now })).toBe(true);
+  });
+
+  it("supports JQL-style OR clauses, comma lists, points comparisons, and resolution filters", () => {
+    const withPoints = { ...baseIssue, story_points: 5, resolution: "Fixed" };
+    expect(matchesIssueQuery(withPoints, parseIssueQuery("priority:low,high"), { now })).toBe(true);
+    expect(matchesIssueQuery(withPoints, parseIssueQuery("priority:low,urgent"), { now })).toBe(false);
+    expect(matchesIssueQuery(withPoints, parseIssueQuery("priority:low OR type:bug"), { now })).toBe(true);
+    expect(matchesIssueQuery(withPoints, parseIssueQuery("priority:low OR type:epic"), { now })).toBe(false);
+    expect(matchesIssueQuery(withPoints, parseIssueQuery("points:>=5"), { now })).toBe(true);
+    expect(matchesIssueQuery(withPoints, parseIssueQuery("points:>5"), { now })).toBe(false);
+    expect(matchesIssueQuery(withPoints, parseIssueQuery("resolution:fixed"), { now })).toBe(true);
+    expect(matchesIssueQuery(baseIssue, parseIssueQuery("resolution:unresolved"), { now })).toBe(true);
+    expect(matchesIssueQuery(baseIssue, parseIssueQuery("points:none"), { now })).toBe(true);
   });
 });

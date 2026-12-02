@@ -6,12 +6,12 @@ Self-hosted issue tracking for software teams. Kanban and Scrum boards, sprints,
 
 ## Features
 
-- **Boards & sprints** — Drag-and-drop Kanban, backlog planning, sprint lifecycle, saved filters, and live board refresh
-- **Issues** — Tasks, bugs, stories, and epics with priorities, due dates, labels, comments, attachments, and Markdown/Mermaid
+- **Boards & sprints** — Drag-and-drop Kanban, List, Timeline, Calendar, and Summary views, backlog planning, sprint lifecycle, Epic progress rollups, JQL-style filters (`OR`, lists, `points:>=5`), CSV/JSON export, and live board refresh
+- **Issues** — Tasks, bugs, stories, and epics with priorities, due dates, labels, comments, attachments, Markdown/dark-mode Mermaid, hover copy-key, undo move toasts, and one-click **Copy for AI**
 - **Docs & My Work** — Project docs in the same workspace; one view of your open assignments
 - **Organization** — Roles, invitations, custom issue forms, workflow templates, and draft → publish settings
 - **Integrations** — Import from Jira, GitHub, Linear, or CSV/JSON; Git PR auto-linking; webhooks and simple automation rules
-- **AI / MCP** — Built-in OAuth 2.1 + DCR and stdio connector for ChatGPT, Claude, Cursor, Copilot, and Claude Code ([MCP guide](docs/MCP.md) · [Remote HTTPS OAuth](docs/MCP-OAUTH-HTTPS.md))
+- **AI / MCP** — Built-in OAuth 2.1 + DCR and stdio connector with tools, `kanbrix://` resources, and workflow prompts for ChatGPT, Claude, Cursor, Copilot, and Claude Code ([MCP guide](docs/MCP.md) · [Remote HTTPS OAuth](docs/MCP-OAUTH-HTTPS.md))
 - **Auth** — Sessions, 2FA, personal access tokens, OAuth 2.1 connected apps, password reset, optional OIDC SSO
 - **Self-hosting** — Docker Compose, optional Caddy TLS, local or S3-compatible attachment storage
 
@@ -92,10 +92,12 @@ Prebuilt multi-arch images and full VPS/backup/upgrade steps: [Deployment guide]
 | Action | How |
 | --- | --- |
 | Create issue | Press **C** |
-| Command palette | Press **.** |
+| Command palette | Press **.** or **/** |
+| Switch board views | Press **1**–**5** (Board, List, Timeline, Calendar, Summary) |
 | Assign yourself | While editing, press **L**, then Save |
 | Attachments | Drop files on an issue (up to 100 MiB each) |
-| Share issue | **Copy issue link** in issue details |
+| Share / AI context | **Copy issue link** or **Copy for AI** in issue details |
+| Export issues | **CSV** / **JSON** in the project view toolbar |
 | Invite teammates | Settings → Team Members |
 | Import / sync | Settings → Integrations |
 | MCP for coding agents | [docs/MCP.md](docs/MCP.md) |

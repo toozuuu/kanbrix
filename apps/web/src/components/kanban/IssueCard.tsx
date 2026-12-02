@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Issue, IssueStatus } from "../../types";
@@ -6,7 +7,7 @@ import { LabelBadge } from "../ui/LabelBadge";
 import { SelectBox } from "../ui/SelectBox";
 import { cn, formatDate, getPriorityColor } from "../../lib/utils";
 import { IssueTypeBadge } from "../issues/IssueTypeIcon";
-import { Calendar, CheckCircle2, GripVertical, ListChecks, UserRound } from "lucide-react";
+import { Calendar, Check, CheckCircle2, Copy, GripVertical, ListChecks, UserRound } from "lucide-react";
 
 export type BoardDensity = "comfortable" | "compact";
 
@@ -57,6 +58,7 @@ export function IssueCard({
   onToggleSelect,
   density = "comfortable",
 }: IssueCardProps) {
+  const [copiedKey, setCopiedKey] = useState(false);
   const compact = density === "compact";
   const {
     attributes,
@@ -153,6 +155,24 @@ export function IssueCard({
             {issueSummary}
           </button>
         ) : <div className="min-w-0 flex-1">{issueSummary}</div>}
+        {!isOverlay && (
+          <button
+            type="button"
+            aria-label={`Copy key ${issue.identifier}`}
+            title={copiedKey ? "Copied!" : `Copy ${issue.identifier}`}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              void navigator.clipboard?.writeText(issue.identifier).then(() => {
+                setCopiedKey(true);
+                setTimeout(() => setCopiedKey(false), 1200);
+              }).catch(() => {});
+            }}
+            className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            {copiedKey ? <Check size={13} className="text-emerald-500" aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+          </button>
+        )}
         {onMove && !isOverlay && (
           <button
             type="button"

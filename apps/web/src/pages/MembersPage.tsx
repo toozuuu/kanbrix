@@ -162,7 +162,7 @@ export function MembersPage() {
       </div>
 
       {workspaceId && memberQuery.isPending && <ProjectSpinner size="sm" message="Loading members."/>}
-      {memberQuery.isError && <p role="alert">Could not load members. <button className="underline" onClick={() => void memberQuery.refetch()}>Retry</button></p>}
+      {memberQuery.isError && <p role="alert">Could not load members. <button type="button" className="underline" onClick={() => void memberQuery.refetch()}>Retry</button></p>}
       <div role="region" aria-label="Workspace members" tabIndex={0} className="max-w-full overflow-x-auto rounded-2xl border border-border bg-card shadow-sm">
         <table className="w-full text-left text-xs">
           <thead className="bg-muted/50 border-b border-border text-xs uppercase tracking-wider font-semibold text-muted-foreground">

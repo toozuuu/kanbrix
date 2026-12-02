@@ -666,3 +666,62 @@ test("allows issue mutation output when API omits status_id", async t => {
   assert.equal(updated.structuredContent.title, "Updated without status_id");
   assert.equal(updated.structuredContent.status_id, undefined);
 });
+
+test("exposes MCP resources and workflow prompts", async t => {
+  const state = {
+    role: "Member",
+    projectWorkspace: workspace,
+    loginCount: 0,
+    forceExpiredSession: false,
+    issue: issueBody(),
+    childIssue: issueBody({ id: child, identifier: "CORE-13", title: "Child" }),
+  };
+  const { api } = await startApi(state);
+  t.after(() => new Promise(resolve => api.close(resolve)));
+  const origin = `http://127.0.0.1:${api.address().port}`;
+  const client = await connectClient(origin, t, { mode: "token" });
+
+  const { resources } = await client.listResources();
+  assert.deepEqual(
+    resources.map(r => r.uri).sort(),
+    ["kanbrix://projects", "kanbrix://workspaces"],
+  );
+
+  const { resourceTemplates } = await client.listResourceTemplates();
+  assert.deepEqual(
+    resourceTemplates.map(r => r.uriTemplate).sort(),
+    [
+      "kanbrix://projects/{project}/docs",
+      "kanbrix://projects/{project}/sprints",
+      "kanbrix://tickets/{reference}",
+    ],
+  );
+
+  const workspacesRes = await client.readResource({ uri: "kanbrix://workspaces" });
+  assert.equal(workspacesRes.contents[0].mimeType, "application/json");
+  assert.match(workspacesRes.contents[0].text, /"slug": "engineering"/);
+
+  const docsRes = await client.readResource({ uri: "kanbrix://projects/CORE/docs" });
+  assert.equal(docsRes.contents[0].mimeType, "text/markdown");
+  assert.match(docsRes.contents[0].text, /# Core \(CORE\) Docs/);
+
+  const ticketRes = await client.readResource({ uri: "kanbrix://tickets/CORE-12" });
+  assert.equal(ticketRes.contents[0].mimeType, "application/json");
+  assert.match(ticketRes.contents[0].text, /"identifier": "CORE-12"/);
+
+  const { prompts } = await client.listPrompts();
+  assert.deepEqual(
+    prompts.map(p => p.name).sort(),
+    ["break_down_epic", "draft_release_notes", "triage_backlog"],
+  );
+
+  const triage = await client.getPrompt({ name: "triage_backlog", arguments: { project: "CORE" } });
+  assert.equal(triage.messages.length, 1);
+  assert.match(triage.messages[0].content.text, /CORE-12/);
+
+  const breakdown = await client.getPrompt({ name: "break_down_epic", arguments: { reference: "CORE-12" } });
+  assert.match(breakdown.messages[0].content.text, /Improve release workflow/);
+
+  const releaseNotes = await client.getPrompt({ name: "draft_release_notes", arguments: { project: "CORE" } });
+  assert.match(releaseNotes.messages[0].content.text, /Features, Bug Fixes, and Improvements/);
+});

@@ -86,6 +86,7 @@ export function WorkspaceSwitcher() {
               <div className="space-y-1">
                 {workspaces.map((ws) => (
                   <button
+                    type="button"
                     key={ws.id}
                     aria-current={currentWorkspace?.id === ws.id || undefined}
                     onClick={() => {
@@ -117,6 +118,7 @@ export function WorkspaceSwitcher() {
 
               <div className="my-1 border-t border-border" />
               <button
+                type="button"
                 onClick={() => {
                   setIsOpen(false);
                   setIsModalOpen(true);

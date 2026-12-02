@@ -76,7 +76,7 @@ export function ProjectEmptyState({ onCreate }: { onCreate?: () => void } = {}) 
     return <ProjectSpinner message="Loading projects."/>;
   }
   if (currentWorkspace && projectStatus === "error") {
-    return <div role="alert" className="p-4 text-sm">Could not load projects. <button className="underline" onClick={() => void refreshProjects()}>Retry</button></div>;
+    return <div role="alert" className="p-4 text-sm">Could not load projects. <button type="button" className="underline" onClick={() => void refreshProjects()}>Retry</button></div>;
   }
   if (!currentWorkspace || projects.length > 0) {
     return <section className="grid min-h-48 place-content-center justify-items-center gap-2 p-5 text-center">

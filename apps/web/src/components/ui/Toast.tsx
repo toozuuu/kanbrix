@@ -7,14 +7,20 @@ import { CheckCircle2, AlertCircle, Info, X } from "lucide-react";
 
 type ToastType = "success" | "error" | "info";
 
+export interface ToastActionOptions {
+  actionLabel: string;
+  onAction: () => void;
+}
+
 interface Toast {
   id: string;
   type: ToastType;
   message: string;
+  action?: ToastActionOptions;
 }
 
 interface ToastContextType {
-  toast: (message: string, type?: ToastType) => void;
+  toast: (message: string, type?: ToastType, action?: ToastActionOptions) => void;
 }
 
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
@@ -56,13 +62,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const animated = useMotionAllowed();
 
-  const toast = useCallback((message: string, type: ToastType = "info") => {
+  const toast = useCallback((message: string, type: ToastType = "info", action?: ToastActionOptions) => {
     const id = Math.random().toString(36).substring(2, 9);
-    setToasts((prev) => [...prev, { id, type, message }]);
+    setToasts((prev) => [...prev, { id, type, message, action }]);
 
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4000);
+    }, action ? 6000 : 4000);
   }, []);
 
   const removeToast = (id: string) => {
@@ -87,20 +93,34 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               t.type === "info" && "bg-card border-border text-foreground"
             )}
           >
-            <div className="flex items-center gap-2.5">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
               {t.type === "success" && <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />}
               {t.type === "error" && <AlertCircle className="h-4 w-4 text-destructive shrink-0" />}
               {t.type === "info" && <Info className="h-4 w-4 text-primary shrink-0" />}
               <span className="text-sm font-medium">{t.message}</span>
             </div>
-            <button
-              type="button"
-              aria-label="Dismiss notification"
-              onClick={() => removeToast(t.id)}
-              className="p-1 rounded text-muted-foreground hover:text-foreground"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
+            <div className="ml-2 flex shrink-0 items-center gap-1">
+              {t.action && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    t.action?.onAction();
+                    removeToast(t.id);
+                  }}
+                  className="rounded-md px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/10"
+                >
+                  {t.action.actionLabel}
+                </button>
+              )}
+              <button
+                type="button"
+                aria-label="Dismiss notification"
+                onClick={() => removeToast(t.id)}
+                className="p-1 rounded text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </m.div>
         ))}
       </ToastViewport>}

@@ -1,6 +1,4 @@
-import {
-    ActivityLog,
-    AutomationExecution,
+import type {
     Comment,
     CreatedResolvedDay,
     IntakeForm,
@@ -8,9 +6,6 @@ import {
     IssueInteractions,
     IssueTemplate,
     Label,
-    MfaConfirmResult,
-    MfaSetup,
-    MfaStatus,
     Notification,
     Project,
     ProjectComponent,
@@ -20,358 +15,30 @@ import {
     Sprint,
     SprintVelocity,
     TicketTime,
-    User,
-    Workspace,
-    WorkspaceMember,
 } from "../types";
 
-import type { Snapshot, Values } from "../types/configuration";
+import type { Values } from "../types/configuration";
+import { authApi, oauthApi } from "./api/auth";
+import { request } from "./api/client";
+import { systemBackupsApi } from "./api/systemBackups";
+import { automationsApi, configurationApi, webhooksApi, workspacesApi } from "./api/workspaces";
 
-export interface WebhookDestination {
-  id: string;
-  name: string;
-  url: string;
-  has_token: boolean;
-  enabled: boolean;
-  created_at: string;
-}
-
-export type AutomationTrigger = "issue.created" | "issue.status_changed" | "schedule";
-export type AutomationAction =
-  | "webhook"
-  | "set_status"
-  | "assign_user"
-  | "add_label"
-  | "post_comment"
-  | "notify_user";
-export interface AutomationRule {
-  id: string;
-  name: string;
-  enabled: boolean;
-  trigger: AutomationTrigger;
-  conditions?: Record<string, string>;
-  action_type: AutomationAction;
-  action_config: {
-    destination?: string;
-    status?: string;
-    from_status?: string;
-    assignee_id?: string;
-    user_id?: string;
-    label_id?: string;
-    label?: string;
-    comment?: string;
-    message?: string;
-  };
-  created_at: string;
-}
-
-export class ApiError extends Error {
-  code: string;
-  status: number;
-  details?: any;
-
-  constructor(status: number, code: string, message: string, details?: any) {
-    super(message);
-    this.name = "ApiError";
-    this.status = status;
-    this.code = code;
-    this.details = details;
-  }
-}
-
-type UnauthorizedListener = () => void;
-const unauthorizedListeners = new Set<UnauthorizedListener>();
-const PUBLIC_AUTH_ENDPOINT_RE = /^\/api\/v1\/auth\/(login|register|logout|me|oidc|password-reset)(\/|$|\?)/;
-
-export function onUnauthorized(listener: UnauthorizedListener): () => void {
-  unauthorizedListeners.add(listener);
-  return () => {
-    unauthorizedListeners.delete(listener);
-  };
-}
-
-export function notifyUnauthorized() {
-  unauthorizedListeners.forEach((listener) => listener());
-}
-
-export function isPublicAuthEndpoint(url: string): boolean {
-  return PUBLIC_AUTH_ENDPOINT_RE.test(url);
-}
-
-export async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const url = endpoint.startsWith("/api") ? endpoint : `/api/v1${endpoint}`;
-  
-  const headers = new Headers(options.headers || {});
-  if (!headers.has("Content-Type") && !(options.body instanceof FormData)) {
-    headers.set("Content-Type", "application/json");
-  }
-
-  const response = await fetch(url, {
-    ...options,
-    headers,
-    credentials: "include", // essential for cookies
-  });
-
-  if (response.status === 204) {
-    return {} as T;
-  }
-
-  let data: any;
-  const contentType = response.headers.get("content-type");
-  if (contentType && contentType.includes("application/json")) {
-    data = await response.json();
-  } else {
-    data = await response.text();
-  }
-
-  if (!response.ok) {
-    if (response.status === 401 && !isPublicAuthEndpoint(url)) {
-      notifyUnauthorized();
-    }
-    const errorDetails = data?.error;
-    throw new ApiError(
-      response.status,
-      errorDetails?.code || "REQUEST_FAILED",
-      errorDetails?.message || (typeof data === "string" ? data : "An error occurred"),
-      errorDetails?.details
-    );
-  }
-
-  return data as T;
-}
+export { ApiError, isPublicAuthEndpoint, notifyUnauthorized, onUnauthorized, request } from "./api/client";
+export type {
+  AutomationAction,
+  AutomationRule,
+  AutomationTrigger,
+  WebhookDestination,
+} from "./api/workspaces";
+export type { BackupRecord, BackupSettingsResponse } from "./api/systemBackups";
 
 export const api = {
-  configuration: {
-    validate:(ws:string,body:Snapshot['configuration'])=>request<boolean>(`/workspaces/${ws}/configuration/validate`,{method:'POST',body:JSON.stringify(body)}),
-    read: (ws:string)=>request<Snapshot>(`/workspaces/${ws}/configuration`),
-    publish:(ws:string,body:Snapshot)=>request<Snapshot>(`/workspaces/${ws}/configuration`,{method:"PUT",body:JSON.stringify(body)}),
-    history:(ws:string)=>request<(Snapshot & {author:string;created_at:string})[]>(`/workspaces/${ws}/configuration/history`),
-  },
-  // Auth
-  auth: {
-    me: () => request<User>("/auth/me"),
-    register: (body: { name: string; email: string; password: string; invitation_token?: string }) =>
-      request<{ user: User; joined_workspace_id?: string }>("/auth/register", {
-        method: "POST",
-        body: JSON.stringify(body),
-      }),
-    login: (body: { email: string; password: string; invitation_token?: string; totp_code?: string }) =>
-      request<{ user: User; joined_workspace_id?: string }>("/auth/login", {
-        method: "POST",
-        body: JSON.stringify(body),
-      }),
-    mfa: {
-      status: () => request<MfaStatus>("/auth/mfa/status"),
-      setup: () => request<MfaSetup>("/auth/mfa/setup", { method: "POST" }),
-      confirm: (code: string) =>
-        request<MfaConfirmResult>("/auth/mfa/confirm", {
-          method: "POST",
-          body: JSON.stringify({ code }),
-        }),
-      disable: (body: { password: string; code: string }) =>
-        request<void>("/auth/mfa/disable", {
-          method: "POST",
-          body: JSON.stringify(body),
-        }),
-    },
-    logout: () => request<void>("/auth/logout", { method: "POST" }),
-    oidcConfig: () => request<{ enabled: boolean; provider_name?: string }>("/auth/oidc/config"),
-    requestPasswordReset: (email: string) =>
-      request<{ ok: boolean }>("/auth/password-reset", {
-        method: "POST",
-        body: JSON.stringify({ email }),
-      }),
-    confirmPasswordReset: (body: { token: string; password: string }) =>
-      request<void>("/auth/password-reset/confirm", {
-        method: "POST",
-        body: JSON.stringify(body),
-      }),
-    uploadAvatar: (file: File) => {
-      const body = new FormData();
-      body.append("file", file);
-      return request<User>("/auth/avatar", { method: "POST", body });
-    },
-    removeAvatar: () => request<User>("/auth/avatar", { method: "DELETE" }),
-    listSessions: () =>
-      request<
-        Array<{
-          id: string;
-          created_at: string;
-          expires_at: string;
-          user_agent: string | null;
-          ip_address: string | null;
-          current: boolean;
-        }>
-      >("/auth/sessions"),
-    revokeSession: (sessionId: string) =>
-      request<void>(`/auth/sessions/${sessionId}`, { method: "DELETE" }),
-    revokeOtherSessions: () => request<void>("/auth/sessions", { method: "DELETE" }),
-    listTokens: () =>
-      request<
-        Array<{
-          id: string;
-          name: string;
-          token_prefix: string;
-          created_at: string;
-          last_used_at: string | null;
-          expires_at: string | null;
-          scopes: string[];
-        }>
-      >("/auth/tokens"),
-    createToken: (body: { name: string; expires_in_days?: number; scopes?: string[] }) =>
-      request<{
-        id: string;
-        name: string;
-        token: string;
-        token_prefix: string;
-        created_at: string;
-        expires_at: string | null;
-        scopes: string[];
-      }>("/auth/tokens", {
-        method: "POST",
-        body: JSON.stringify(body),
-      }),
-    revokeToken: (tokenId: string) =>
-      request<void>(`/auth/tokens/${tokenId}`, { method: "DELETE" }),
-    listConnectedOAuthApps: () =>
-      request<
-        Array<{
-          client_id: string;
-          client_name: string;
-          client_uri: string | null;
-          scopes: string[];
-          created_at: string;
-          last_used_at: string | null;
-        }>
-      >("/auth/oauth/apps"),
-    revokeConnectedOAuthApp: (clientId: string) =>
-      request<void>(`/auth/oauth/apps/${encodeURIComponent(clientId)}`, { method: "DELETE" }),
-  },
-
-  oauth: {
-    authorizeInfo: (search: string) =>
-      request<{
-        client_id: string;
-        client_name: string;
-        client_uri: string | null;
-        redirect_uri: string;
-        scopes: string[];
-        resource: string | null;
-        state: string | null;
-      }>(`/oauth/authorize/info${search.startsWith("?") ? search : `?${search}`}`),
-    authorizeApprove: (body: {
-      client_id: string;
-      redirect_uri: string;
-      response_type: string;
-      scope?: string;
-      state?: string;
-      code_challenge: string;
-      code_challenge_method: string;
-      resource?: string;
-      approved: boolean;
-    }) =>
-      request<{ redirect_to: string }>("/oauth/authorize/approve", {
-        method: "POST",
-        body: JSON.stringify(body),
-      }),
-  },
-
-  // Workspaces
-  workspaces: {
-    list: () => request<Workspace[]>("/workspaces"),
-    create: (body: { name: string; slug: string }) =>
-      request<Workspace>("/workspaces", {
-        method: "POST",
-        body: JSON.stringify(body),
-      }),
-    get: (workspaceId: string) => request<Workspace>(`/workspaces/${workspaceId}`),
-    update: (workspaceId: string, body: { name?: string; slug?: string }) =>
-      request<Workspace>(`/workspaces/${workspaceId}`, {
-        method: "PATCH",
-        body: JSON.stringify(body),
-      }),
-    uploadAvatar: (workspaceId: string, file: File) => {
-      const body = new FormData();
-      body.append("file", file);
-      return request<Workspace>(`/workspaces/${workspaceId}/avatar`, { method: "POST", body });
-    },
-    removeAvatar: (workspaceId: string) =>
-      request<Workspace>(`/workspaces/${workspaceId}/avatar`, { method: "DELETE" }),
-    delete: (workspaceId: string) =>
-      request<void>(`/workspaces/${workspaceId}`, {
-        method: "DELETE",
-      }),
-    members: (workspaceId: string) =>
-      request<WorkspaceMember[]>(`/workspaces/${workspaceId}/members`),
-    updateMemberRole: (workspaceId: string, userId: string, role: Exclude<WorkspaceMember["role"], "Owner">) =>
-      request<void>(`/workspaces/${workspaceId}/members/${userId}`, {
-        method: "PATCH",
-        body: JSON.stringify({ role }),
-      }),
-    transferOwnership: (workspaceId: string, userId: string) =>
-      request<void>(`/workspaces/${workspaceId}/transfer-ownership`, {
-        method: "POST",
-        body: JSON.stringify({ user_id: userId }),
-      }),
-    removeMember: (workspaceId: string, userId: string) =>
-      request<void>(`/workspaces/${workspaceId}/members/${userId}`, {
-        method: "DELETE",
-      }),
-    invite: (workspaceId: string, body: { email: string; role: string }) =>
-      request<{ invitation_link: string; email_sent: boolean; notified_existing_user: boolean }>(
-        `/workspaces/${workspaceId}/invitations`,
-        {
-          method: "POST",
-          body: JSON.stringify(body),
-        },
-      ),
-    acceptInvitation: (invitationId: string) =>
-      request<Workspace>(`/invitations/${invitationId}/accept`, { method: "POST" }),
-    declineInvitation: (invitationId: string) =>
-      request<void>(`/invitations/${invitationId}/decline`, { method: "POST" }),
-    activity: (workspaceId: string, issueId?: string) =>
-      request<ActivityLog[]>(`/workspaces/${workspaceId}/activity${issueId ? "?issue_id=" + encodeURIComponent(issueId) : ""}`),
-    myWork: (workspaceId: string, offset: number) =>
-      request<{
-        items: (Pick<Issue, "id" | "identifier" | "title" | "status_name" | "due_date"> & { project_name: string })[];
-        next_offset: number | null;
-      }>(`/workspaces/${workspaceId}/my-work?offset=${offset}`),
-  },
-
-  // Workspace outbound webhooks + automation rules (admin only)
-  webhooks: {
-    list: (ws: string) => request<WebhookDestination[]>(`/workspaces/${ws}/webhooks`),
-    create: (ws: string, body: { name: string; url: string; bearer_token?: string; enabled?: boolean }) =>
-      request<WebhookDestination>(`/workspaces/${ws}/webhooks`, { method: "POST", body: JSON.stringify(body) }),
-    update: (
-      ws: string,
-      id: string,
-      body: { name?: string; url?: string; bearer_token?: string | null; enabled?: boolean },
-    ) =>
-      request<WebhookDestination>(`/workspaces/${ws}/webhooks/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
-    delete: (ws: string, id: string) =>
-      request<boolean>(`/workspaces/${ws}/webhooks/${id}`, { method: "DELETE" }),
-  },
-  automations: {
-    list: (ws: string) => request<AutomationRule[]>(`/workspaces/${ws}/automations`),
-    create: (
-      ws: string,
-      body: {
-        name: string;
-        trigger: AutomationTrigger;
-        conditions?: Record<string, string>;
-        action_type: AutomationAction;
-        action_config: AutomationRule["action_config"];
-        enabled?: boolean;
-      },
-    ) => request<AutomationRule>(`/workspaces/${ws}/automations`, { method: "POST", body: JSON.stringify(body) }),
-    update: (ws: string, id: string, body: Partial<Pick<AutomationRule, "name" | "enabled" | "trigger" | "conditions" | "action_type" | "action_config">>) =>
-      request<AutomationRule>(`/workspaces/${ws}/automations/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
-    delete: (ws: string, id: string) =>
-      request<boolean>(`/workspaces/${ws}/automations/${id}`, { method: "DELETE" }),
-    executions: (ws: string) =>
-      request<AutomationExecution[]>(`/workspaces/${ws}/automations/executions`),
-  },
+  configuration: configurationApi,
+  auth: authApi,
+  oauth: oauthApi,
+  workspaces: workspacesApi,
+  webhooks: webhooksApi,
+  automations: automationsApi,
 
   // Projects
   projects: {
@@ -531,7 +198,7 @@ export const api = {
       Object.entries(filters).forEach(([k, v]) => {
         if (v !== undefined && v !== "") {
           if (Array.isArray(v)) {
-            v.forEach(item => params.append(k, String(item)));
+            v.forEach(item => { params.append(k, String(item)); });
           } else {
             params.append(k, String(v));
           }
@@ -897,89 +564,5 @@ export const api = {
       }),
   },
 
-  systemBackups: {
-    settings: () =>
-      request<{
-        enabled: boolean;
-        interval_hours: number;
-        retention_count: number;
-        next_run_at?: string | null;
-        updated_at: string;
-        cloud_provider: "none" | "google_drive" | "onedrive";
-        cloud_folder: string;
-        has_cloud_access_token: boolean;
-      }>("/system/backups/settings"),
-    updateSettings: (body: {
-      enabled: boolean;
-      interval_hours: number;
-      retention_count: number;
-      cloud_provider?: "none" | "google_drive" | "onedrive";
-      cloud_folder?: string;
-      cloud_access_token?: string;
-      clear_cloud_token?: boolean;
-    }) =>
-      request<{
-        enabled: boolean;
-        interval_hours: number;
-        retention_count: number;
-        next_run_at?: string | null;
-        updated_at: string;
-        cloud_provider: "none" | "google_drive" | "onedrive";
-        cloud_folder: string;
-        has_cloud_access_token: boolean;
-      }>("/system/backups/settings", {
-        method: "PUT",
-        body: JSON.stringify(body),
-      }),
-    list: () =>
-      request<Array<{
-        id: string;
-        created_at: string;
-        finished_at?: string | null;
-        created_by?: string | null;
-        trigger: string;
-        status: string;
-        filename?: string | null;
-        size_bytes?: number | null;
-        error?: string | null;
-        cloud_provider?: string | null;
-        cloud_status?: string | null;
-        cloud_remote_id?: string | null;
-        cloud_web_url?: string | null;
-        cloud_error?: string | null;
-      }>>("/system/backups"),
-    run: () =>
-      request<{
-        id: string;
-        created_at: string;
-        finished_at?: string | null;
-        trigger: string;
-        status: string;
-        filename?: string | null;
-        size_bytes?: number | null;
-        error?: string | null;
-        cloud_provider?: string | null;
-        cloud_status?: string | null;
-        cloud_remote_id?: string | null;
-        cloud_web_url?: string | null;
-        cloud_error?: string | null;
-      }>("/system/backups", { method: "POST" }),
-    uploadToCloud: (id: string) =>
-      request<{
-        id: string;
-        created_at: string;
-        finished_at?: string | null;
-        trigger: string;
-        status: string;
-        filename?: string | null;
-        size_bytes?: number | null;
-        error?: string | null;
-        cloud_provider?: string | null;
-        cloud_status?: string | null;
-        cloud_remote_id?: string | null;
-        cloud_web_url?: string | null;
-        cloud_error?: string | null;
-      }>(`/system/backups/${id}/upload-cloud`, { method: "POST" }),
-    downloadUrl: (id: string) => `/api/v1/system/backups/${id}/download`,
-  },
+  systemBackups: systemBackupsApi,
 };

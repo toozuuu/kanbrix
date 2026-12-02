@@ -6,11 +6,11 @@ Kanbrix uses the documented behavior of Jira Cloud company-managed software proj
 
 | Area | Kanbrix coverage | Remaining compatibility work |
 | --- | --- | --- |
-| Board filters | Project saved filters, current assignee, and the rolling 24-hour update filter | Board-level JQL, sub-filters, and administrator-managed custom filters |
-| Board configuration | Workflow columns, issue ordering, and multiple same-project boards (filtered views) | Multi-project boards, swimlanes, column constraints, and card layout settings |
-| Planning | Backlog and sprint lifecycle | Parallel sprint behavior, versions and releases, and epic planning |
+| Board filters | Project saved filters, current assignee, rolling 24-hour update filter, and JQL-style query tokens (`OR`, multi-value lists, `points`, `resolution`, relative dates) | Full server-side JQL (`WAS`, `CHANGED`, `ORDER BY`) and filter email subscriptions |
+| Board configuration | Workflow columns, issue ordering, swimlanes, WIP limits, card density, Calendar/Timeline/List/Summary views, and multiple same-project boards | Multi-project board UI and custom card layout field picker |
+| Planning | Backlog, sprint lifecycle, releases, and Epic/parent progress rollups | Cross-project releases and advanced epic roadmap planning |
 | Administration | Workspace roles, configurable issue fields, and project workflows | Shared schemes, granular project permissions, workflow conditions, validators, and post-functions |
-| Reporting and integrations | Project reports, API, Jira import, and Git webhook transitions | Report comparisons against Jira fixtures and configurable automation rules |
+| Reporting and integrations | CFD, burndown, velocity, lead/cycle time, Control Chart, CSV/JSON export, API, Jira/GitHub/Linear import, MCP tools/resources/prompts, and Git webhook transitions | Sprint commitment/scope-change report and GitHub/GitLab OAuth |
 
 Board filter acceptance checks cover a project with issues assigned to different users, timestamps on both sides of the rolling 24-hour cutoff, and enough issues to span multiple pages. The update filter must apply before pagination and work together with the existing assignee filter.
 

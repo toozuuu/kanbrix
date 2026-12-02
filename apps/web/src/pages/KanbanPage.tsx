@@ -16,16 +16,18 @@ import { BoardSummary } from "../components/kanban/BoardSummary";
 import { BoardSwitcher } from "../components/kanban/BoardSwitcher";
 import { IssueList } from "../components/kanban/IssueList";
 import { TimelineView } from "../components/kanban/TimelineView";
+import { CalendarView } from "../components/kanban/CalendarView";
 import type { BoardDensity } from "../components/kanban/IssueCard";
 import { FilterBar } from "../components/issues/FilterBar";
 import { MemberAvatarFilter } from "../components/issues/MemberAvatarFilter";
 import { Button } from "../components/ui/Button";
 import { Avatar } from "../components/ui/Avatar";
-import { ProjectSpinner } from "../components/ui/ProjectSpinner";
+import { BoardSkeleton } from "../components/ui/Skeleton";
 import { useToast } from "../components/ui/Toast";
-import { Plus, Kanban as KanbanIcon, List, ListTree, LayoutDashboard, Bookmark, X, BarChart3, FileText, CheckSquare, Archive, CalendarRange, Rows3 } from "lucide-react";
+import { Plus, Kanban as KanbanIcon, List, ListTree, LayoutDashboard, Bookmark, X, BarChart3, FileText, CheckSquare, Archive, Calendar, CalendarRange, Download, Rows3 } from "lucide-react";
 import { editBoardColumn } from "../lib/publishProjectWorkflow";
 import { matchesIssueQuery, parseIssueQuery, removeQueryToken } from "../lib/queryFilter";
+import { downloadExport, issuesToCsv, issuesToJson } from "../lib/issueExport";
 
 interface KanbanPageProps {
   onIssueClick: (issue: Issue) => void;
@@ -58,8 +60,8 @@ function currentUrlFilterParams(params: URLSearchParams): Record<string, string>
 function applyBoardToParams(board: ProjectBoard, params: URLSearchParams) {
   const next = new URLSearchParams(params);
   next.set("board", board.id);
-  filterKeys.forEach((key) => next.delete(key));
-  Object.entries(boardFilterParams(board)).forEach(([key, value]) => next.set(key, value));
+  filterKeys.forEach((key) => { next.delete(key); });
+  Object.entries(boardFilterParams(board)).forEach(([key, value]) => { next.set(key, value); });
   return next;
 }
 
@@ -88,7 +90,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
   const narrowScreen = useSyncExternalStore(subscribeToViewport, () => window.innerWidth < 768);
   const selectedView = params.get("view");
   const view =
-    selectedView === "board" || selectedView === "list" || selectedView === "timeline" || selectedView === "summary"
+    selectedView === "board" || selectedView === "list" || selectedView === "timeline" || selectedView === "calendar" || selectedView === "summary"
       ? selectedView
       : narrowScreen
         ? "list"
@@ -286,11 +288,24 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
 
   async function moveIssue(issue: Issue, statusId: string) {
     if (!statusId || statusId === issue.status_id || movingIssueIds.has(issue.id)) return;
+    const previousStatusId = issue.status_id;
     setMovingIssueIds(previous => new Set(previous).add(issue.id));
     try {
       await api.issues.update(issue.id, { status_id: statusId });
       await client.invalidateQueries({ queryKey: ["board-issues", user?.id, projectId] });
-      toast(`${issue.identifier} moved to ${statuses.find(status => status.id === statusId)?.name ?? "the selected status"}`, "success");
+      toast(
+        `${issue.identifier} moved to ${statuses.find(status => status.id === statusId)?.name ?? "the selected status"}`,
+        "success",
+        {
+          actionLabel: "Undo",
+          onAction: () => {
+            void api.issues
+              .update(issue.id, { status_id: previousStatusId })
+              .then(() => client.invalidateQueries({ queryKey: ["board-issues", user?.id, projectId] }))
+              .catch(() => toast("Could not undo move.", "error"));
+          },
+        },
+      );
     } catch (error) {
       toast(error instanceof Error ? error.message : "Could not move issue.", "error");
     } finally {
@@ -312,7 +327,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
   function clearFilters() {
     if (activeBoard) return applyBoardToParams(activeBoard, params);
     const next = new URLSearchParams(params);
-    filterKeys.forEach(key => next.delete(key));
+    filterKeys.forEach(key => { next.delete(key); });
     return next;
   }
 
@@ -378,6 +393,40 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
       setBulkBusy(false);
     }
   }
+
+  useEffect(() => {
+    const viewByKey: Record<string, string> = {
+      "1": "board",
+      "2": "list",
+      "3": "timeline",
+      "4": "calendar",
+      "5": "summary",
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        document.querySelector("dialog[open]")
+      ) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (target && (target.closest("input,textarea,select,[contenteditable=true]") || target.isContentEditable)) {
+        return;
+      }
+      const nextView = viewByKey[event.key];
+      if (nextView) {
+        event.preventDefault();
+        const next = new URLSearchParams(params);
+        next.set("view", nextView);
+        setParams(next, { replace: true });
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [params, setParams]);
 
   if (!currentProject) return <ProjectEmptyState/>;
 
@@ -469,6 +518,11 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
             <CalendarRange size={15} aria-hidden="true" />
             <span className="hidden sm:inline">Timeline</span>
           </button>
+          <button type="button" aria-label="Calendar view" aria-pressed={view === "calendar"} onClick={() => updateFilter("view", "calendar")}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 font-medium text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm">
+            <Calendar size={15} aria-hidden="true" />
+            <span className="hidden sm:inline">Calendar</span>
+          </button>
           <button type="button" aria-label="Summary view" aria-pressed={view === "summary"} onClick={() => updateFilter("view", "summary")}
             className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 font-medium text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm">
             <BarChart3 size={15} aria-hidden="true" />
@@ -484,6 +538,37 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
         <Link to="/docs" className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-accent">
           <FileText size={15} aria-hidden="true" /> Docs
         </Link>
+        {issues.length > 0 && (
+          <div className="inline-flex items-center gap-1">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="gap-1 text-xs"
+              title="Export filtered issues as CSV"
+              onClick={() => {
+                const key = (currentProject?.project_key || "issues").toLowerCase();
+                downloadExport(issuesToCsv(issues), `${key}-issues.csv`, "text/csv;charset=utf-8");
+              }}
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              CSV
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="gap-1 text-xs"
+              title="Export filtered issues as JSON"
+              onClick={() => {
+                const key = (currentProject?.project_key || "issues").toLowerCase();
+                downloadExport(issuesToJson(issues), `${key}-issues.json`, "application/json;charset=utf-8");
+              }}
+            >
+              JSON
+            </Button>
+          </div>
+        )}
         {view === "board" && <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
           <Button
             type="button"
@@ -563,9 +648,9 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
       {parsedQuery.hasStructuredTokens && (
         <div className="flex flex-wrap items-center gap-1.5 text-xs" aria-label="Active query filters">
           <span className="text-muted-foreground">Query:</span>
-          {parsedQuery.tokens.map((token, idx) => (
+          {parsedQuery.tokens.map((token) => (
             <span
-              key={`${token.raw}-${idx}`}
+              key={token.raw}
               className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 font-mono text-primary"
             >
               <span>
@@ -639,18 +724,25 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
         {initialQueries.some(query => query.isError && !query.data) || (workflow.isError && !workflow.data) ? (
           <div className="flex h-96 flex-col items-center justify-center text-center space-y-3">
             <p className="text-sm text-destructive font-medium">Could not load board.</p>
-            <button className="text-sm font-semibold text-primary underline" onClick={() => { refresh(); workflow.refetch(); }}>Retry</button>
+            <button type="button" className="text-sm font-semibold text-primary underline" onClick={() => { refresh(); workflow.refetch(); }}>Retry</button>
           </div>
         ) : initialQueries.some(query => query.isPending) || workflow.isPending ? (
-          <ProjectSpinner
-            message="Loading board…"
-            subMessage={currentProject?.name ? `Refreshing ${currentProject.name}` : "Fetching board columns and issues"}
-          />
+          <BoardSkeleton />
         ) : issues.length === 0 && (hasFilters || view === "list" || useSwimlanes) ? (
           <div className="rounded-xl border border-dashed border-border bg-card p-6 text-center">
             <p className="font-semibold">{hasFilters ? "No issues match your filters" : "No issues yet"}</p>
             <p className="mt-1 text-sm text-muted-foreground">{hasFilters ? "Try clearing or changing the filters above." : "Issues will appear here once they’re added to the project."}</p>
-            {!hasFilters && canEdit && statuses.length > 0 && <Button type="button" size="sm" className="mt-3" onClick={() => onAddIssueToStatus()}>Create issue</Button>}
+            {!hasFilters && canEdit && statuses.length > 0 && (
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                <Button type="button" size="sm" onClick={() => onAddIssueToStatus()}>Create issue</Button>
+                <Link
+                  to="/settings?view=integrations#jira-import"
+                  className="inline-flex h-8 items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                >
+                  Import from Jira / CSV
+                </Link>
+              </div>
+            )}
           </div>
         ) : view === "summary" ? (
           <BoardSummary issues={issues} statuses={statuses} onIssueClick={onIssueClick} />
@@ -661,6 +753,8 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
             releases={releases.data ?? []}
             onIssueClick={onIssueClick}
           />
+        ) : view === "calendar" ? (
+          <CalendarView issues={issues} onIssueClick={onIssueClick} />
         ) : view === "list" ? (
           <IssueList issues={issues} statuses={statuses} movingIssueIds={movingIssueIds}
             onIssueClick={onIssueClick} onMoveIssue={canEdit ? moveIssue : undefined} />

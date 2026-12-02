@@ -10,7 +10,7 @@ import { useDocumentMeta } from "../lib/useDocumentMeta";
 import { version as featuredVersion } from "../../package.json";
 import "./landing.css";
 
-const stableVersion = "1.0.0";
+const stableVersion = "1.1.0";
 
 export const LANDING_DESCRIPTION =
   "Self-host Kanbrix, an open-source Jira alternative with Kanban and Scrum boards, project docs, built-in time tracking, and an MCP connector.";
@@ -152,7 +152,7 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
       }
       const previous = previousCardPositions.current.get(key);
       if (!previous || typeof card.animate !== "function") return;
-      card.getAnimations().forEach(animation => animation.cancel());
+      card.getAnimations().forEach(animation => { animation.cancel(); });
       const next = card.getBoundingClientRect();
       const x = previous.left - next.left;
       const y = previous.top - next.top;
@@ -227,7 +227,7 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
               <span className="release-state">{stages[positions[0]]}</span>
               <h2>{tasks[0].title}</h2>
             </div>
-            <button onClick={() => move(0)} aria-label={tasks[0].title + ": " + ["start work","complete work","reopen issue"][positions[0]]}>
+            <button type="button" onClick={() => move(0)} aria-label={tasks[0].title + ": " + ["start work","complete work","reopen issue"][positions[0]]}>
               {["Start work","Mark done","Reopen issue"][positions[0]]}
               {positions[0] === 2 ? <RotateCcw size={15}/> : <ArrowRight size={15}/>}
             </button>
@@ -237,9 +237,9 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
       <section ref={demo} id="demo" className="board-surface launch-demo" aria-label="Interactive sample board">
         <div className="demo-title"><div><p>Interactive demo</p><h2>Release board</h2></div>
           <div className="demo-tools">
-            <button aria-pressed={!list} onClick={() => changeView(false)}><Columns3 size={15}/>Board</button>
-            <button aria-pressed={list} onClick={() => changeView(true)}><List size={15}/>List</button>
-            <button onClick={share}><Share2 size={15}/>Share</button>
+            <button type="button" aria-pressed={!list} onClick={() => changeView(false)}><Columns3 size={15}/>Board</button>
+            <button type="button" aria-pressed={list} onClick={() => changeView(true)}><List size={15}/>List</button>
+            <button type="button" onClick={share}><Share2 size={15}/>Share</button>
           </div>
         </div>
         <div className="demo-progress">

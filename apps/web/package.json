@@ -1,13 +1,15 @@
 {
   "name": "kanbrix-web",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build && node scripts/render-home.mjs",
     "build:pages": "tsc && vite build --mode pages && node scripts/render-home.mjs --pages",
-    "lint": "tsc --noEmit",
+    "lint": "tsc --noEmit && biome lint src",
+    "lint:biome": "biome lint src",
+    "format": "biome format --write src",
     "preview": "vite preview",
     "generate:api": "node scripts/generate-api.mjs",
     "test": "vitest run",
@@ -58,6 +60,7 @@
     "tailwind-merge": "^2.3.0"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.9",
     "@testing-library/jest-dom": "^6.0.0",
     "@testing-library/react": "^16.3.3",
     "@types/dompurify": "^3.0.5",

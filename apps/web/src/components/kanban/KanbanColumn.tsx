@@ -83,7 +83,7 @@ export function KanbanColumn({
 
     const observer = new ResizeObserver(measure);
     observer.observe(list);
-    visibleCards.forEach(card => observer.observe(card));
+    visibleCards.forEach(card => { observer.observe(card); });
     return () => observer.disconnect();
   }, [issues, needsScroll]);
 

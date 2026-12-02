@@ -1,4 +1,5 @@
 import { CheckCircle2, Clock, FilePlus2, CalendarClock, UserRound } from "lucide-react";
+import { computeHierarchyRollups } from "../../lib/hierarchyRollup";
 import { Issue, IssueStatus } from "../../types";
 import { Avatar } from "../ui/Avatar";
 import { IssueTypeIcon } from "../issues/IssueTypeIcon";
@@ -111,6 +112,8 @@ export function BoardSummary({ issues, statuses, onIssueClick }: BoardSummaryPro
   const recentIssues = [...issues]
     .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
     .slice(0, 6);
+
+  const rollups = computeHierarchyRollups(issues);
 
   const kpis = [
     { label: "completed", sub: "in the last 7 days", value: completedLast7, icon: CheckCircle2, tone: "text-emerald-500" },
@@ -352,6 +355,42 @@ export function BoardSummary({ issues, statuses, onIssueClick }: BoardSummaryPro
           <p className="mt-6 text-center text-xs text-muted-foreground">No assigned items yet.</p>
         )}
       </section>
+
+      {rollups.length > 0 && (
+        <section className="rounded-xl border border-border/75 bg-card p-4 shadow-[var(--shadow-sm)]">
+          <h3 className="text-sm font-semibold text-foreground">Epic &amp; parent progress</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Rolled-up child issue completion and story points.
+          </p>
+          <div className="mt-4 space-y-2.5">
+            {rollups.map(({ parent, doneChildren, totalChildren, percentDone, donePoints, totalPoints }) => (
+              <button
+                key={parent.id}
+                type="button"
+                onClick={() => onIssueClick(parent)}
+                className="block w-full rounded-lg border border-border/60 bg-background/60 p-3 text-left transition-colors hover:border-primary/40 hover:bg-accent/40"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="inline-flex min-w-0 items-center gap-2 font-medium text-foreground">
+                    <span className="font-mono text-primary">{parent.identifier}</span>
+                    <span className="truncate">{parent.title}</span>
+                  </span>
+                  <span className="shrink-0 font-mono text-muted-foreground tabular-nums">
+                    {doneChildren}/{totalChildren} done ({percentDone}%)
+                    {totalPoints > 0 ? ` · ${donePoints}/${totalPoints} pts` : ""}
+                  </span>
+                </div>
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-secondary">
+                  <div
+                    className="h-full rounded-full bg-emerald-500 transition-all"
+                    style={{ width: `${percentDone}%` }}
+                  />
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

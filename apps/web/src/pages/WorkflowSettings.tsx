@@ -51,7 +51,7 @@ export function WorkflowSettings() {
     return (
       <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
         Could not load workflow settings.{" "}
-        <button className="underline" onClick={() => void q.refetch()}>
+        <button type="button" className="underline" onClick={() => void q.refetch()}>
           Retry
         </button>
       </p>

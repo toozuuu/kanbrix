@@ -402,6 +402,7 @@ function Editor({
                     ))}
                   {i > 0 && (
                     <button
+                      type="button"
                       onClick={() => {
                         const next = [...draft.fields];
                         [next[i - 1], next[i]] = [next[i], next[i - 1]];
@@ -758,6 +759,7 @@ function Editor({
                     />
                   )}
                   <button
+                    type="button"
                     className="text-sm underline"
                     onClick={() =>
                       set(
@@ -932,7 +934,7 @@ function Editor({
             <section aria-label="Revision history" className="min-w-0 space-y-2">
               <h3 className="text-sm font-semibold">Revision history</h3>
               {history.isLoading && <p role="status">Loading revisions…</p>}
-              {history.isError && <p role="alert">Could not load revisions. <button className="underline" onClick={() => void history.refetch()}>Retry</button></p>}
+              {history.isError && <p role="alert">Could not load revisions. <button type="button" className="underline" onClick={() => void history.refetch()}>Retry</button></p>}
               <ul className="divide-y divide-border rounded-xl border border-border">
                 {history.data?.map(r => (
                   <li key={r.revision} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">

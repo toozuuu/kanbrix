@@ -9,7 +9,7 @@ export function cn(...inputs: ClassValue[]) {
 export function formatRelativeTime(dateString: string) {
   try {
     return formatDistanceToNow(parseISO(dateString), { addSuffix: true });
-  } catch (e) {
+  } catch {
     return dateString;
   }
 }
@@ -17,7 +17,7 @@ export function formatRelativeTime(dateString: string) {
 export function formatDate(dateString: string) {
   try {
     return format(parseISO(dateString), "MMM d, yyyy");
-  } catch (e) {
+  } catch {
     return dateString;
   }
 }

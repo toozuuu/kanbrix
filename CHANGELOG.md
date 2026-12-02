@@ -5,6 +5,27 @@ All notable changes to Kanbrix will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-03
+
+### Added
+
+- **MCP Resources & Workflow Prompts** (`apps/mcp`): Exposed `kanbrix://workspaces`, `kanbrix://projects`, `kanbrix://projects/{project}/docs`, `kanbrix://projects/{project}/sprints`, and `kanbrix://tickets/{reference}` resources plus `triage_backlog`, `break_down_epic`, and `draft_release_notes` prompts.
+- **Copy for AI**: One-click **Copy for AI** button in ticket details to copy a formatted Markdown context bundle (metadata, description, and recent comments) for coding agents.
+- **Calendar View**: Monthly due-date Calendar view (`CalendarView`) on the project board with month navigation, overdue styling, and an unscheduled issues section.
+- **CSV & JSON Issue Export**: Export filtered project issues directly from the board toolbar as RFC-4180 CSV (with spreadsheet formula-injection neutralization) or JSON.
+- **JQL-Style Query Operators**: Upgraded client query filtering (`queryFilter.ts`) with `OR` clauses, comma-separated multi-value lists (`priority:high,urgent`), relative duration shorthand (`updated:-7d`, `created:-24h`), story-point comparisons (`points:>=5`, `points:none`), and `resolution` filtering.
+- **Epic & Parent Progress Rollups**: Rolled-up child issue completion bars and story-point totals in `BoardSummary`.
+- **Control Chart**: Added a **Control Chart (rolling cycle time)** view in Project Reports plotting daily cycle time against a 7-day rolling average.
+- **Transition Prompt Modal**: Added `TransitionPromptModal` for prompting resolution and an optional closing comment when completing issues.
+- **UI/UX Upgrades**: Replaced board/My Work spinners with shimmer `BoardSkeleton` / `ListSkeleton` loaders, added interactive **Undo** action buttons to move toasts, added a hover **Copy key** button on Kanban cards, added `1`–`5` keyboard shortcuts for view switching, added view/theme actions to the Command Palette, made Mermaid diagrams dark-mode aware, and added a PWA `manifest.webmanifest`.
+- **List Virtualization**: Added automatic windowing to `IssueList` when status sections exceed 40 issues.
+- **Biome Linting & Expanded Tests**: Added Biome (`biome.json`) to `apps/web`'s `npm run lint`, fixed `useButtonType`, `noUnusedVariables`, `useIterableCallbackReturn`, and `noAssignInExpressions` diagnostics, and expanded frontend Vitest coverage to 60 test files (184 tests).
+
+### Changed
+
+- Promoted all packages (`kanbrix-api`, `kanbrix-web`, `kanbrix-mcp-server`, `@kanbrix/api-contract`) and the landing page stable version to `1.1.0`.
+- Modularized `IssueDetailModal.tsx` (extracted `IssueActivitySection` and `MoveIssueModal`) and split `apps/web/src/lib/api.ts` into domain modules under `src/lib/api/`.
+
 ## [1.0.1] - 2026-12-02
 
 ### Added

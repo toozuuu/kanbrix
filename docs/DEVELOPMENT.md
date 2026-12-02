@@ -70,9 +70,10 @@ npm run generate:api        # fetches the live spec and rewrites src/lib/api-sch
 cd apps/api
 cargo test
 
-# Frontend typechecking and tests
+# Frontend typechecking, Biome linting, formatting, and tests
 cd apps/web
-npm run lint
+npm run lint        # runs tsc --noEmit && biome lint src
+npm run format      # runs biome format --write src
 npm test
 npm run build
 ```

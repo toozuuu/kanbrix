@@ -1,8 +1,9 @@
 import { Modal } from "../ui/Modal";
 import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, Kanban, ListTodo, FolderKanban, Users, Settings, ArrowRight } from "lucide-react";
+import { Search, Kanban, List, Calendar, CalendarRange, BarChart3, FileText, ListTodo, FolderKanban, Users, Settings, ArrowRight, Moon, Sun, Monitor } from "lucide-react";
 import { useWorkspace } from "../../context/WorkspaceContext";
+import { useTheme } from "../../context/ThemeContext";
 import {request} from "../../lib/api";
 import { issuePath } from "../../lib/issueLinks";
 import { Issue } from "../../types";
@@ -19,6 +20,7 @@ export function CommandPalette({ isOpen, onClose, onToggle }: CommandPaletteProp
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
   const { currentWorkspace,projects,setCurrentProject } = useWorkspace();
+  const { theme, setTheme } = useTheme();
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
 
@@ -92,15 +94,29 @@ export function CommandPalette({ isOpen, onClose, onToggle }: CommandPaletteProp
 
   if (!isOpen) return null;
 
-  const quickLinks = [
-    { label: "Go to Kanban Board", path: "/kanban", icon: Kanban },
-    { label: "Go to Backlog & Sprints", path: "/backlog", icon: ListTodo },
-    { label: "Go to My Work", path: "/my-work", icon: ListTodo },
-    { label: "Go to Projects", path: "/projects", icon: FolderKanban },
-    { label: "Manage Team Members", path: "/members", icon: Users },
-    ...["Branding","Calendar","Issue forms","Templates","Permissions","History"].map(section=>({label:"Settings / "+section,path:"/settings?section="+encodeURIComponent(section),icon:Settings})),
-    { label: "Workspace Settings", path: "/settings", icon: Settings },
-  ].filter(item=>item.label.toLowerCase().includes(query.trim().toLowerCase()));
+  const term = query.trim().toLowerCase();
+  const quickLinks: Array<{ label: string; icon: typeof Kanban; action: () => void; key: string }> = [
+    { key: "view-board", label: "Go to Board View", icon: Kanban, action: () => navigate("/kanban?view=board") },
+    { key: "view-list", label: "Go to List View", icon: List, action: () => navigate("/kanban?view=list") },
+    { key: "view-timeline", label: "Go to Timeline View", icon: CalendarRange, action: () => navigate("/kanban?view=timeline") },
+    { key: "view-calendar", label: "Go to Calendar View", icon: Calendar, action: () => navigate("/kanban?view=calendar") },
+    { key: "view-summary", label: "Go to Summary View", icon: BarChart3, action: () => navigate("/kanban?view=summary") },
+    { key: "nav-backlog", label: "Go to Backlog & Sprints", icon: ListTodo, action: () => navigate("/backlog") },
+    { key: "nav-docs", label: "Go to Project Docs", icon: FileText, action: () => navigate("/docs") },
+    { key: "nav-my-work", label: "Go to My Work", icon: ListTodo, action: () => navigate("/my-work") },
+    { key: "nav-projects", label: "Go to Projects", icon: FolderKanban, action: () => navigate("/projects") },
+    { key: "nav-members", label: "Manage Team Members", icon: Users, action: () => navigate("/members") },
+    ...(theme !== "dark" ? [{ key: "theme-dark", label: "Switch to Dark Theme", icon: Moon, action: () => setTheme("dark") }] : []),
+    ...(theme !== "light" ? [{ key: "theme-light", label: "Switch to Light Theme", icon: Sun, action: () => setTheme("light") }] : []),
+    ...(theme !== "system" ? [{ key: "theme-system", label: "Use System Theme", icon: Monitor, action: () => setTheme("system") }] : []),
+    ...["Branding", "Calendar", "Issue forms", "Templates", "Permissions", "History"].map(section => ({
+      key: `settings-${section}`,
+      label: `Settings / ${section}`,
+      icon: Settings,
+      action: () => navigate(`/settings?section=${encodeURIComponent(section)}`),
+    })),
+    { key: "nav-settings", label: "Workspace Settings", icon: Settings, action: () => navigate("/settings") },
+  ].filter(item => item.label.toLowerCase().includes(term));
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={"Search workspace"} maxWidth="xl">
@@ -145,6 +161,7 @@ export function CommandPalette({ isOpen, onClose, onToggle }: CommandPaletteProp
                 if (!project) return null;
                 return (
                   <button
+                    type="button"
                     key={issue.id}
                     onClick={() => {
                       setCurrentProject(project);
@@ -176,10 +193,11 @@ export function CommandPalette({ isOpen, onClose, onToggle }: CommandPaletteProp
               </div>
               {quickLinks.map((link) => (
                 <button
-                  key={link.path}
+                  type="button"
+                  key={link.key}
                   onClick={() => {
                     onClose();
-                    navigate(link.path);
+                    link.action();
                   }}
                   className="group flex min-h-10 items-center gap-3 w-full px-3 rounded-lg hover:bg-accent focus-visible:bg-accent text-left transition-colors text-sm font-medium text-foreground"
                 >

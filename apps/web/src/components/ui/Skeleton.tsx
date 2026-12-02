@@ -70,3 +70,26 @@ export function BoardSkeleton() {
     </div>
   );
 }
+
+export function ListSkeleton({ rows = 5 }: { rows?: number }) {
+  return (
+    <div role="status" aria-live="polite" className="overflow-hidden rounded-xl border border-border bg-card">
+      <span className="sr-only">Loading assignments…</span>
+      <div className="border-b border-border/75 px-5 py-4">
+        <Skeleton className="h-5 w-36" />
+      </div>
+      <div className="divide-y divide-border/75">
+        {Array.from({ length: rows }, (_, i) => (
+          <div key={i} className="flex items-center justify-between gap-4 px-5 py-3.5">
+            <div className="min-w-0 flex-1 space-y-2">
+              <Skeleton className="h-3 w-16" />
+              <Skeleton className="h-4 w-2/3" />
+            </div>
+            <Skeleton className="h-5 w-20 rounded-full" />
+            <Skeleton className="h-4 w-20" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

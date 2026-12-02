@@ -12,7 +12,7 @@ it("keeps the panel open between its controls and restores trigger focus on Esca
     const menu = useDropdownDisclosure(open, setOpen);
     return <div {...menu.container}>
       <button {...menu.trigger} onClick={() => setOpen(!open)}>Workspaces</button>
-      {open && <div {...menu.panel}><button>Engineering</button></div>}
+      {open && <div {...menu.panel}><button type="button">Engineering</button></div>}
     </div>;
   }
   render(<Example />);

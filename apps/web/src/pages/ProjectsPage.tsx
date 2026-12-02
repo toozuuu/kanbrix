@@ -275,7 +275,7 @@ export function ProjectsPage() {
           );
         })}
 
-        {projects.length > 0 && projectStatus === "error" && <p role="alert">Could not load projects. <button className="underline" onClick={() => void refreshProjects()}>Retry</button></p>}
+        {projects.length > 0 && projectStatus === "error" && <p role="alert">Could not load projects. <button type="button" className="underline" onClick={() => void refreshProjects()}>Retry</button></p>}
         {projects.length > 0 && projectStatus === "loading" && <ProjectSpinner size="sm" message="Loading projects."/>}
         {!projects.length && (
           <div className="col-span-full"><ProjectEmptyState onCreate={() => setIsModalOpen(true)}/></div>

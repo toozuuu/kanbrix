@@ -1,6 +1,6 @@
 # Use Kanbrix from an AI assistant
 
-Open an issue in Kanbrix and choose **Copy issue link**. The link reopens the ticket for anyone with access to its workspace. If they’re signed out, Kanbrix opens the ticket after sign-in. Existing links in the form `/kanban?project=…&issue=…` also work.
+Open an issue in Kanbrix and choose **Copy issue link** (or **Copy for AI** to copy a Markdown bundle of the ticket, metadata, and recent comments). The link reopens the ticket for anyone with access to its workspace. If they’re signed out, Kanbrix opens the ticket after sign-in. Existing links in the form `/kanban?project=…&issue=…` also work.
 
 The MCP connector lets assistants read tickets, list projects and workflow statuses, create child tickets, comment, update fields or status, and link related issues in one configured workspace.
 
@@ -193,6 +193,28 @@ Once the assistant lists the Kanbrix tools and you’ve approved the connection,
 | `kanbrix_update_comment` | Author (Member+) | Edit an existing comment on a ticket |
 | `kanbrix_delete_comment` | Author / Admin+ | Delete a comment from a ticket |
 | `kanbrix_link_issue` | Member+ | Link tickets (`blocks`, `is_blocked_by`, `relates_to`, `duplicates`) |
+
+## Resources
+
+MCP clients that support resources can attach Kanbrix data directly as context:
+
+| Resource URI | Format | Contents |
+| --- | --- | --- |
+| `kanbrix://workspaces` | `application/json` | Accessible workspaces and your role in each |
+| `kanbrix://projects` | `application/json` | Projects in the default workspace |
+| `kanbrix://projects/{project}/docs` | `text/markdown` | All documentation pages for a project |
+| `kanbrix://projects/{project}/sprints` | `application/json` | Planned, active, and completed sprints for a project |
+| `kanbrix://tickets/{reference}` | `application/json` | Ticket details and latest comments (key such as `CORE-12` or UUID) |
+
+## Prompts
+
+Built-in MCP prompts for common team workflows:
+
+| Prompt | Arguments | Purpose |
+| --- | --- | --- |
+| `triage_backlog` | `project`, `workspace?` | Review open issues, spot duplicates or missing acceptance criteria, and recommend sprint candidates |
+| `break_down_epic` | `reference`, `workspace?` | Decompose an epic or large ticket into concrete child tasks with acceptance criteria and story-point estimates |
+| `draft_release_notes` | `project`, `sprintId?`, `workspace?` | Draft user-facing Markdown release notes grouped by Features, Bug Fixes, and Improvements |
 
 ## Example prompts
 

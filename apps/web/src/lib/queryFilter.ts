@@ -6,7 +6,10 @@ export type QueryTokenKey =
   | "type"
   | "status"
   | "label"
-  | "updated";
+  | "updated"
+  | "created"
+  | "points"
+  | "resolution";
 
 export interface QueryToken {
   key: QueryTokenKey;
@@ -15,10 +18,16 @@ export interface QueryToken {
   raw: string;
 }
 
+export interface ParsedClause {
+  tokens: QueryToken[];
+  freeText: string;
+}
+
 export interface ParsedQuery {
   tokens: QueryToken[];
   freeText: string;
   hasStructuredTokens: boolean;
+  clauses?: ParsedClause[];
 }
 
 const SUPPORTED_KEYS = new Set<QueryTokenKey>([
@@ -28,24 +37,27 @@ const SUPPORTED_KEYS = new Set<QueryTokenKey>([
   "status",
   "label",
   "updated",
+  "created",
+  "points",
+  "resolution",
 ]);
 
 const TOKEN_RE = /(-?)([a-zA-Z]+):(?:"([^"]+)"|'([^']+)'|(\S+))/g;
 
-export function parseIssueQuery(input: string): ParsedQuery {
+function parseClause(input: string): ParsedClause {
   const tokens: QueryToken[] = [];
   const freeParts: string[] = [];
 
   let lastIndex = 0;
   TOKEN_RE.lastIndex = 0;
 
-  let match: RegExpExecArray | null;
-  while ((match = TOKEN_RE.exec(input)) !== null) {
+  for (const match of input.matchAll(TOKEN_RE)) {
     const [raw, dashPrefix, rawKey, doubleQuoted, singleQuoted, bare] = match;
     const key = rawKey.toLowerCase() as QueryTokenKey;
+    const matchIndex = match.index ?? 0;
 
-    if (match.index > lastIndex) {
-      freeParts.push(input.slice(lastIndex, match.index));
+    if (matchIndex > lastIndex) {
+      freeParts.push(input.slice(lastIndex, matchIndex));
     }
 
     if (SUPPORTED_KEYS.has(key)) {
@@ -62,7 +74,7 @@ export function parseIssueQuery(input: string): ParsedQuery {
       freeParts.push(raw);
     }
 
-    lastIndex = match.index + raw.length;
+    lastIndex = matchIndex + raw.length;
   }
 
   if (lastIndex < input.length) {
@@ -70,10 +82,29 @@ export function parseIssueQuery(input: string): ParsedQuery {
   }
 
   const freeText = freeParts.join(" ").replace(/\s+/g, " ").trim();
+  return { tokens, freeText };
+}
+
+export function parseIssueQuery(input: string): ParsedQuery {
+  const rawClauses = input.split(/\s+OR\s+/);
+  if (rawClauses.length > 1) {
+    const clauses = rawClauses.map(parseClause).filter((c) => c.tokens.length > 0 || c.freeText.length > 0);
+    const allTokens = clauses.flatMap((c) => c.tokens);
+    const freeText = clauses.map((c) => c.freeText).filter(Boolean).join(" ").trim();
+    return {
+      tokens: allTokens,
+      freeText,
+      hasStructuredTokens: allTokens.length > 0,
+      clauses,
+    };
+  }
+
+  const single = parseClause(input);
   return {
-    tokens,
-    freeText,
-    hasStructuredTokens: tokens.length > 0,
+    tokens: single.tokens,
+    freeText: single.freeText,
+    hasStructuredTokens: single.tokens.length > 0,
+    clauses: [single],
   };
 }
 
@@ -86,7 +117,8 @@ export function removeQueryToken(input: string, rawToken: string): string {
 }
 
 function parseDurationMs(expr: string): { comparator: ">" | "<"; ms: number } | null {
-  const m = /^([<>])?(\d+(?:\.\d+)?)([mhdw])$/i.exec(expr.trim());
+  const normalized = expr.trim().replace(/^-/, ">");
+  const m = /^([<>])?(\d+(?:\.\d+)?)([mhdw])$/i.exec(normalized);
   if (!m) return null;
   const comparator = (m[1] as ">" | "<" | undefined) ?? ">";
   const amount = Number(m[2]);
@@ -101,87 +133,113 @@ function parseDurationMs(expr: string): { comparator: ">" | "<"; ms: number } | 
   return { comparator, ms: amount * multipliers[unit] };
 }
 
+function matchesNumericComparison(actual: number | null | undefined, expr: string): boolean {
+  const trimmed = expr.trim().toLowerCase();
+  if (trimmed === "none" || trimmed === "empty" || trimmed === "null") {
+    return actual == null;
+  }
+  const m = /^(>=|<=|>|<|=)?(\d+(?:\.\d+)?)$/.exec(trimmed);
+  if (!m || actual == null) return false;
+  const op = m[1] ?? "=";
+  const target = Number(m[2]);
+  switch (op) {
+    case ">=":
+      return actual >= target;
+    case "<=":
+      return actual <= target;
+    case ">":
+      return actual > target;
+    case "<":
+      return actual < target;
+    default:
+      return actual === target;
+  }
+}
+
+function matchesSingleValue(
+  issue: Issue,
+  key: QueryTokenKey,
+  rawValue: string,
+  currentUserId?: string,
+  now = Date.now(),
+): boolean {
+  const val = rawValue.toLowerCase();
+
+  switch (key) {
+    case "assignee": {
+      if (val === "me") {
+        return Boolean(currentUserId && issue.assignee_id === currentUserId);
+      }
+      if (val === "unassigned" || val === "none") {
+        return !issue.assignee_id;
+      }
+      const name = (issue.assignee_name ?? "").toLowerCase();
+      const id = (issue.assignee_id ?? "").toLowerCase();
+      return name.includes(val) || id === val;
+    }
+    case "priority":
+      return (issue.priority ?? "").toLowerCase() === val;
+    case "type":
+      return (issue.type ?? "").toLowerCase() === val;
+    case "status": {
+      const statusName = (issue.status_name ?? "").toLowerCase();
+      const statusCategory = (issue.status_category ?? "").toLowerCase();
+      return (
+        statusName === val ||
+        statusCategory === val ||
+        statusName.replace(/\s+/g, "_") === val ||
+        statusName.replace(/\s+/g, "-") === val
+      );
+    }
+    case "label":
+      return (issue.labels ?? []).some(
+        (label) => label.name.toLowerCase() === val || label.name.toLowerCase().includes(val),
+      );
+    case "resolution": {
+      if (val === "unresolved" || val === "none" || val === "empty") {
+        return !issue.resolution;
+      }
+      return (issue.resolution ?? "").toLowerCase() === val;
+    }
+    case "points":
+      return matchesNumericComparison(issue.story_points, rawValue);
+    case "updated":
+    case "created": {
+      const parsedDuration = parseDurationMs(rawValue);
+      if (!parsedDuration) return true;
+      const timestamp = Date.parse(key === "updated" ? issue.updated_at : issue.created_at);
+      if (Number.isNaN(timestamp)) return false;
+      const cutoff = now - parsedDuration.ms;
+      return parsedDuration.comparator === ">" ? timestamp >= cutoff : timestamp < cutoff;
+    }
+  }
+}
+
 function matchesToken(
   issue: Issue,
   token: QueryToken,
   currentUserId?: string,
   now = Date.now(),
 ): boolean {
-  const val = token.value.toLowerCase();
-  let matched = false;
-
-  switch (token.key) {
-    case "assignee": {
-      if (val === "me") {
-        matched = Boolean(currentUserId && issue.assignee_id === currentUserId);
-      } else if (val === "unassigned" || val === "none") {
-        matched = !issue.assignee_id;
-      } else {
-        const name = (issue.assignee_name ?? "").toLowerCase();
-        const id = (issue.assignee_id ?? "").toLowerCase();
-        matched = name.includes(val) || id === val;
-      }
-      break;
-    }
-    case "priority": {
-      matched = (issue.priority ?? "").toLowerCase() === val;
-      break;
-    }
-    case "type": {
-      matched = (issue.type ?? "").toLowerCase() === val;
-      break;
-    }
-    case "status": {
-      const statusName = (issue.status_name ?? "").toLowerCase();
-      const statusCategory = (issue.status_category ?? "").toLowerCase();
-      matched =
-        statusName === val ||
-        statusCategory === val ||
-        statusName.replace(/\s+/g, "_") === val ||
-        statusName.replace(/\s+/g, "-") === val;
-      break;
-    }
-    case "label": {
-      matched = (issue.labels ?? []).some(
-        (label) => label.name.toLowerCase() === val || label.name.toLowerCase().includes(val),
-      );
-      break;
-    }
-    case "updated": {
-      const parsedDuration = parseDurationMs(token.value);
-      if (!parsedDuration) {
-        matched = true;
-      } else {
-        const updatedTime = Date.parse(issue.updated_at);
-        if (Number.isNaN(updatedTime)) {
-          matched = false;
-        } else {
-          const cutoff = now - parsedDuration.ms;
-          matched = parsedDuration.comparator === ">" ? updatedTime >= cutoff : updatedTime < cutoff;
-        }
-      }
-      break;
-    }
-  }
-
+  const values = token.value.split(",").map((v) => v.trim()).filter(Boolean);
+  const matched = values.some((v) => matchesSingleValue(issue, token.key, v, currentUserId, now));
   return token.negated ? !matched : matched;
 }
 
-export function matchesIssueQuery(
+function matchesClause(
   issue: Issue,
-  parsed: ParsedQuery,
-  options: { currentUserId?: string; now?: number } = {},
+  clause: ParsedClause,
+  currentUserId?: string,
+  now = Date.now(),
 ): boolean {
-  const { currentUserId, now = Date.now() } = options;
-
-  for (const token of parsed.tokens) {
+  for (const token of clause.tokens) {
     if (!matchesToken(issue, token, currentUserId, now)) {
       return false;
     }
   }
 
-  if (parsed.freeText) {
-    const needle = parsed.freeText.toLowerCase();
+  if (clause.freeText) {
+    const needle = clause.freeText.toLowerCase();
     const haystack = [issue.identifier, issue.title, issue.description ?? ""]
       .join(" ")
       .toLowerCase();
@@ -191,4 +249,17 @@ export function matchesIssueQuery(
   }
 
   return true;
+}
+
+export function matchesIssueQuery(
+  issue: Issue,
+  parsed: ParsedQuery,
+  options: { currentUserId?: string; now?: number } = {},
+): boolean {
+  const { currentUserId, now = Date.now() } = options;
+  const clauses = parsed.clauses && parsed.clauses.length > 0
+    ? parsed.clauses
+    : [{ tokens: parsed.tokens, freeText: parsed.freeText }];
+
+  return clauses.some((clause) => matchesClause(issue, clause, currentUserId, now));
 }

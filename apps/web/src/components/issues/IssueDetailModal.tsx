@@ -1,5 +1,6 @@
 import { ProjectLabelPicker } from "./ProjectLabelPicker";
-import { CommentComposer } from "./CommentComposer";
+import { IssueActivitySection } from "./IssueActivitySection";
+import { MoveIssueModal } from "./MoveIssueModal";
 import { IssueTypeIcon } from "./IssueTypeIcon";
 import { IssueRelationsPanel } from "./IssueRelationsPanel";
 import { IssueAutomation, IssueDevelopment } from "./IssueTools";
@@ -24,10 +25,11 @@ import { Avatar } from "../ui/Avatar";
 import { LabelBadge } from "../ui/LabelBadge";
 import { Issue, Comment, IssueStatus } from "../../types";
 import { api } from "../../lib/api";
+import { formatIssueForAgent } from "../../lib/agentContext";
 import { issuePath } from "../../lib/issueLinks";
 import { useToast } from "../ui/Toast";
 import { cn, formatDate, formatRelativeTime } from "../../lib/utils";
-import { ArrowRightLeft, Copy, Eye, History, Link2, Lock, Pencil, ThumbsUp, Trash2, MessageSquare, UserRound } from "lucide-react";
+import { ArrowRightLeft, Copy, Eye, Link2, Lock, Pencil, Sparkles, ThumbsUp, Trash2, UserRound } from "lucide-react";
 
 const RESOLUTION_OPTIONS = ["Fixed", "Won't Do", "Duplicate", "Cannot Reproduce", "Done"] as const;
 const SECURITY_LEVELS: Array<{ value: "workspace" | "members" | "admins"; label: string }> = [
@@ -478,6 +480,26 @@ export function IssueDetailModal({
     }
   };
 
+  const handleCopyAgentContext = async () => {
+    const issueUrl = typeof window !== "undefined"
+      ? `${window.location.origin}${issuePath(issue.id)}`
+      : undefined;
+    const markdown = formatIssueForAgent({
+      issue,
+      statusName,
+      sprintName: issue.sprint_id ? sprintName : undefined,
+      assigneeName: issue.assignee_name ?? undefined,
+      issueUrl,
+      comments,
+    });
+    try {
+      await navigator.clipboard.writeText(markdown);
+      toast("Agent context copied", "success");
+    } catch {
+      toast("Could not copy agent context", "error");
+    }
+  };
+
   return (
     <Modal
       isOpen={isOpen}
@@ -628,6 +650,18 @@ export function IssueDetailModal({
                 ) : (
                   <React.Fragment key="viewing-actions">
                     <Button
+                      key="copy-agent-context"
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void handleCopyAgentContext()}
+                      className="gap-1.5"
+                      title="Copy Markdown context for AI coding agents"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Copy for AI</span>
+                    </Button>
+                    <Button
                       key="edit-issue"
                       type="button"
                       size="sm"
@@ -762,197 +796,45 @@ export function IssueDetailModal({
                 />
               </section>
 
-              <section className="space-y-3 rounded-xl border border-border/70 bg-card p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                    <MessageSquare className="h-4 w-4 text-primary" aria-hidden="true" />
-                    Activity
-                  </div>
-                  <div className="inline-flex rounded-lg border border-border/70 bg-secondary/40 p-0.5" role="group" aria-label="Issue activity view">
-                    <button
-                      type="button"
-                      aria-pressed={activityView === "comments"}
-                      onClick={() => setActivityView("comments")}
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
-                        activityView === "comments"
-                          ? "bg-background text-foreground shadow-sm"
-                          : "text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-                      Comments ({comments.length})
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={activityView === "history"}
-                      onClick={() => setActivityView("history")}
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
-                        activityView === "history"
-                          ? "bg-background text-foreground shadow-sm"
-                          : "text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      <History className="h-3.5 w-3.5" aria-hidden="true" />
-                      History
-                    </button>
-                  </div>
-                </div>
-
-                {activityView === "comments" ? (
-                  <div className="space-y-3">
-                    <div className="space-y-2.5">
-                      {comments.map(comment => {
-                        const isAuthor = !!user?.id && user.id === comment.author_id;
-                        const canEditThisComment = canEditIssues && isAuthor;
-                        const canDeleteThisComment = canEditIssues && (isAuthor || role === "Owner" || role === "Admin");
-                        const isEditingThis = editingCommentId === comment.id;
-                        const wasEdited =
-                          Boolean(comment.updated_at && comment.created_at) &&
-                          Math.abs(new Date(comment.updated_at).getTime() - new Date(comment.created_at).getTime()) > 1000;
-
-                        return (
-                          <article
-                            key={comment.id}
-                            ref={comment.id === linkedCommentId ? linkedCommentRef : undefined}
-                            className={cn(
-                              "flex gap-3 rounded-lg border px-3 py-2.5",
-                              comment.id === linkedCommentId ? "border-primary/60 bg-primary/5" : "border-border/50 bg-secondary/15",
-                            )}
-                          >
-                            <Avatar name={comment.author_name} src={comment.author_avatar_url} size="sm" className="mt-0.5 shrink-0" />
-                            <div className="min-w-0 flex-1 space-y-1.5">
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div className="flex flex-wrap items-baseline gap-2">
-                                  <span className="text-sm font-semibold text-foreground">{comment.author_name}</span>
-                                  <time className="text-xs text-muted-foreground" dateTime={comment.created_at}>
-                                    {formatRelativeTime(comment.created_at)}
-                                  </time>
-                                  {wasEdited && (
-                                    <span className="text-[11px] text-muted-foreground">(edited)</span>
-                                  )}
-                                </div>
-                                {!isEditingThis && (canEditThisComment || canDeleteThisComment) && (
-                                  <div className="flex items-center gap-1">
-                                    {canEditThisComment && (
-                                      <button
-                                        type="button"
-                                        aria-label="Edit comment"
-                                        onClick={() => {
-                                          setEditingCommentId(comment.id);
-                                          setEditingCommentBody(comment.body);
-                                        }}
-                                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                                      >
-                                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                                      </button>
-                                    )}
-                                    {canDeleteThisComment && (
-                                      <button
-                                        type="button"
-                                        aria-label="Delete comment"
-                                        onClick={() => setDeletingCommentId(comment.id)}
-                                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                                      >
-                                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                      </button>
-                                    )}
-                                  </div>
-                                )}
-                              </div>
-                              {isEditingThis ? (
-                                <div className="space-y-2 pt-1">
-                                  <CompactRichEditor
-                                    key={comment.id}
-                                    initialContent={comment.body}
-                                    onChange={setEditingCommentBody}
-                                    label="Edit comment"
-                                    placeholder="Edit your comment…"
-                                    autoFocus
-                                  />
-                                  <div className="flex items-center justify-end gap-2">
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      variant="ghost"
-                                      disabled={isSavingCommentEdit}
-                                      onClick={() => {
-                                        setEditingCommentId(null);
-                                        setEditingCommentBody("");
-                                      }}
-                                    >
-                                      Cancel
-                                    </Button>
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      disabled={!editingCommentBody.trim() || isSavingCommentEdit}
-                                      isLoading={isSavingCommentEdit}
-                                      onClick={() => void handleSaveCommentEdit(comment.id)}
-                                    >
-                                      Save
-                                    </Button>
-                                  </div>
-                                </div>
-                              ) : (
-                                <Markdown text={comment.body} />
-                              )}
-                            </div>
-                          </article>
-                        );
-                      })}
-
-                      {comments.length === 0 && (
-                        <p className="rounded-lg border border-dashed border-border/70 px-3 py-5 text-center text-sm text-muted-foreground">
-                          No comments yet.
-                        </p>
-                      )}
-                    </div>
-
-                    {canComment && <CommentComposer
-                      open={commentOpen}
-                      onOpenChange={setCommentOpen}
-                      value={newComment}
-                      onChange={setNewComment}
-                      onSubmit={handleAddComment}
-                      submitting={isSubmittingComment}
-                      userName={user?.name ?? "User"}
-                      userAvatarUrl={user?.avatar_url}
-                      members={members.data ?? []}
-                      docs={docs.data ?? []}
-                    />}
-                  </div>
-                ) : (
-                  <div className="space-y-2 text-sm" aria-live="polite">
-                    {history.isPending && <p className="text-muted-foreground">Loading issue history…</p>}
-                    {history.isError && (
-                      <button type="button" className="text-primary underline" onClick={() => void history.refetch()}>
-                        Retry history
-                      </button>
-                    )}
-                    {historyEntries?.length === 0 && (
-                      <p className="rounded-lg border border-dashed border-border/70 px-3 py-5 text-center text-muted-foreground">
-                        No recorded changes.
-                      </p>
-                    )}
-                    {historyEntries?.map(entry => (
-                      <div
-                        key={entry.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-secondary/10 px-3 py-2"
-                      >
-                        <span className="text-sm text-foreground">
-                          <span className="font-medium">{entry.actor_name ?? "System"}</span>
-                          <span className="text-muted-foreground"> · {entry.action}</span>
-                        </span>
-                        <time className="text-xs text-muted-foreground" dateTime={entry.created_at}>
-                          {formatRelativeTime(entry.created_at)}
-                        </time>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
+              <IssueActivitySection
+                activityView={activityView}
+                onActivityViewChange={setActivityView}
+                comments={comments}
+                linkedCommentId={linkedCommentId}
+                linkedCommentRef={linkedCommentRef}
+                userId={user?.id}
+                userName={user?.name}
+                userAvatarUrl={user?.avatar_url}
+                memberRole={role}
+                canEditIssues={canEditIssues}
+                canComment={canComment}
+                editingCommentId={editingCommentId}
+                editingCommentBody={editingCommentBody}
+                isSavingCommentEdit={isSavingCommentEdit}
+                onStartEditComment={comment => {
+                  setEditingCommentId(comment.id);
+                  setEditingCommentBody(comment.body);
+                }}
+                onChangeEditingCommentBody={setEditingCommentBody}
+                onCancelEditComment={() => {
+                  setEditingCommentId(null);
+                  setEditingCommentBody("");
+                }}
+                onSaveCommentEdit={id => void handleSaveCommentEdit(id)}
+                onRequestDeleteComment={setDeletingCommentId}
+                commentOpen={commentOpen}
+                onCommentOpenChange={setCommentOpen}
+                newComment={newComment}
+                onNewCommentChange={setNewComment}
+                onAddComment={handleAddComment}
+                isSubmittingComment={isSubmittingComment}
+                members={members.data ?? []}
+                docs={docs.data ?? []}
+                historyPending={history.isPending}
+                historyError={history.isError}
+                historyEntries={historyEntries}
+                onRetryHistory={() => void history.refetch()}
+              />
             </div>
 
             <aside
@@ -1300,80 +1182,25 @@ export function IssueDetailModal({
       )}
 
       {moveOpen && (
-        <Modal
+        <MoveIssueModal
           isOpen={moveOpen}
-          onClose={() => !moveBusy && setMoveOpen(false)}
-          title={`Move ${issue.identifier}`}
-          description="Move this issue to another project in your workspace."
-          maxWidth="md"
-        >
-          <form onSubmit={e => void handleMoveAcrossProjects(e)} className="space-y-4">
-            <label className="block space-y-1.5 text-xs font-semibold text-foreground">
-              <span>Target project</span>
-              <SelectBox
-                fullWidth
-                aria-label="Target project"
-                value={targetProjectId}
-                disabled={moveBusy || workspaceProjects.isPending}
-                onChange={e => {
-                  setTargetProjectId(e.target.value);
-                  setTargetStatusId("");
-                }}
-              >
-                <option value="">
-                  {workspaceProjects.isPending ? "Loading projects…" : "Select a project…"}
-                </option>
-                {otherProjects.map(p => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({p.project_key})
-                  </option>
-                ))}
-              </SelectBox>
-            </label>
-
-            {targetProjectId && (
-              <label className="block space-y-1.5 text-xs font-semibold text-foreground">
-                <span>Target status</span>
-                <SelectBox
-                  fullWidth
-                  aria-label="Target status"
-                  value={targetStatusId}
-                  disabled={moveBusy || targetProjectDetail.isPending}
-                  onChange={e => setTargetStatusId(e.target.value)}
-                >
-                  <option value="">
-                    {targetProjectDetail.isPending ? "Loading statuses…" : "Select a status…"}
-                  </option>
-                  {targetStatuses.map(s => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </SelectBox>
-              </label>
-            )}
-
-            {workspaceProjects.isSuccess && otherProjects.length === 0 && (
-              <p className="text-xs text-muted-foreground">
-                No other projects exist in this workspace yet.
-              </p>
-            )}
-
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" size="sm" disabled={moveBusy} onClick={() => setMoveOpen(false)}>
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                size="sm"
-                isLoading={moveBusy}
-                disabled={!targetProjectId || !targetStatusId || moveBusy}
-              >
-                Move issue
-              </Button>
-            </div>
-          </form>
-        </Modal>
+          issueIdentifier={issue.identifier}
+          moveBusy={moveBusy}
+          projectsPending={workspaceProjects.isPending}
+          projectsSuccess={workspaceProjects.isSuccess}
+          otherProjects={otherProjects}
+          targetProjectId={targetProjectId}
+          onTargetProjectChange={projectId => {
+            setTargetProjectId(projectId);
+            setTargetStatusId("");
+          }}
+          statusesPending={targetProjectDetail.isPending}
+          targetStatuses={targetStatuses}
+          targetStatusId={targetStatusId}
+          onTargetStatusChange={setTargetStatusId}
+          onClose={() => setMoveOpen(false)}
+          onSubmit={e => void handleMoveAcrossProjects(e)}
+        />
       )}
       {deletingCommentId && (
         <ConfirmAction
