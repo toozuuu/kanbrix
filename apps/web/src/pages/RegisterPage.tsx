@@ -18,7 +18,7 @@ export function RegisterPage() {
   const [isLoading, setIsLoading] = useState(false);
   const { register } = useAuth();
   const navigate = useNavigate();
-  const { hash, state } = useLocation();
+  const { hash, search, state } = useLocation();
   const invitationToken = new URLSearchParams(hash.slice(1)).get("invite") ?? undefined;
   const { toast } = useToast();
 
@@ -34,7 +34,7 @@ export function RegisterPage() {
       setIsLoading(true);
       await register(name, email, password, invitationToken);
       toast(invitationToken ? "Account created. Open Notifications to respond to the invitation." : "Account created successfully!", "success");
-      navigate(issueReturnPath(state), { replace: true });
+      navigate(issueReturnPath(state, search), { replace: true });
     } catch (err: any) {
       toast(err.message || "Registration failed", "error");
     } finally {

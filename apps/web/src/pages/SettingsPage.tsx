@@ -1,5 +1,6 @@
 import { PersonalSettings } from "./PersonalSettings";
 import { ActiveSessions } from "../components/ActiveSessions";
+import { ConnectedOAuthApps } from "../components/ConnectedOAuthApps";
 import { PersonalAccessTokens } from "../components/PersonalAccessTokens";
 import { WorkflowSettings } from "./WorkflowSettings";
 import { IntegrationSettings } from "./IntegrationSettings";
@@ -705,6 +706,7 @@ export function SettingsPage({ onOpenMcpConnect }: { onOpenMcpConnect: () => voi
             <AccountProfilePanel />
             <PersonalSettings />
             <ActiveSessions />
+            <ConnectedOAuthApps />
             <PersonalAccessTokens onOpenMcpConnect={onOpenMcpConnect} />
           </div>
 

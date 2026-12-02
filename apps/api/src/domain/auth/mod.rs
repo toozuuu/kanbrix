@@ -2,6 +2,7 @@ pub mod avatar;
 pub mod dto;
 pub mod handlers;
 pub mod mfa;
+pub mod oauth_provider;
 pub mod oidc;
 pub mod password;
 pub mod preferences;
@@ -43,6 +44,7 @@ pub fn routes() -> Router<AppState> {
             get(tokens::list_tokens).post(tokens::create_token),
         )
         .route("/tokens/{token_id}", delete(tokens::revoke_token))
+        .nest("/oauth", oauth_provider::user_app_routes())
         .route(
             "/avatar",
             post(avatar::upload).delete(avatar::remove).layer(

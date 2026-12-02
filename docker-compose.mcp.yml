@@ -1,0 +1,38 @@
+# Standalone SaaS MCP connector (Native Kanbrix OAuth 2.1 + DCR, optional Direct PAT).
+# No Auth0 or static oauth-bindings.json required — any Kanbrix user can connect
+# ChatGPT, Claude, Cursor, and other MCP clients with their own Kanbrix account.
+#
+# Usage:
+#   cp .env.mcp.example .env.mcp && chmod 600 .env.mcp
+#   docker compose --env-file .env.mcp -f docker-compose.mcp.yml up -d --build --wait
+name: kanbrix-mcp
+
+services:
+  mcp:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.mcp
+    entrypoint: ["node", "dist/http.js"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      KANBRIX_URL: ${KANBRIX_URL:?Set KANBRIX_URL, e.g. https://board.example.com}
+      KANBRIX_WORKSPACE: ${KANBRIX_WORKSPACE:-}
+      KANBRIX_MCP_URL: ${KANBRIX_MCP_URL:?Set KANBRIX_MCP_URL, e.g. https://board.example.com/mcp}
+      KANBRIX_OAUTH_NATIVE: ${KANBRIX_OAUTH_NATIVE:-true}
+      KANBRIX_MCP_ALLOW_PAT: ${KANBRIX_MCP_ALLOW_PAT:-true}
+      KANBRIX_MCP_ALLOWED_ORIGINS: ${KANBRIX_MCP_ALLOWED_ORIGINS:-}
+    ports:
+      - "127.0.0.1:${KANBRIX_MCP_HOST_PORT:-8081}:8081"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - 'fetch("http://127.0.0.1:8081/health").then(r => { if (!r.ok) process.exitCode = 1; }, () => { process.exitCode = 1; })'
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 5s

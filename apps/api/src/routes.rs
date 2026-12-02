@@ -111,6 +111,7 @@ pub fn create_router(state: AppState) -> Router {
 
     let api_v1 = Router::new()
         .nest("/auth", auth::routes())
+        .nest("/oauth", auth::oauth_provider::session_routes())
         .nest("/workspaces", workspaces::routes())
         .nest("/workspaces", projects::workspace_routes())
         .nest("/workspaces", audit::routes())
@@ -126,6 +127,29 @@ pub fn create_router(state: AppState) -> Router {
         .nest("/notifications", notifications::routes())
         .nest("/system", system::routes());
 
+    let oauth_cors = CorsLayer::new()
+        .allow_origin(tower_http::cors::Any)
+        .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
+        .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION]);
+
+    let well_known_oauth = Router::new()
+        .route(
+            "/.well-known/oauth-authorization-server",
+            get(auth::oauth_provider::authorization_server_metadata),
+        )
+        .route(
+            "/.well-known/oauth-authorization-server/mcp",
+            get(auth::oauth_provider::authorization_server_metadata),
+        )
+        .nest("/api/v1/oauth", auth::oauth_provider::protocol_routes())
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            crate::common::security::protect,
+        ))
+        .layer(middleware::from_fn(security_headers))
+        .layer(TraceLayer::new_for_http())
+        .layer(oauth_cors);
+
     Router::new()
         .route("/health", get(health_check))
         .route("/ready", get(ready_check))
@@ -138,6 +162,7 @@ pub fn create_router(state: AppState) -> Router {
         .layer(middleware::from_fn(security_headers))
         .layer(TraceLayer::new_for_http())
         .layer(cors)
+        .merge(well_known_oauth)
         .with_state(state)
 }
 

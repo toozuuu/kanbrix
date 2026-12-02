@@ -233,6 +233,47 @@ export const api = {
       }),
     revokeToken: (tokenId: string) =>
       request<void>(`/auth/tokens/${tokenId}`, { method: "DELETE" }),
+    listConnectedOAuthApps: () =>
+      request<
+        Array<{
+          client_id: string;
+          client_name: string;
+          client_uri: string | null;
+          scopes: string[];
+          created_at: string;
+          last_used_at: string | null;
+        }>
+      >("/auth/oauth/apps"),
+    revokeConnectedOAuthApp: (clientId: string) =>
+      request<void>(`/auth/oauth/apps/${encodeURIComponent(clientId)}`, { method: "DELETE" }),
+  },
+
+  oauth: {
+    authorizeInfo: (search: string) =>
+      request<{
+        client_id: string;
+        client_name: string;
+        client_uri: string | null;
+        redirect_uri: string;
+        scopes: string[];
+        resource: string | null;
+        state: string | null;
+      }>(`/oauth/authorize/info${search.startsWith("?") ? search : `?${search}`}`),
+    authorizeApprove: (body: {
+      client_id: string;
+      redirect_uri: string;
+      response_type: string;
+      scope?: string;
+      state?: string;
+      code_challenge: string;
+      code_challenge_method: string;
+      resource?: string;
+      approved: boolean;
+    }) =>
+      request<{ redirect_to: string }>("/oauth/authorize/approve", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
   },
 
   // Workspaces

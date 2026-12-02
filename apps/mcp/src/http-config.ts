@@ -15,6 +15,7 @@ const httpEnvSchema = z.object({
   KANBRIX_OAUTH_ISSUER: z.preprocess(emptyToUndefined, httpsUrl.optional()),
   KANBRIX_OAUTH_JWKS_URL: z.preprocess(emptyToUndefined, httpsUrl.optional()),
   KANBRIX_OAUTH_BINDINGS_FILE: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+  KANBRIX_OAUTH_NATIVE: z.preprocess(emptyToUndefined, z.enum(["true", "false"]).optional()),
   KANBRIX_MCP_ALLOW_PAT: z.preprocess(emptyToUndefined, z.enum(["true", "false"]).optional()),
   KANBRIX_MCP_PORT: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(65535).default(8081)),
   KANBRIX_MCP_ALLOWED_ORIGINS: z.preprocess(emptyToUndefined, z.string().optional()),
@@ -27,6 +28,7 @@ export type ParsedHttpConfig = {
   oauthIssuer?: string;
   oauthJwksUrl?: string;
   oauthBindingsFile?: string;
+  nativeOAuth: boolean;
   allowDirectPat: boolean;
   hasOAuth: boolean;
   port: number;
@@ -45,6 +47,7 @@ export function parseHttpConfig(env: NodeJS.ProcessEnv): HttpConfigResult {
   }
 
   const settings = parsed.data;
+  const nativeOAuth = settings.KANBRIX_OAUTH_NATIVE === "true";
   const allowDirectPat = settings.KANBRIX_MCP_ALLOW_PAT === "true";
   const oauthValues = [
     settings.KANBRIX_OAUTH_ISSUER,
@@ -60,10 +63,10 @@ export function parseHttpConfig(env: NodeJS.ProcessEnv): HttpConfigResult {
   }
 
   const hasOAuth = oauthSetCount === 3;
-  if (!hasOAuth && !allowDirectPat) {
+  if (!hasOAuth && !nativeOAuth && !allowDirectPat) {
     return {
       ok: false,
-      error: "Set KANBRIX_OAUTH_ISSUER, KANBRIX_OAUTH_JWKS_URL, and KANBRIX_OAUTH_BINDINGS_FILE, or set KANBRIX_MCP_ALLOW_PAT=true.",
+      error: "Set KANBRIX_OAUTH_NATIVE=true, configure external OAuth (KANBRIX_OAUTH_ISSUER, KANBRIX_OAUTH_JWKS_URL, KANBRIX_OAUTH_BINDINGS_FILE), or set KANBRIX_MCP_ALLOW_PAT=true.",
     };
   }
 
@@ -81,6 +84,7 @@ export function parseHttpConfig(env: NodeJS.ProcessEnv): HttpConfigResult {
       oauthIssuer: settings.KANBRIX_OAUTH_ISSUER,
       oauthJwksUrl: settings.KANBRIX_OAUTH_JWKS_URL,
       oauthBindingsFile: settings.KANBRIX_OAUTH_BINDINGS_FILE,
+      nativeOAuth,
       allowDirectPat,
       hasOAuth,
       port: settings.KANBRIX_MCP_PORT,

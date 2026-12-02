@@ -215,7 +215,17 @@ fn is_auth_path(path: &str) -> bool {
             | "/api/v1/auth/register"
             | "/api/v1/auth/password-reset"
             | "/api/v1/auth/password-reset/confirm"
+            | "/api/v1/oauth/register"
+            | "/api/v1/oauth/token"
+            | "/api/v1/oauth/revoke"
     ) || (path.starts_with("/api/v1/auth/oidc/") && path != "/api/v1/auth/oidc/config")
+}
+
+fn is_public_oauth_protocol_path(path: &str) -> bool {
+    matches!(
+        path,
+        "/api/v1/oauth/register" | "/api/v1/oauth/token" | "/api/v1/oauth/revoke"
+    )
 }
 
 pub async fn protect(
@@ -250,6 +260,7 @@ pub async fn protect(
     if mutating
         && !state.config.is_test()
         && !has_bearer(&request)
+        && !is_public_oauth_protocol_path(&path)
         && !origin_matches_env(
             &request,
             &state.config.client_origin,

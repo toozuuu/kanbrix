@@ -74,6 +74,19 @@ test("accepts full OAuth configuration with empty optional vars", () => {
 
   assert.equal(result.ok, true);
   assert.equal(result.data.hasOAuth, true);
+  assert.equal(result.data.nativeOAuth, false);
   assert.equal(result.data.allowDirectPat, false);
   assert.deepEqual(result.data.allowedOrigins, ["https://a.example", "https://b.example"]);
+});
+
+test("accepts native SaaS OAuth mode without external OAuth settings", () => {
+  const result = parseHttpConfig({
+    ...baseEnv,
+    KANBRIX_OAUTH_NATIVE: "true",
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.data.nativeOAuth, true);
+  assert.equal(result.data.hasOAuth, false);
+  assert.equal(result.data.allowDirectPat, false);
 });

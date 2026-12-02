@@ -28,11 +28,11 @@ export function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
-  const { hash, state } = useLocation();
+  const { hash, search, state } = useLocation();
   const invitationToken = new URLSearchParams(hash.slice(1)).get("invite") ?? undefined;
   const { toast } = useToast();
   const [sso, setSso] = useState<{ enabled: boolean; provider_name?: string }>({ enabled: false });
-  const ssoError = new URLSearchParams(useLocation().search).get("sso_error");
+  const ssoError = new URLSearchParams(search).get("sso_error");
 
   useEffect(() => {
     let active = true;
@@ -56,7 +56,7 @@ export function LoginPage() {
       setIsLoading(true);
       await login(email, password, invitationToken, mfaRequired ? totpCode.trim() : undefined);
       toast(invitationToken ? "Open Notifications to respond to the invitation." : "Welcome back!", "success");
-      navigate(issueReturnPath(state), { replace: true });
+      navigate(issueReturnPath(state, search), { replace: true });
     } catch (err: any) {
       if (err?.message === "MFA_REQUIRED" || err?.code === "MFA_REQUIRED") {
         setMfaRequired(true);

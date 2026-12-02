@@ -229,3 +229,95 @@ test("handles CORS headers and OPTIONS preflight on /mcp and OAuth metadata endp
   assert.equal(disallowedPreflight.status, 403);
   assert.equal(disallowedPreflight.headers.get("access-control-allow-origin"), null);
 });
+
+test("supports native Kanbrix OAuth 2.1 tokens via /api/v1/oauth/token-info", async t => {
+  const readOnlyOat = "kbx_oat_" + "a".repeat(64);
+  const fullOat = "kbx_oat_" + "b".repeat(64);
+
+  const upstream = await listen(createServer(async (req, res) => {
+    const auth = req.headers.authorization;
+    if (req.url === "/api/v1/oauth/token-info") {
+      if (auth === `Bearer ${readOnlyOat}`) {
+        res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
+          active: true,
+          sub: "user-1",
+          client_id: "kbx_client_test",
+          scopes: ["kanbrix.read"],
+          resource: resource.href,
+          exp: Math.floor(Date.now() / 1000) + 3600,
+        }));
+        return;
+      }
+      if (auth === `Bearer ${fullOat}`) {
+        res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
+          active: true,
+          sub: "user-2",
+          client_id: "kbx_client_test",
+          scopes: ["kanbrix.read", "kanbrix.write"],
+          resource: resource.href,
+          exp: Math.floor(Date.now() / 1000) + 3600,
+        }));
+        return;
+      }
+      res.writeHead(401, { "Content-Type": "application/json" }).end(JSON.stringify({ error: "invalid_token" }));
+      return;
+    }
+    if (auth !== `Bearer ${readOnlyOat}` && auth !== `Bearer ${fullOat}`) {
+      res.writeHead(401).end();
+      return;
+    }
+    if (req.url === "/api/v1/workspaces") {
+      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify([
+        { id: workspace, name: "Engineering", slug: "engineering", role: "Member" },
+      ]));
+      return;
+    }
+    if (req.url === `/api/v1/workspaces/${workspace}/projects`) {
+      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify([
+        { id: project, workspace_id: workspace, name: "Core", project_key: "CORE" },
+      ]));
+      return;
+    }
+    res.writeHead(404).end();
+  }), t);
+
+  const origin = await listen(createOAuthMcpServer({
+    resource,
+    kanbrixUrl: upstream,
+    nativeOAuth: true,
+  }), t);
+
+  const meta = await fetch(origin + "/.well-known/oauth-protected-resource/mcp").then(r => r.json());
+  assert.deepEqual(meta.authorization_servers, [upstream]);
+
+  // Invalid token returns 401 with WWW-Authenticate challenge
+  const invalid = await fetch(origin + "/mcp", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer kbx_oat_${"f".repeat(64)}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }),
+  });
+  assert.equal(invalid.status, 401);
+  assert.match(invalid.headers.get("www-authenticate") ?? "", /invalid_token/);
+
+  // Valid read-only native OAuth token can list projects, but is blocked from write tools
+  const client = new Client({ name: "native-oauth-test", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(new URL(origin + "/mcp"), {
+    requestInit: { headers: { Authorization: `Bearer ${readOnlyOat}` } },
+  });
+  await client.connect(transport);
+  t.after(() => client.close());
+
+  const projects = await client.callTool({ name: "kanbrix_list_projects", arguments: {} });
+  assert.equal(projects.isError, undefined);
+  assert.equal(projects.structuredContent.projects[0].project_key, "CORE");
+
+  const deniedWrite = await client.callTool({
+    name: "kanbrix_add_comment",
+    arguments: { reference: issue, body: "Should be blocked" },
+  });
+  assert.equal(deniedWrite.isError, true);
+  assert.match(deniedWrite.content[0].text, /write access/i);
+});

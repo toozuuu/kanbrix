@@ -1,8 +1,45 @@
 # HTTPS OAuth MCP on your public board URL
 
-Expose Kanbrix to AI assistants over **HTTPS + OAuth** on any cloud or VPS host (GCP, AWS, Azure, DigitalOcean, Hetzner, bare metal, etc.). The connector runs beside your existing Kanbrix production stack and shares the **same public board hostname** at `/mcp` (no extra subdomain required).
+Expose Kanbrix to external AI assistants (**ChatGPT, Claude, Cursor**, and any MCP-compatible app) over **HTTPS + OAuth 2.1** on any cloud or VPS host (GCP, AWS, Azure, DigitalOcean, Hetzner, bare metal, etc.). The connector runs beside your existing Kanbrix production stack and shares the **same public board hostname** at `/mcp` (no extra subdomain required).
 
-Replace `YOUR_BOARD` (for example `board.example.com`) and `YOUR_TENANT` (Auth0 tenant) everywhere below.
+Replace `YOUR_BOARD` (for example `board.example.com`) everywhere below.
+
+## Native SaaS OAuth 2.1 + DCR (Recommended — No Auth0 Required)
+
+Kanbrix includes a built-in OAuth 2.1 Authorization Server with **Dynamic Client Registration (RFC 7591)** and **PKCE (`S256`)**. Any Kanbrix user can connect ChatGPT, Claude, or Cursor directly with their own Kanbrix account, approve scopes on the Kanbrix consent screen, and revoke access anytime in **Settings → Personal → Connected AI apps**.
+
+1. Copy [`.env.mcp.example`](../.env.mcp.example) to `.env.mcp` (`chmod 600`):
+
+   ```dotenv
+   KANBRIX_URL=https://YOUR_BOARD
+   KANBRIX_MCP_URL=https://YOUR_BOARD/mcp
+   KANBRIX_OAUTH_NATIVE=true
+   KANBRIX_MCP_ALLOW_PAT=true
+   KANBRIX_MCP_HOST_PORT=8081
+   ```
+
+2. Start the connector:
+
+   ```sh
+   docker compose --env-file .env.mcp -f docker-compose.mcp.yml up -d --build --wait
+   ```
+
+3. Route `/mcp*` and `/.well-known/oauth-protected-resource*` to `127.0.0.1:8081` in your TLS proxy (step 4 below). `/.well-known/oauth-authorization-server` and `/oauth/authorize` are served automatically by the Kanbrix web/API stack (`127.0.0.1:5173`).
+
+4. Verify both discovery endpoints:
+
+   ```sh
+   curl -sS https://YOUR_BOARD/.well-known/oauth-protected-resource/mcp
+   curl -sS https://YOUR_BOARD/.well-known/oauth-authorization-server
+   ```
+
+5. Point ChatGPT, Claude, Cursor, or any MCP client at `https://YOUR_BOARD/mcp` with **OAuth** (or `Authorization: Bearer kbx_pat_...` when `KANBRIX_MCP_ALLOW_PAT=true`).
+
+---
+
+## Alternative: External OAuth (Auth0)
+
+If your organization prefers an external identity provider with static subject-to-PAT bindings instead of Kanbrix's built-in OAuth server, follow the Auth0 steps below (replace `YOUR_TENANT` with your Auth0 tenant).
 
 ## Which path for which assistant
 

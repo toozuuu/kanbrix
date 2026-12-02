@@ -19,6 +19,7 @@ const RegisterPage = lazy(() => import("./pages/RegisterPage").then(m => ({ defa
 const ForgotPasswordPage = lazy(() => import("./pages/ForgotPasswordPage").then(m => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import("./pages/ResetPasswordPage").then(m => ({ default: m.ResetPasswordPage })));
 const IntakeFormPage = lazy(() => import("./pages/IntakeFormPage").then(m => ({ default: m.IntakeFormPage })));
+const OAuthAuthorizePage = lazy(() => import("./pages/OAuthAuthorizePage").then(m => ({ default: m.OAuthAuthorizePage })));
 const ProtectedLayout = lazy(() => import("./ProtectedLayout"));
 
 const queryClient = new QueryClient({
@@ -76,6 +77,7 @@ function AppRoutes() {
         <Route path="/forgot-password" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading…" />}><ForgotPasswordPage /></Suspense>} />
         <Route path="/reset-password" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading…" />}><ResetPasswordPage /></Suspense>} />
         <Route path="/forms/:slug" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading form…" />}><IntakeFormPage /></Suspense>} />
+        <Route path="/oauth/authorize" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading authorization…" />}><OAuthAuthorizePage /></Suspense>} />
         <Route path="/*" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading Kanbrix…" />}><ProtectedLayout /></Suspense>} />
       </Routes>
     </ErrorBoundary>

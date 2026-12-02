@@ -11,12 +11,14 @@ type Settings = {
   kanbrixUrl: string;
   workspace?: string;
   accounts?: ReadonlyMap<string, string>;
+  nativeOAuth?: boolean;
   allowDirectPat?: boolean;
   /** Extra browser Origins allowed besides the MCP resource origin (e.g. ChatGPT, Claude). */
   allowedOrigins?: readonly string[];
 };
 
 const patPattern = /^kbx_pat_[0-9a-f]{64}$/;
+const oatPattern = /^kbx_oat_[0-9a-f]{64}$/;
 
 const defaultAssistantOrigins = [
   "https://chatgpt.com",
@@ -54,9 +56,16 @@ async function requestBody(request: IncomingMessage, response: ServerResponse): 
 }
 
 export function createOAuthMcpServer(settings: Settings) {
-  const oauthEnabled = Boolean(settings.issuer && settings.jwks && settings.accounts);
+  const externalOAuthEnabled = Boolean(settings.issuer && settings.jwks && settings.accounts);
+  const nativeOAuthEnabled = Boolean(settings.nativeOAuth);
+  const oauthEnabled = externalOAuthEnabled || nativeOAuthEnabled;
   if (!oauthEnabled && !settings.allowDirectPat) {
-    throw new Error("Configure OAuth (issuer, jwks, accounts) or enable allowDirectPat.");
+    throw new Error("Configure native OAuth, external OAuth (issuer, jwks, accounts), or enable allowDirectPat.");
+  }
+  const authorizationServers: string[] = [];
+  if (nativeOAuthEnabled) authorizationServers.push(settings.kanbrixUrl.replace(/\/+$/, ""));
+  if (externalOAuthEnabled && settings.issuer) {
+    if (!authorizationServers.includes(settings.issuer)) authorizationServers.push(settings.issuer);
   }
   const metadataPath = rootMetadataPath + settings.resource.pathname;
   const metadata = new URL(metadataPath, settings.resource);
@@ -100,7 +109,7 @@ export function createOAuthMcpServer(settings: Settings) {
     if (oauthEnabled && request.method === "GET" && isMetadataPath) {
       return json(response, 200, {
         resource: settings.resource.href,
-        authorization_servers: [settings.issuer!],
+        authorization_servers: authorizationServers,
         scopes_supported: [readScope, writeScope],
         bearer_methods_supported: ["header"],
       });
@@ -124,7 +133,44 @@ export function createOAuthMcpServer(settings: Settings) {
 
     if (settings.allowDirectPat && patPattern.test(bearer)) {
       credential = bearer;
-    } else if (oauthEnabled && jwks && settings.accounts) {
+    } else if (nativeOAuthEnabled && oatPattern.test(bearer)) {
+      const infoUrl = new URL("/api/v1/oauth/token-info", settings.kanbrixUrl);
+      const tokenInfo = await fetch(infoUrl, {
+        headers: { Authorization: `Bearer ${bearer}` },
+        signal: AbortSignal.timeout(5_000),
+      }).then(async (res) => {
+        if (!res.ok) return undefined;
+        return res.json() as Promise<{
+          active?: boolean;
+          sub?: string;
+          scopes?: unknown;
+          resource?: string | null;
+        }>;
+      }, () => undefined);
+
+      if (!tokenInfo?.active || typeof tokenInfo.sub !== "string" || !tokenInfo.sub) {
+        response.setHeader("WWW-Authenticate", challenge("invalid_token"));
+        return json(response, 401, { error: "The OAuth access token is invalid or expired." });
+      }
+      if (
+        tokenInfo.resource &&
+        tokenInfo.resource.replace(/\/+$/, "") !== settings.resource.href.replace(/\/+$/, "")
+      ) {
+        response.setHeader("WWW-Authenticate", challenge("invalid_token"));
+        return json(response, 401, { error: "The OAuth access token is not valid for this MCP resource." });
+      }
+      const scopes = new Set(
+        Array.isArray(tokenInfo.scopes)
+          ? tokenInfo.scopes.filter((s): s is string => typeof s === "string")
+          : [],
+      );
+      if (!scopes.has(readScope)) {
+        response.setHeader("WWW-Authenticate", challenge("insufficient_scope"));
+        return json(response, 403, { error: "Kanbrix read access is required." });
+      }
+      credential = bearer;
+      oauthOptions = { scopes, writeChallenge: challenge("insufficient_scope", `${readScope} ${writeScope}`) };
+    } else if (externalOAuthEnabled && jwks && settings.accounts) {
       const claims = await jwtVerify(bearer, jwks, {
         issuer: settings.issuer!,
         audience: settings.resource.href,

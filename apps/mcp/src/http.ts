@@ -38,6 +38,7 @@ try {
     kanbrixUrl: settings.kanbrixUrl,
     workspace: settings.workspace,
     accounts,
+    nativeOAuth: settings.nativeOAuth,
     allowDirectPat: settings.allowDirectPat,
     allowedOrigins: settings.allowedOrigins,
   });

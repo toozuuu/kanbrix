@@ -18,6 +18,8 @@ pub const SESSION_COOKIE_NAME: &str = "kanbrix_session";
 /// existing sessions survive the rusttrack -> kanbrix rename.
 pub const LEGACY_SESSION_COOKIE_NAME: &str = "rusttrack_session";
 pub const PERSONAL_ACCESS_TOKEN_PREFIX: &str = "kbx_pat_";
+pub const OAUTH_ACCESS_TOKEN_PREFIX: &str = "kbx_oat_";
+pub const OAUTH_REFRESH_TOKEN_PREFIX: &str = "kbx_ort_";
 
 /// Returns the session cookie value, preferring the current cookie name and
 /// falling back to the legacy one.
@@ -142,6 +144,14 @@ pub fn generate_personal_access_token() -> (String, String, String) {
     (token, hash, prefix)
 }
 
+pub fn generate_prefixed_token(prefix: &str, byte_len: usize) -> (String, String) {
+    let mut bytes = vec![0u8; byte_len];
+    rand::thread_rng().fill_bytes(&mut bytes);
+    let token = format!("{prefix}{}", hex::encode(bytes));
+    let hash = hash_token(&token);
+    (token, hash)
+}
+
 pub fn hash_token(token: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(token.as_bytes());
@@ -231,6 +241,62 @@ impl FromRequestParts<AppState> for AuthenticatedUser {
             });
         }
 
+        if token.starts_with(OAUTH_ACCESS_TOKEN_PREFIX) {
+            let row = sqlx::query_as::<_, OAuthAccessTokenUserRow>(
+                r#"
+                SELECT t.id AS token_id, t.scopes, u.id, u.name, u.avatar_url
+                FROM oauth_access_tokens t
+                JOIN users u ON t.user_id = u.id
+                WHERE t.token_hash = $1
+                  AND t.revoked_at IS NULL
+                  AND t.expires_at > NOW()
+                "#,
+            )
+            .bind(&token_hash)
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(AppError::DatabaseError)?
+            .ok_or_else(|| {
+                AppError::Unauthorized("OAuth access token is invalid, expired, or revoked".into())
+            })?;
+
+            let is_safe_method = matches!(
+                parts.method,
+                axum::http::Method::GET | axum::http::Method::HEAD | axum::http::Method::OPTIONS
+            );
+            let required_scope = if is_safe_method {
+                "kanbrix.read"
+            } else {
+                "kanbrix.write"
+            };
+            let has_scope = row
+                .scopes
+                .iter()
+                .any(|s| s == required_scope || (is_safe_method && s == "kanbrix.write"));
+            if !has_scope {
+                return Err(AppError::Forbidden(format!(
+                    "OAuth access token lacks required '{required_scope}' scope"
+                )));
+            }
+
+            let pool = state.pool.clone();
+            let oauth_token_id = row.token_id;
+            tokio::spawn(async move {
+                let _ = sqlx::query(
+                    "UPDATE oauth_access_tokens SET last_used_at = NOW() WHERE id = $1 AND revoked_at IS NULL",
+                )
+                .bind(oauth_token_id)
+                .execute(&pool)
+                .await;
+            });
+
+            return Ok(AuthenticatedUser {
+                id: row.id,
+                name: row.name,
+                avatar_url: row.avatar_url,
+            });
+        }
+
         let user = sqlx::query_as!(
             UserRow,
             r#"
@@ -266,6 +332,15 @@ struct UserRow {
 #[derive(sqlx::FromRow)]
 struct PatUserRow {
     pat_id: Uuid,
+    scopes: Vec<String>,
+    id: Uuid,
+    name: String,
+    avatar_url: Option<String>,
+}
+
+#[derive(sqlx::FromRow)]
+struct OAuthAccessTokenUserRow {
+    token_id: Uuid,
     scopes: Vec<String>,
     id: Uuid,
     name: String,
