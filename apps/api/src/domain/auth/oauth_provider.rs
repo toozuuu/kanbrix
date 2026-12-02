@@ -427,33 +427,37 @@ struct OAuthClientRow {
     token_endpoint_auth_method: String,
 }
 
+struct AuthorizeParams<'a> {
+    client_id: &'a str,
+    redirect_uri: &'a str,
+    response_type: &'a str,
+    code_challenge: &'a str,
+    code_challenge_method: Option<&'a str>,
+    resource: Option<&'a str>,
+    scope: Option<&'a str>,
+}
+
 async fn validate_authorize_params(
     state: &AppState,
-    client_id: &str,
-    redirect_uri: &str,
-    response_type: &str,
-    code_challenge: &str,
-    code_challenge_method: Option<&str>,
-    resource: Option<&str>,
-    scope: Option<&str>,
+    params: AuthorizeParams<'_>,
 ) -> Result<(OAuthClientRow, Vec<String>, Option<String>), AppError> {
-    if response_type != "code" {
+    if params.response_type != "code" {
         return Err(AppError::ValidationError(
             "Only response_type=code is supported".into(),
         ));
     }
-    let method = code_challenge_method.unwrap_or("");
+    let method = params.code_challenge_method.unwrap_or("");
     if method != "S256" {
         return Err(AppError::ValidationError(
             "PKCE code_challenge_method must be S256".into(),
         ));
     }
-    if code_challenge.len() < 43 || code_challenge.len() > 128 {
+    if params.code_challenge.len() < 43 || params.code_challenge.len() > 128 {
         return Err(AppError::ValidationError(
             "Invalid PKCE code_challenge".into(),
         ));
     }
-    let normalized_resource = match resource.map(str::trim).filter(|s| !s.is_empty()) {
+    let normalized_resource = match params.resource.map(str::trim).filter(|s| !s.is_empty()) {
         Some(r) => {
             if !is_valid_resource_uri(r) {
                 return Err(AppError::ValidationError("Invalid resource URI".into()));
@@ -471,7 +475,7 @@ async fn validate_authorize_params(
         WHERE client_id = $1
         "#,
     )
-    .bind(client_id.trim())
+    .bind(params.client_id.trim())
     .fetch_optional(&state.pool)
     .await
     .map_err(AppError::DatabaseError)?
@@ -480,14 +484,14 @@ async fn validate_authorize_params(
     if !client
         .redirect_uris
         .iter()
-        .any(|u| u == redirect_uri.trim())
+        .any(|u| u == params.redirect_uri.trim())
     {
         return Err(AppError::ValidationError(
             "redirect_uri does not match registered client redirect URIs".into(),
         ));
     }
 
-    let scopes = normalize_oauth_scopes(scope);
+    let scopes = normalize_oauth_scopes(params.scope);
     Ok((client, scopes, normalized_resource))
 }
 
@@ -498,13 +502,15 @@ pub async fn authorize_info(
 ) -> Result<Json<AuthorizeInfoResponse>, AppError> {
     let (client, scopes, resource) = validate_authorize_params(
         &state,
-        &query.client_id,
-        &query.redirect_uri,
-        &query.response_type,
-        &query.code_challenge,
-        query.code_challenge_method.as_deref(),
-        query.resource.as_deref(),
-        query.scope.as_deref(),
+        AuthorizeParams {
+            client_id: &query.client_id,
+            redirect_uri: &query.redirect_uri,
+            response_type: &query.response_type,
+            code_challenge: &query.code_challenge,
+            code_challenge_method: query.code_challenge_method.as_deref(),
+            resource: query.resource.as_deref(),
+            scope: query.scope.as_deref(),
+        },
     )
     .await?;
 
@@ -548,13 +554,15 @@ pub async fn authorize_approve(
 ) -> Result<Json<AuthorizeApproveResponse>, AppError> {
     let (client, scopes, resource) = validate_authorize_params(
         &state,
-        &payload.client_id,
-        &payload.redirect_uri,
-        &payload.response_type,
-        &payload.code_challenge,
-        payload.code_challenge_method.as_deref(),
-        payload.resource.as_deref(),
-        payload.scope.as_deref(),
+        AuthorizeParams {
+            client_id: &payload.client_id,
+            redirect_uri: &payload.redirect_uri,
+            response_type: &payload.response_type,
+            code_challenge: &payload.code_challenge,
+            code_challenge_method: payload.code_challenge_method.as_deref(),
+            resource: payload.resource.as_deref(),
+            scope: payload.scope.as_deref(),
+        },
     )
     .await?;
 
