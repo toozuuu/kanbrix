@@ -1,6 +1,6 @@
 # Self-host Kanbrix with Docker Compose
 
-Run an MIT-licensed issue tracker on your own server. Kanbrix gives your team Kanban boards, sprint planning, configurable workflows, and Jira import.
+Run a self-hosted, non-commercial issue tracker on your own server. Kanbrix gives your team Kanban boards, sprint planning, configurable workflows, and Jira import.
 
 ## Start the app
 

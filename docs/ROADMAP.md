@@ -2,7 +2,7 @@
 
 ## Jira Cloud company-managed software project compatibility
 
-Kanbrix uses the documented behavior of Jira Cloud company-managed software projects as its compatibility target. Kanbrix is available under the [MIT License](../LICENSE).
+Kanbrix uses the documented behavior of Jira Cloud company-managed software projects as its compatibility target. Kanbrix is available under the [Kanbrix Non-Commercial License](../LICENSE).
 
 | Area | Kanbrix coverage | Remaining compatibility work |
 | --- | --- | --- |

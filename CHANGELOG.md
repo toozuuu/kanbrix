@@ -5,6 +5,28 @@ All notable changes to Kanbrix will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-02
+
+### Added
+
+- Cloud backup destinations for **Google Drive** and **Microsoft OneDrive** in **Settings → System → Instance backups**, including automatic upload on scheduled/manual backups and on-demand upload (`POST /api/v1/system/backups/{id}/upload-cloud`).
+- Move project documentation pages between projects in the same workspace (`POST /api/v1/projects/{project_id}/docs/{doc_id}/move`).
+- Subtask removal (`DELETE /api/v1/issues/{issue_id}/subtasks/{subtask_id}`) and direct attachment upload/removal for members with edit access on ticket details.
+- GitHub Flavored Markdown (`remark-gfm`) table rendering in docs and issue descriptions, plus formatted Markdown and unsandboxed PDF attachment previews.
+
+### Changed
+
+- Restricted single-ticket deletion and bulk archiving to workspace **Owners**.
+- Updated repository license to the **Kanbrix Non-Commercial License** (personal/non-commercial use; commercial use requires permission from `sachindilshan040@gmail.com`).
+- Standardized workspace page container widths (`max-w-[112rem]`) and scrollbar gutters across all pages to match the Kanban board.
+
+### Fixed
+
+- Fixed the **Edit issue** button in ticket details reusing its DOM node as the **Save** submit button and immediately exiting edit mode.
+- Fixed `SelectBox` dropdown width/alignment, single-line ellipsis truncation without overlapping the chevron, and docs sidebar tree hierarchy spacing.
+- Fixed **Review changes** inline validation feedback and `<Button isLoading>` spinner sizing; polished **Integrations** settings cards.
+- Fixed Kanban board drag-and-drop so cards can be dragged from anywhere on the card body and dropped reliably into empty column areas.
+
 ## [1.0.0] - 2026-12-02
 
 ### Added

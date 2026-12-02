@@ -134,6 +134,26 @@ Updates issue properties (title, description, status, position, priority, assign
 ### POST /api/v1/issues/{issue_id}/reorder
 Reorders issue on Kanban board by updating `status_id` and float `position`.
 
+### DELETE /api/v1/issues/{issue_id}
+Archives an issue (workspace **Owner** only).
+
+### DELETE /api/v1/issues/{issue_id}/subtasks/{subtask_id}
+Detaches a subtask from its parent issue (`parent_issue_id = NULL`).
+
+---
+
+## Project Docs
+
+### POST /api/v1/projects/{project_id}/docs/{doc_id}/move
+Moves a documentation page and its version history to another active project in the same workspace (`{ "target_project_id": "..." }`).
+
+---
+
+## System Backups
+
+### POST /api/v1/system/backups/{id}/upload-cloud
+Uploads a ready instance backup archive to the configured Google Drive or Microsoft OneDrive destination (instance backup admin only).
+
 ---
 
 ## Comments

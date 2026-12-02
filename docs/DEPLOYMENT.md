@@ -103,7 +103,7 @@ Add `-f docker-compose.caddy.yml` to combine this with 2C. Needs Docker Compose 
 
 ## 3. Back up and restore
 
-To manage **Settings → System → Instance backups**, set `KANBRIX_BACKUP_ADMIN_USER_ID` to the trusted operator's account UUID and restart the API. The operator can obtain their account UUID from `GET /api/v1/auth/me` while signed in. Backup controls are disabled when the variable is empty. The archives contain the entire instance database and uploads, so keep a protected off-server copy and use the restore steps below on a fresh host.
+To manage **Settings → System → Instance backups**, set `KANBRIX_BACKUP_ADMIN_USER_ID` to the trusted operator's account UUID and restart the API. The operator can obtain their account UUID from `GET /api/v1/auth/me` while signed in. Backup controls are disabled when the variable is empty. You can optionally configure **Google Drive** (OAuth Bearer token with `drive.file` scope) or **Microsoft OneDrive** (OAuth Bearer token with `Files.ReadWrite` scope) and a destination folder in the backup settings to automatically sync archives off-server, or upload existing backups on demand. The archives contain the entire instance database and uploads, so keep a protected off-server copy and use the restore steps below on a fresh host.
 
 People who already have a matching Kanbrix account receive invitations in Notifications. New users open their invitation link before signing in or registering. Custom email webhooks must use HTTPS and resolve to public addresses. Mailgun accepts the official US, EU, and AU API origins.
 
