@@ -120,7 +120,7 @@ describe("issue detail editors", () => {
     expect(onUpdated).toHaveBeenCalled();
   });
 
-  it("only allows workspace owners to delete a ticket", async () => {
+  it("only allows workspace owners to delete a ticket while editing", async () => {
     const remove = vi.spyOn(api.issues, "delete").mockResolvedValue(undefined);
     const { unmount } = render(
       <MemoryRouter>
@@ -130,6 +130,7 @@ describe("issue detail editors", () => {
         </QueryClientProvider>
       </MemoryRouter>,
     );
+    fireEvent.click(screen.getByRole("button", { name: "Edit issue" }));
     expect(screen.queryByRole("button", { name: "Delete issue" })).not.toBeInTheDocument();
     unmount();
 
@@ -143,6 +144,8 @@ describe("issue detail editors", () => {
         </QueryClientProvider>
       </MemoryRouter>,
     );
+    expect(screen.queryByRole("button", { name: "Delete issue" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Edit issue" }));
     fireEvent.click(screen.getByRole("button", { name: "Delete issue" }));
     fireEvent.click(screen.getAllByRole("button", { name: "Delete issue" })[1]);
     await waitFor(() => expect(remove).toHaveBeenCalledWith(issue.id));

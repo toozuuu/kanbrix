@@ -570,6 +570,20 @@ export function IssueDetailModal({
                     <Button key="cancel-edit" type="button" variant="outline" size="sm" onClick={cancelEditing}>
                       {"Cancel"}
                     </Button>
+                    {canDeleteIssues && (
+                      <Button
+                        key="delete-issue"
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setConfirmDelete(true)}
+                        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        title="Delete issue"
+                        aria-label="Delete issue"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    )}
                   </React.Fragment>
                 ) : (
                   <React.Fragment key="viewing-actions">
@@ -636,20 +650,6 @@ export function IssueDetailModal({
                   <Link2 className="h-4 w-4" aria-hidden="true" />
                   {"Copy issue link"}
                 </Button>
-                {canDeleteIssues && (
-                  <Button
-                    key="delete-issue"
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => setConfirmDelete(true)}
-                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    title="Delete issue"
-                    aria-label="Delete issue"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                )}
               </div>
             </div>
             {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}

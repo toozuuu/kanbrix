@@ -6,6 +6,7 @@ import { useConfiguration } from "../context/useConfiguration";
 import { api, request } from "../lib/api";
 import { useMemo, useState } from "react";
 import { Copy, ShieldCheck } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { useToast } from "../components/ui/Toast";
@@ -372,52 +373,70 @@ function TwoFactorCard({ userId }: { userId: string }) {
 
         {setupData && (
           <form onSubmit={(e) => void confirmSetup(e)} className="space-y-3 rounded-lg border border-border bg-secondary/30 p-3">
-            <div className="space-y-1">
-              <p className="text-xs font-semibold">1. Add this secret key or otpauth URI to your authenticator app</p>
-              <div className="flex flex-wrap items-center gap-2">
-                <code className="break-all rounded border border-border bg-card px-2 py-1 font-mono text-xs">
-                  {setupData.secret}
-                </code>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  onClick={() => void copyText(setupData.secret, "Secret key")}
-                  className="gap-1"
-                >
-                  <Copy className="h-3 w-3" aria-hidden="true" />
-                  Copy secret
-                </Button>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  onClick={() => void copyText(setupData.otpauth_uri, "otpauth URI")}
-                  className="gap-1"
-                >
-                  <Copy className="h-3 w-3" aria-hidden="true" />
-                  Copy otpauth URI
-                </Button>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+              <div className="mx-auto flex shrink-0 flex-col items-center gap-2 sm:mx-0">
+                <div className="rounded-lg border border-border bg-white p-3">
+                  <QRCodeSVG
+                    value={setupData.otpauth_uri}
+                    size={168}
+                    level="M"
+                    marginSize={0}
+                    title="Scan this QR code with your authenticator app"
+                  />
+                </div>
+                <p className="text-center text-[11px] text-muted-foreground">
+                  Scan with Google Authenticator, 1Password, Authy, or any TOTP app
+                </p>
               </div>
-              <p className="break-all font-mono text-[11px] text-muted-foreground">{setupData.otpauth_uri}</p>
-            </div>
-            <div className="flex flex-wrap items-end gap-2">
-              <div className="min-w-[12rem] flex-1">
-                <Input
-                  label="2. Enter 6-digit verification code"
-                  inputMode="numeric"
-                  placeholder="123456"
-                  value={confirmCode}
-                  onChange={(e) => setConfirmCode(e.target.value)}
-                  required
-                />
+              <div className="min-w-0 flex-1 space-y-3">
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold">1. Scan the QR code, or enter the secret manually</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <code className="break-all rounded border border-border bg-card px-2 py-1 font-mono text-xs">
+                      {setupData.secret}
+                    </code>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => void copyText(setupData.secret, "Secret key")}
+                      className="gap-1"
+                    >
+                      <Copy className="h-3 w-3" aria-hidden="true" />
+                      Copy secret
+                    </Button>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => void copyText(setupData.otpauth_uri, "otpauth URI")}
+                      className="gap-1"
+                    >
+                      <Copy className="h-3 w-3" aria-hidden="true" />
+                      Copy otpauth URI
+                    </Button>
+                  </div>
+                  <p className="break-all font-mono text-[11px] text-muted-foreground">{setupData.otpauth_uri}</p>
+                </div>
+                <div className="flex flex-wrap items-end gap-2">
+                  <div className="min-w-[12rem] flex-1">
+                    <Input
+                      label="2. Enter 6-digit verification code"
+                      inputMode="numeric"
+                      placeholder="123456"
+                      value={confirmCode}
+                      onChange={(e) => setConfirmCode(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setSetupData(null)}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" size="sm" isLoading={busy} disabled={!confirmCode.trim()}>
+                    Confirm & Enable
+                  </Button>
+                </div>
               </div>
-              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setSetupData(null)}>
-                Cancel
-              </Button>
-              <Button type="submit" size="sm" isLoading={busy} disabled={!confirmCode.trim()}>
-                Confirm & Enable
-              </Button>
             </div>
           </form>
         )}
