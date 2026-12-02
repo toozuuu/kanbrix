@@ -215,7 +215,9 @@ For an existing local Docker stack, stop the API with `docker compose stop api` 
 
 ## 5. Deploy the optional MCP connector
 
-**HTTPS OAuth (any cloud/VPS, ChatGPT and remote MCP clients):** deploy the Auth0 connector beside production and route `/mcp` on the same public board host. Follow [MCP-OAUTH-HTTPS.md](MCP-OAUTH-HTTPS.md). Use [`.env.mcp-oauth.example`](../.env.mcp-oauth.example), [deploy/caddy-board-with-mcp.caddyfile.example](../deploy/caddy-board-with-mcp.caddyfile.example), and `./deploy/install-mcp-oauth.sh`.
+**Native SaaS HTTPS OAuth 2.1 + DCR (Recommended — ChatGPT, Claude, Cursor, and remote MCP clients):** Kanbrix includes a built-in OAuth 2.1 authorization server (no Auth0 or static bindings file required). Copy [`.env.mcp.example`](../.env.mcp.example) to `.env.mcp`, run `docker compose --env-file .env.mcp -f docker-compose.mcp.yml up -d --build --wait`, and route `/mcp*` and `/.well-known/oauth-protected-resource*` on your public board host to `127.0.0.1:8081`. Follow [MCP-OAUTH-HTTPS.md](MCP-OAUTH-HTTPS.md) and [deploy/caddy-board-with-mcp.caddyfile.example](../deploy/caddy-board-with-mcp.caddyfile.example).
+
+**Alternative external OAuth (Auth0):** Use [`.env.mcp-oauth.example`](../.env.mcp-oauth.example), `docker-compose.mcp-oauth.yml`, and `./deploy/install-mcp-oauth.sh` if you prefer an external IdP with static subject-to-PAT bindings.
 
 **Cursor / Copilot / Claude Code (stdio):** build the [MCP connector image](MCP.md#deploy-the-connector-with-docker) on a Docker host that can reach your Kanbrix site. MCP clients can start it over SSH using standard input and output, without opening another MCP port on the Kanbrix server.
 

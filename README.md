@@ -11,8 +11,8 @@ Self-hosted issue tracking for software teams. Kanban and Scrum boards, sprints,
 - **Docs & My Work** — Project docs in the same workspace; one view of your open assignments
 - **Organization** — Roles, invitations, custom issue forms, workflow templates, and draft → publish settings
 - **Integrations** — Import from Jira, GitHub, Linear, or CSV/JSON; Git PR auto-linking; webhooks and simple automation rules
-- **AI / MCP** — Read and update tickets from Cursor, Copilot, Claude Code, or remote HTTPS MCP clients ([MCP guide](docs/MCP.md))
-- **Auth** — Sessions, personal access tokens, password reset, optional OIDC SSO
+- **AI / MCP** — Built-in OAuth 2.1 + DCR and stdio connector for ChatGPT, Claude, Cursor, Copilot, and Claude Code ([MCP guide](docs/MCP.md) · [Remote HTTPS OAuth](docs/MCP-OAUTH-HTTPS.md))
+- **Auth** — Sessions, 2FA, personal access tokens, OAuth 2.1 connected apps, password reset, optional OIDC SSO
 - **Self-hosting** — Docker Compose, optional Caddy TLS, local or S3-compatible attachment storage
 
 ## Screenshots

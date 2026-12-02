@@ -49,6 +49,15 @@ Revokes the current session and clears the session cookie.
 ### GET /api/v1/auth/me
 Returns current authenticated user details.
 
+### OAuth 2.1 + DCR (Remote MCP)
+- `GET /.well-known/oauth-authorization-server` — RFC 8414 OAuth authorization server metadata.
+- `POST /api/v1/oauth/register` — RFC 7591 Dynamic Client Registration for MCP clients.
+- `GET /api/v1/oauth/authorize/info` & `POST /api/v1/oauth/authorize/approve` — Consent flow used by `/oauth/authorize` (PKCE `S256`).
+- `POST /api/v1/oauth/token` — Exchanges `authorization_code` or rotates `refresh_token` for scoped `kbx_oat_...` / `kbx_ort_...` tokens (`kanbrix.read`, `kanbrix.write`).
+- `POST /api/v1/oauth/revoke` — RFC 7009 token revocation.
+- `GET /api/v1/oauth/token-info` — Token introspection for the MCP connector.
+- `GET /api/v1/auth/oauth/apps` & `DELETE /api/v1/auth/oauth/apps/{client_id}` — List and disconnect authorized AI apps for the signed-in user.
+
 ---
 
 ## Workspaces
@@ -163,6 +172,12 @@ Lists comments in chronological order.
 
 ### POST /api/v1/issues/{issue_id}/comments
 Adds a comment to an issue.
+
+### PATCH /api/v1/issues/{issue_id}/comments/{comment_id}
+Updates an existing comment's body (comment author with edit access only) and notifies any newly added `@mentions`.
+
+### DELETE /api/v1/issues/{issue_id}/comments/{comment_id}
+Permanently deletes a comment (comment author or workspace `Admin`/`Owner`). Returns `204 No Content`.
 
 ---
 
