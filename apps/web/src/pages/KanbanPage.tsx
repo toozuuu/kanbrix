@@ -453,22 +453,26 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
         </div>
       </div>
       <nav aria-label="Project views" className="flex flex-wrap items-center gap-2 text-sm">
-        <div role="group" aria-label="Issue view" className="inline-flex rounded-lg border border-border bg-secondary/40 p-0.5">
+        <div role="group" aria-label="Issue view" className="inline-flex max-w-full flex-wrap rounded-lg border border-border bg-secondary/40 p-0.5">
           <button type="button" aria-label="Board view" aria-pressed={view === "board"} onClick={() => updateFilter("view", "board")}
             className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 font-medium text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm">
-            <KanbanIcon size={15} aria-hidden="true" /> Board
+            <KanbanIcon size={15} aria-hidden="true" />
+            <span className="hidden sm:inline">Board</span>
           </button>
           <button type="button" aria-label="List view" aria-pressed={view === "list"} onClick={() => updateFilter("view", "list")}
             className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 font-medium text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm">
-            <List size={15} aria-hidden="true" /> List
+            <List size={15} aria-hidden="true" />
+            <span className="hidden sm:inline">List</span>
           </button>
           <button type="button" aria-label="Timeline view" aria-pressed={view === "timeline"} onClick={() => updateFilter("view", "timeline")}
             className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 font-medium text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm">
-            <CalendarRange size={15} aria-hidden="true" /> Timeline
+            <CalendarRange size={15} aria-hidden="true" />
+            <span className="hidden sm:inline">Timeline</span>
           </button>
           <button type="button" aria-label="Summary view" aria-pressed={view === "summary"} onClick={() => updateFilter("view", "summary")}
             className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 font-medium text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm">
-            <BarChart3 size={15} aria-hidden="true" /> Summary
+            <BarChart3 size={15} aria-hidden="true" />
+            <span className="hidden sm:inline">Summary</span>
           </button>
         </div>
         <Link to="/backlog" className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-accent">
