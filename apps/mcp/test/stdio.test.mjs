@@ -28,6 +28,8 @@ const expectedTools = [
   "kanbrix_create_issue",
   "kanbrix_update_issue",
   "kanbrix_add_comment",
+  "kanbrix_update_comment",
+  "kanbrix_delete_comment",
   "kanbrix_link_issue",
   "kanbrix_list_docs",
   "kanbrix_create_doc",

@@ -10,6 +10,12 @@ pub struct CreateCommentRequest {
     pub body: String,
 }
 
+#[derive(Debug, Deserialize, Validate, ToSchema)]
+pub struct UpdateCommentRequest {
+    #[validate(length(min = 1, max = 10000, message = "Comment body cannot be empty"))]
+    pub body: String,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct CommentResponse {
     pub id: Uuid,

@@ -116,9 +116,11 @@ const issueDetails = z.object({
   custom_values: z.record(z.string(), z.unknown()).optional(),
 });
 const commentList = z.array(z.object({
+  id: uuid.optional(),
   author_name: z.string(),
   body: z.string(),
   created_at: z.string(),
+  updated_at: z.string().optional(),
 }));
 const commentCreated = z.object({
   id: uuid,
@@ -126,6 +128,7 @@ const commentCreated = z.object({
   author_name: z.string(),
   body: z.string(),
   created_at: z.string(),
+  updated_at: z.string().optional(),
 });
 
 export const ticketOutput = {
@@ -236,6 +239,13 @@ export const commentOutput = {
   author_name: z.string(),
   body: z.string(),
   created_at: z.string(),
+  updated_at: z.string().optional(),
+};
+
+export const commentDeleteOutput = {
+  id: uuid,
+  issue_url: z.url(),
+  deleted: z.literal(true),
 };
 
 export const linkOutput = {
@@ -894,6 +904,34 @@ export function createKanbrixClient(settings: KanbrixSettings) {
         author_name: comment!.author_name,
         body: comment!.body,
         created_at: comment!.created_at,
+        ...(comment!.updated_at ? { updated_at: comment!.updated_at } : {}),
+      };
+    },
+
+    async updateComment(reference: string, commentId: string, body: string, workspaceRef?: string) {
+      const workspace = await resolveWorkspace(true, workspaceRef);
+      const issueId = await resolveIssueId(workspace.id, reference);
+      await loadIssueInWorkspace(workspace.id, issueId);
+      const comment = await request("PATCH", `/issues/${issueId}/comments/${commentId}`, commentCreated, { body });
+      return {
+        id: comment!.id,
+        issue_url: issueUrl(issueId),
+        author_name: comment!.author_name,
+        body: comment!.body,
+        created_at: comment!.created_at,
+        ...(comment!.updated_at ? { updated_at: comment!.updated_at } : {}),
+      };
+    },
+
+    async deleteComment(reference: string, commentId: string, workspaceRef?: string) {
+      const workspace = await resolveWorkspace(true, workspaceRef);
+      const issueId = await resolveIssueId(workspace.id, reference);
+      await loadIssueInWorkspace(workspace.id, issueId);
+      await request("DELETE", `/issues/${issueId}/comments/${commentId}`, null);
+      return {
+        id: commentId,
+        issue_url: issueUrl(issueId),
+        deleted: true as const,
       };
     },
 

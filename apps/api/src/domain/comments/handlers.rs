@@ -12,7 +12,7 @@ use crate::{
         error::AppError,
         state::AppState,
     },
-    domain::comments::dto::{CommentResponse, CreateCommentRequest},
+    domain::comments::dto::{CommentResponse, CreateCommentRequest, UpdateCommentRequest},
     domain::notifications::mentions::{notify_new_mentions, MentionTarget},
 };
 
@@ -87,11 +87,40 @@ fn authorize_comment_creation(role: &WorkspaceRole) -> Result<(), AppError> {
     }
 }
 
+fn authorize_comment_edit(
+    role: &WorkspaceRole,
+    author_id: Uuid,
+    actor_id: Uuid,
+) -> Result<(), AppError> {
+    if role.can_edit_project() && author_id == actor_id {
+        Ok(())
+    } else {
+        Err(AppError::Forbidden(
+            "Only the comment author can edit this comment".into(),
+        ))
+    }
+}
+
+fn authorize_comment_delete(
+    role: &WorkspaceRole,
+    author_id: Uuid,
+    actor_id: Uuid,
+) -> Result<(), AppError> {
+    if role.can_manage_workspace() || (role.can_edit_project() && author_id == actor_id) {
+        Ok(())
+    } else {
+        Err(AppError::Forbidden(
+            "Only the comment author or a workspace admin can delete this comment".into(),
+        ))
+    }
+}
+
 #[cfg(test)]
 mod permission_tests {
-    use super::authorize_comment_creation;
+    use super::{authorize_comment_creation, authorize_comment_delete, authorize_comment_edit};
     use crate::common::auth::WorkspaceRole;
     use axum::{http::StatusCode, response::IntoResponse};
+    use uuid::Uuid;
 
     #[test]
     fn comment_creation_requires_edit_role() {
@@ -106,6 +135,27 @@ mod permission_tests {
             .unwrap_err()
             .into_response();
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[test]
+    fn comment_edit_allows_only_author_with_edit_role() {
+        let author = Uuid::new_v4();
+        let other = Uuid::new_v4();
+        assert!(authorize_comment_edit(&WorkspaceRole::Member, author, author).is_ok());
+        assert!(authorize_comment_edit(&WorkspaceRole::Admin, author, author).is_ok());
+        assert!(authorize_comment_edit(&WorkspaceRole::Viewer, author, author).is_err());
+        assert!(authorize_comment_edit(&WorkspaceRole::Owner, author, other).is_err());
+    }
+
+    #[test]
+    fn comment_delete_allows_author_or_workspace_admin() {
+        let author = Uuid::new_v4();
+        let other = Uuid::new_v4();
+        assert!(authorize_comment_delete(&WorkspaceRole::Member, author, author).is_ok());
+        assert!(authorize_comment_delete(&WorkspaceRole::Admin, author, other).is_ok());
+        assert!(authorize_comment_delete(&WorkspaceRole::Owner, author, other).is_ok());
+        assert!(authorize_comment_delete(&WorkspaceRole::Member, author, other).is_err());
+        assert!(authorize_comment_delete(&WorkspaceRole::Viewer, author, author).is_err());
     }
 }
 
@@ -191,4 +241,174 @@ pub async fn create_comment(
             updated_at: row.updated_at,
         }),
     ))
+}
+
+#[derive(sqlx::FromRow)]
+struct CommentAccessRow {
+    workspace_id: Uuid,
+    membership: String,
+    project_id: Uuid,
+    issue_title: String,
+    author_id: Uuid,
+    author_name: String,
+    author_avatar_url: Option<String>,
+    body: String,
+    created_at: chrono::DateTime<chrono::Utc>,
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/issues/{issue_id}/comments/{comment_id}",
+    params(
+        ("issue_id" = Uuid, Path, description = "issue id"),
+        ("comment_id" = Uuid, Path, description = "comment id")
+    ),
+    request_body = UpdateCommentRequest,
+    responses((status = 200, body = CommentResponse)),
+    tag = "comments"
+)]
+pub async fn update_comment(
+    auth_user: AuthenticatedUser,
+    Path((issue_id, comment_id)): Path<(Uuid, Uuid)>,
+    State(state): State<AppState>,
+    Json(payload): Json<UpdateCommentRequest>,
+) -> Result<Json<CommentResponse>, AppError> {
+    payload
+        .validate()
+        .map_err(|e| AppError::ValidationError(e.to_string()))?;
+
+    let body = payload.body.trim().to_string();
+    if body.is_empty() {
+        return Err(AppError::ValidationError(
+            "Comment body cannot be empty".into(),
+        ));
+    }
+
+    let existing = sqlx::query_as::<_, CommentAccessRow>(
+        r#"
+        SELECT p.workspace_id, wm.role AS membership, p.id AS project_id, i.title AS issue_title,
+               c.author_id, u.name AS author_name, u.avatar_url AS author_avatar_url,
+               c.body, c.created_at
+        FROM comments c
+        JOIN issues i ON c.issue_id = i.id
+        JOIN projects p ON i.project_id = p.id
+        JOIN workspace_members wm ON p.workspace_id = wm.workspace_id
+        JOIN users u ON c.author_id = u.id
+        WHERE c.id = $1 AND c.issue_id = $2 AND wm.user_id = $3 AND i.archived_at IS NULL
+        "#,
+    )
+    .bind(comment_id)
+    .bind(issue_id)
+    .bind(auth_user.id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?
+    .ok_or_else(|| AppError::NotFound("Comment not found or access denied".into()))?;
+
+    let role = WorkspaceRole::parse(&existing.membership)
+        .ok_or_else(|| AppError::Internal("Unknown workspace role in database".into()))?;
+    authorize_comment_edit(&role, existing.author_id, auth_user.id)?;
+    crate::domain::workspaces::configuration::permit(
+        &state.pool,
+        existing.workspace_id,
+        &existing.membership,
+        "edit_issues",
+    )
+    .await?;
+
+    let mut tx = state.pool.begin().await?;
+    let updated_at: chrono::DateTime<chrono::Utc> = sqlx::query_scalar(
+        r#"
+        UPDATE comments
+        SET body = $1, updated_at = NOW()
+        WHERE id = $2 AND issue_id = $3
+        RETURNING updated_at
+        "#,
+    )
+    .bind(&body)
+    .bind(comment_id)
+    .bind(issue_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    notify_new_mentions(
+        &mut tx,
+        auth_user.id,
+        existing.project_id,
+        MentionTarget::Comment {
+            issue_id,
+            id: comment_id,
+            title: &existing.issue_title,
+        },
+        &existing.body,
+        &body,
+    )
+    .await?;
+    tx.commit().await?;
+
+    Ok(Json(CommentResponse {
+        id: comment_id,
+        issue_id,
+        author_id: existing.author_id,
+        author_name: existing.author_name,
+        author_avatar_url: existing.author_avatar_url,
+        body,
+        created_at: existing.created_at,
+        updated_at,
+    }))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/issues/{issue_id}/comments/{comment_id}",
+    params(
+        ("issue_id" = Uuid, Path, description = "issue id"),
+        ("comment_id" = Uuid, Path, description = "comment id")
+    ),
+    responses((status = 204, description = "Comment deleted")),
+    tag = "comments"
+)]
+pub async fn delete_comment(
+    auth_user: AuthenticatedUser,
+    Path((issue_id, comment_id)): Path<(Uuid, Uuid)>,
+    State(state): State<AppState>,
+) -> Result<StatusCode, AppError> {
+    let (workspace_id, membership, author_id): (Uuid, String, Uuid) = sqlx::query_as(
+        r#"
+        SELECT p.workspace_id, wm.role, c.author_id
+        FROM comments c
+        JOIN issues i ON c.issue_id = i.id
+        JOIN projects p ON i.project_id = p.id
+        JOIN workspace_members wm ON p.workspace_id = wm.workspace_id
+        WHERE c.id = $1 AND c.issue_id = $2 AND wm.user_id = $3 AND i.archived_at IS NULL
+        "#,
+    )
+    .bind(comment_id)
+    .bind(issue_id)
+    .bind(auth_user.id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?
+    .ok_or_else(|| AppError::NotFound("Comment not found or access denied".into()))?;
+
+    let role = WorkspaceRole::parse(&membership)
+        .ok_or_else(|| AppError::Internal("Unknown workspace role in database".into()))?;
+    authorize_comment_delete(&role, author_id, auth_user.id)?;
+    crate::domain::workspaces::configuration::permit(
+        &state.pool,
+        workspace_id,
+        &membership,
+        "edit_issues",
+    )
+    .await?;
+
+    sqlx::query("DELETE FROM comments WHERE id = $1 AND issue_id = $2")
+        .bind(comment_id)
+        .bind(issue_id)
+        .execute(&state.pool)
+        .await
+        .map_err(AppError::DatabaseError)?;
+
+    Ok(StatusCode::NO_CONTENT)
 }

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
+  commentDeleteOutput,
   commentOutput,
   createKanbrixClient,
   docListOutput,
@@ -318,6 +319,47 @@ export function createMcpServer(
     if (deniedWrite) return deniedWrite;
     try {
       return toolResult(await client.addComment(reference, body, workspace));
+    } catch (error) {
+      return toolFailure(error);
+    }
+  });
+
+  server.registerTool("kanbrix_update_comment", {
+    title: "Edit a Kanbrix ticket comment",
+    description: "Update the markdown body of an existing comment on a ticket. Only the comment author can edit it.",
+    inputSchema: {
+      workspace: workspaceField,
+      reference: z.string().trim().min(1).max(2048).describe("Ticket key, UUID, or full Kanbrix issue URL."),
+      commentId: uuidField.describe("Comment UUID returned by kanbrix_get_ticket or kanbrix_add_comment."),
+      body: z.string().trim().min(1).max(10000).describe("Updated markdown comment body."),
+    },
+    outputSchema: commentOutput,
+    _meta: writeMeta,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  }, async ({ workspace, reference, commentId, body }) => {
+    if (deniedWrite) return deniedWrite;
+    try {
+      return toolResult(await client.updateComment(reference, commentId, body, workspace));
+    } catch (error) {
+      return toolFailure(error);
+    }
+  });
+
+  server.registerTool("kanbrix_delete_comment", {
+    title: "Delete a Kanbrix ticket comment",
+    description: "Permanently delete a comment from a ticket. Allowed for the comment author or a workspace Admin/Owner.",
+    inputSchema: {
+      workspace: workspaceField,
+      reference: z.string().trim().min(1).max(2048).describe("Ticket key, UUID, or full Kanbrix issue URL."),
+      commentId: uuidField.describe("Comment UUID returned by kanbrix_get_ticket or kanbrix_add_comment."),
+    },
+    outputSchema: commentDeleteOutput,
+    _meta: writeMeta,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+  }, async ({ workspace, reference, commentId }) => {
+    if (deniedWrite) return deniedWrite;
+    try {
+      return toolResult(await client.deleteComment(reference, commentId, workspace));
     } catch (error) {
       return toolFailure(error);
     }

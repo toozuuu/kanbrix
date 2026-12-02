@@ -824,6 +824,15 @@ export const api = {
         method: "POST",
         body: JSON.stringify(body),
       }),
+    update: (issueId: string, commentId: string, body: { body: string }) =>
+      request<Comment>(`/issues/${issueId}/comments/${commentId}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+    delete: (issueId: string, commentId: string) =>
+      request<void>(`/issues/${issueId}/comments/${commentId}`, {
+        method: "DELETE",
+      }),
   },
 
   // Sprints

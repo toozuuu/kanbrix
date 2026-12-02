@@ -191,6 +191,10 @@ export function IssueDetailModal({
   const [newComment, setNewComment] = useState("");
   const [commentOpen, setCommentOpen] = useState(false);
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
+  const [editingCommentBody, setEditingCommentBody] = useState("");
+  const [isSavingCommentEdit, setIsSavingCommentEdit] = useState(false);
+  const [deletingCommentId, setDeletingCommentId] = useState<string | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
   const [editor, setEditor] = useState<{ original: IssueDraft; draft: IssueDraft } | null>(null);
   const [saveError, setSaveError] = useState("");
@@ -251,6 +255,9 @@ export function IssueDetailModal({
     setComments([]);
     setNewComment("");
     setCommentOpen(false);
+    setEditingCommentId(null);
+    setEditingCommentBody("");
+    setDeletingCommentId(null);
     setActivityView("comments");
     if (!isOpen || !issueId) return;
     let active = true;
@@ -422,6 +429,39 @@ export function IssueDetailModal({
       toast(err.message || "Failed to post comment", "error");
     } finally {
       setIsSubmittingComment(false);
+    }
+  };
+
+  const handleSaveCommentEdit = async (commentId: string) => {
+    const trimmed = editingCommentBody.trim();
+    if (!trimmed || isSavingCommentEdit) return;
+
+    try {
+      setIsSavingCommentEdit(true);
+      const updated = await api.comments.update(issue.id, commentId, { body: trimmed });
+      setComments(prev => prev.map(comment => (comment.id === updated.id ? updated : comment)));
+      setEditingCommentId(null);
+      setEditingCommentBody("");
+      toast("Comment updated", "success");
+    } catch (err: any) {
+      toast(err.message || "Failed to update comment", "error");
+    } finally {
+      setIsSavingCommentEdit(false);
+    }
+  };
+
+  const handleDeleteComment = async (commentId: string) => {
+    setDeletingCommentId(null);
+    try {
+      await api.comments.delete(issue.id, commentId);
+      setComments(prev => prev.filter(comment => comment.id !== commentId));
+      if (editingCommentId === commentId) {
+        setEditingCommentId(null);
+        setEditingCommentBody("");
+      }
+      toast("Comment deleted", "success");
+    } catch (err: any) {
+      toast(err.message || "Failed to delete comment", "error");
     }
   };
 
@@ -763,27 +803,105 @@ export function IssueDetailModal({
                 {activityView === "comments" ? (
                   <div className="space-y-3">
                     <div className="space-y-2.5">
-                      {comments.map(comment => (
-                        <article
-                          key={comment.id}
-                          ref={comment.id === linkedCommentId ? linkedCommentRef : undefined}
-                          className={cn(
-                            "flex gap-3 rounded-lg border px-3 py-2.5",
-                            comment.id === linkedCommentId ? "border-primary/60 bg-primary/5" : "border-border/50 bg-secondary/15",
-                          )}
-                        >
-                          <Avatar name={comment.author_name} src={comment.author_avatar_url} size="sm" className="mt-0.5 shrink-0" />
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <div className="flex flex-wrap items-baseline justify-between gap-2">
-                              <span className="text-sm font-semibold text-foreground">{comment.author_name}</span>
-                              <time className="text-xs text-muted-foreground" dateTime={comment.created_at}>
-                                {formatRelativeTime(comment.created_at)}
-                              </time>
+                      {comments.map(comment => {
+                        const isAuthor = !!user?.id && user.id === comment.author_id;
+                        const canEditThisComment = canEditIssues && isAuthor;
+                        const canDeleteThisComment = canEditIssues && (isAuthor || role === "Owner" || role === "Admin");
+                        const isEditingThis = editingCommentId === comment.id;
+                        const wasEdited =
+                          Boolean(comment.updated_at && comment.created_at) &&
+                          Math.abs(new Date(comment.updated_at).getTime() - new Date(comment.created_at).getTime()) > 1000;
+
+                        return (
+                          <article
+                            key={comment.id}
+                            ref={comment.id === linkedCommentId ? linkedCommentRef : undefined}
+                            className={cn(
+                              "flex gap-3 rounded-lg border px-3 py-2.5",
+                              comment.id === linkedCommentId ? "border-primary/60 bg-primary/5" : "border-border/50 bg-secondary/15",
+                            )}
+                          >
+                            <Avatar name={comment.author_name} src={comment.author_avatar_url} size="sm" className="mt-0.5 shrink-0" />
+                            <div className="min-w-0 flex-1 space-y-1.5">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-baseline gap-2">
+                                  <span className="text-sm font-semibold text-foreground">{comment.author_name}</span>
+                                  <time className="text-xs text-muted-foreground" dateTime={comment.created_at}>
+                                    {formatRelativeTime(comment.created_at)}
+                                  </time>
+                                  {wasEdited && (
+                                    <span className="text-[11px] text-muted-foreground">(edited)</span>
+                                  )}
+                                </div>
+                                {!isEditingThis && (canEditThisComment || canDeleteThisComment) && (
+                                  <div className="flex items-center gap-1">
+                                    {canEditThisComment && (
+                                      <button
+                                        type="button"
+                                        aria-label="Edit comment"
+                                        onClick={() => {
+                                          setEditingCommentId(comment.id);
+                                          setEditingCommentBody(comment.body);
+                                        }}
+                                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                                      >
+                                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                                      </button>
+                                    )}
+                                    {canDeleteThisComment && (
+                                      <button
+                                        type="button"
+                                        aria-label="Delete comment"
+                                        onClick={() => setDeletingCommentId(comment.id)}
+                                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                              {isEditingThis ? (
+                                <div className="space-y-2 pt-1">
+                                  <CompactRichEditor
+                                    key={comment.id}
+                                    initialContent={comment.body}
+                                    onChange={setEditingCommentBody}
+                                    label="Edit comment"
+                                    placeholder="Edit your comment…"
+                                    autoFocus
+                                  />
+                                  <div className="flex items-center justify-end gap-2">
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="ghost"
+                                      disabled={isSavingCommentEdit}
+                                      onClick={() => {
+                                        setEditingCommentId(null);
+                                        setEditingCommentBody("");
+                                      }}
+                                    >
+                                      Cancel
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      disabled={!editingCommentBody.trim() || isSavingCommentEdit}
+                                      isLoading={isSavingCommentEdit}
+                                      onClick={() => void handleSaveCommentEdit(comment.id)}
+                                    >
+                                      Save
+                                    </Button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <Markdown text={comment.body} />
+                              )}
                             </div>
-                            <Markdown text={comment.body} />
-                          </div>
-                        </article>
-                      ))}
+                          </article>
+                        );
+                      })}
 
                       {comments.length === 0 && (
                         <p className="rounded-lg border border-dashed border-border/70 px-3 py-5 text-center text-sm text-muted-foreground">
@@ -1256,6 +1374,15 @@ export function IssueDetailModal({
             </div>
           </form>
         </Modal>
+      )}
+      {deletingCommentId && (
+        <ConfirmAction
+          title="Delete comment"
+          description="Permanently delete this comment? This action cannot be undone."
+          action="Delete comment"
+          onCancel={() => setDeletingCommentId(null)}
+          onConfirm={() => void handleDeleteComment(deletingCommentId)}
+        />
       )}
     </Modal>
   );
