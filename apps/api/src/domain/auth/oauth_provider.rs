@@ -6,7 +6,10 @@ use axum::{
     routing::{delete, get, post},
     Json, Router,
 };
-use base64::{engine::general_purpose::STANDARD as BASE64_STD, engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use base64::{
+    engine::general_purpose::STANDARD as BASE64_STD, engine::general_purpose::URL_SAFE_NO_PAD,
+    Engine,
+};
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -254,7 +257,10 @@ pub async fn register_client(
                 "Each redirect_uri must be a valid HTTPS, loopback HTTP, or native app URI without fragments.",
             );
         }
-        if !redirect_uris.iter().any(|existing: &String| existing == trimmed) {
+        if !redirect_uris
+            .iter()
+            .any(|existing: &String| existing == trimmed)
+        {
             redirect_uris.push(trimmed.to_owned());
         }
     }
@@ -471,7 +477,11 @@ async fn validate_authorize_params(
     .map_err(AppError::DatabaseError)?
     .ok_or_else(|| AppError::NotFound("Unknown OAuth client_id".into()))?;
 
-    if !client.redirect_uris.iter().any(|u| u == redirect_uri.trim()) {
+    if !client
+        .redirect_uris
+        .iter()
+        .any(|u| u == redirect_uri.trim())
+    {
         return Err(AppError::ValidationError(
             "redirect_uri does not match registered client redirect URIs".into(),
         ));
@@ -552,7 +562,10 @@ pub async fn authorize_approve(
     if !payload.approved {
         let mut params = vec![
             ("error", "access_denied"),
-            ("error_description", "The user denied the authorization request."),
+            (
+                "error_description",
+                "The user denied the authorization request.",
+            ),
         ];
         let state_val = payload.state.as_deref();
         if let Some(s) = state_val {
@@ -615,7 +628,10 @@ struct TokenRequestBody {
     resource: Option<String>,
 }
 
-fn parse_form_or_json<T: for<'de> Deserialize<'de>>(headers: &HeaderMap, body: &Bytes) -> Result<T, ()> {
+fn parse_form_or_json<T: for<'de> Deserialize<'de>>(
+    headers: &HeaderMap,
+    body: &Bytes,
+) -> Result<T, ()> {
     let ct = headers
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
@@ -630,7 +646,8 @@ fn parse_form_or_json<T: for<'de> Deserialize<'de>>(headers: &HeaderMap, body: &
         serde_json::from_slice(body).map_err(|_| ())
     } else {
         let query = std::str::from_utf8(body).map_err(|_| ())?;
-        let parsed_url = reqwest::Url::parse(&format!("http://localhost/?{query}")).map_err(|_| ())?;
+        let parsed_url =
+            reqwest::Url::parse(&format!("http://localhost/?{query}")).map_err(|_| ())?;
         let mut map = serde_json::Map::new();
         for (k, v) in parsed_url.query_pairs() {
             map.insert(k.into_owned(), serde_json::Value::String(v.into_owned()));
@@ -662,7 +679,13 @@ async fn authenticate_oauth_client(
             "Database error while verifying client.",
         )
     })?
-    .ok_or_else(|| oauth_error(StatusCode::UNAUTHORIZED, "invalid_client", "Unknown client_id."))?;
+    .ok_or_else(|| {
+        oauth_error(
+            StatusCode::UNAUTHORIZED,
+            "invalid_client",
+            "Unknown client_id.",
+        )
+    })?;
 
     if client.token_endpoint_auth_method != "none" {
         let Some(expected_hash) = client.client_secret_hash.as_deref() else {
@@ -913,7 +936,13 @@ pub async fn token_exchange(
                 );
             }
 
-            let effective_resource = match (row.resource.as_deref(), req.resource.as_deref().map(str::trim).filter(|s| !s.is_empty())) {
+            let effective_resource = match (
+                row.resource.as_deref(),
+                req.resource
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty()),
+            ) {
                 (Some(a), Some(b)) if a.trim_end_matches('/') != b.trim_end_matches('/') => {
                     return oauth_error(
                         StatusCode::BAD_REQUEST,
@@ -1065,10 +1094,7 @@ struct TokenInfoRow {
 }
 
 /// Introspection endpoint used by apps/mcp in native SaaS OAuth mode.
-pub async fn token_info(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-) -> Response {
+pub async fn token_info(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let bearer = headers
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
@@ -1236,11 +1262,19 @@ mod tests {
 
     #[test]
     fn redirect_uri_validation_allows_https_loopback_and_native_schemes() {
-        assert!(is_valid_redirect_uri("https://chatgpt.com/connector_platform_oauth_redirect"));
-        assert!(is_valid_redirect_uri("https://claude.ai/api/mcp/auth_callback"));
-        assert!(is_valid_redirect_uri("http://localhost:6274/oauth/callback"));
+        assert!(is_valid_redirect_uri(
+            "https://chatgpt.com/connector_platform_oauth_redirect"
+        ));
+        assert!(is_valid_redirect_uri(
+            "https://claude.ai/api/mcp/auth_callback"
+        ));
+        assert!(is_valid_redirect_uri(
+            "http://localhost:6274/oauth/callback"
+        ));
         assert!(is_valid_redirect_uri("http://127.0.0.1:8080/cb"));
-        assert!(is_valid_redirect_uri("cursor://anysphere.cursor-retrieval/oauth"));
+        assert!(is_valid_redirect_uri(
+            "cursor://anysphere.cursor-retrieval/oauth"
+        ));
 
         assert!(!is_valid_redirect_uri("http://evil.example/cb"));
         assert!(!is_valid_redirect_uri("javascript:alert(1)"));
@@ -1254,15 +1288,30 @@ mod tests {
         let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
         let challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
         assert!(verify_pkce_s256(verifier, challenge));
-        assert!(!verify_pkce_s256("wrong-verifier-with-sufficient-length-1234567890", challenge));
+        assert!(!verify_pkce_s256(
+            "wrong-verifier-with-sufficient-length-1234567890",
+            challenge
+        ));
         assert!(!verify_pkce_s256("too-short", challenge));
     }
 
     #[test]
     fn scope_normalization_handles_unknown_and_write_implies_read() {
-        assert_eq!(normalize_oauth_scopes(None), vec!["kanbrix.read", "kanbrix.write"]);
-        assert_eq!(normalize_oauth_scopes(Some("openid offline_access")), vec!["kanbrix.read", "kanbrix.write"]);
-        assert_eq!(normalize_oauth_scopes(Some("kanbrix.read")), vec!["kanbrix.read"]);
-        assert_eq!(normalize_oauth_scopes(Some("kanbrix.write")), vec!["kanbrix.read", "kanbrix.write"]);
+        assert_eq!(
+            normalize_oauth_scopes(None),
+            vec!["kanbrix.read", "kanbrix.write"]
+        );
+        assert_eq!(
+            normalize_oauth_scopes(Some("openid offline_access")),
+            vec!["kanbrix.read", "kanbrix.write"]
+        );
+        assert_eq!(
+            normalize_oauth_scopes(Some("kanbrix.read")),
+            vec!["kanbrix.read"]
+        );
+        assert_eq!(
+            normalize_oauth_scopes(Some("kanbrix.write")),
+            vec!["kanbrix.read", "kanbrix.write"]
+        );
     }
 }
