@@ -228,7 +228,7 @@ export function Header({
 
           {showNotifications && (
             <>
-              <div className="fixed inset-0 z-40" onClick={() => setShowNotifications(false)} />
+              <div aria-hidden="true" className="fixed inset-0 z-40" onClick={() => setShowNotifications(false)} />
               <div
                 {...disclosure.panel}
                 className="dropdown-surface fixed inset-x-3 top-14 z-50 sm:absolute sm:inset-auto sm:right-0 sm:mt-2 sm:w-80"
@@ -371,7 +371,7 @@ export function Header({
 
           {showHelp && (
             <>
-              <div className="fixed inset-0 z-40" onClick={() => setShowHelp(false)} />
+              <div aria-hidden="true" className="fixed inset-0 z-40" onClick={() => setShowHelp(false)} />
               <div
                 {...helpDisclosure.panel}
                 className="dropdown-surface absolute right-0 z-50 mt-2 w-56 overflow-hidden p-1"

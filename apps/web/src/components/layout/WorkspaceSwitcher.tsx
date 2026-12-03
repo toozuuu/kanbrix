@@ -76,6 +76,7 @@ export function WorkspaceSwitcher() {
         {isOpen && (
           <>
             <div
+              aria-hidden="true"
               className="fixed inset-0 z-40"
               onClick={() => setIsOpen(false)}
             />

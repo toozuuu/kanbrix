@@ -1,5 +1,7 @@
 import { ProjectEmptyState } from "../components/ui/ProjectEmptyState";
 import { SelectBox } from "../components/ui/SelectBox";
+import { useDropdownDisclosure } from "../components/ui/useDropdownDisclosure";
+import { TransitionPromptModal } from "../components/issues/TransitionPromptModal";
 import {useLiveBoard} from "../context/useLiveBoard";
 import { useIssueForm } from "../context/useIssueForm";
 import { useConfiguration } from "../context/useConfiguration";
@@ -24,7 +26,7 @@ import { Button } from "../components/ui/Button";
 import { Avatar } from "../components/ui/Avatar";
 import { BoardSkeleton } from "../components/ui/Skeleton";
 import { useToast } from "../components/ui/Toast";
-import { Plus, Kanban as KanbanIcon, List, ListTree, LayoutDashboard, Bookmark, X, BarChart3, FileText, CheckSquare, Archive, Calendar, CalendarRange, Download, Rows3 } from "lucide-react";
+import { Plus, Kanban as KanbanIcon, List, ListTree, LayoutDashboard, Bookmark, X, BarChart3, FileText, CheckSquare, Archive, Calendar, CalendarRange, Download, Rows3, SlidersHorizontal } from "lucide-react";
 import { editBoardColumn } from "../lib/publishProjectWorkflow";
 import { matchesIssueQuery, parseIssueQuery, removeQueryToken } from "../lib/queryFilter";
 import { downloadExport, issuesToCsv, issuesToJson } from "../lib/issueExport";
@@ -120,6 +122,32 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
   const [columnBusy, setColumnBusy] = useState(false);
   const [bulkMode, setBulkMode] = useState(false);
   const [selectedIssueIds, setSelectedIssueIds] = useState<Set<string>>(new Set());
+  const [displayOpen, setDisplayOpen] = useState(false);
+  const displayMenu = useDropdownDisclosure(displayOpen, setDisplayOpen);
+  const [promptOnDone, setPromptOnDone] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("kanbrix-prompt-on-done") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const togglePromptOnDone = () => {
+    setPromptOnDone((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("kanbrix-prompt-on-done", String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+  const [pendingTransition, setPendingTransition] = useState<{
+    issue: Issue;
+    statusId: string;
+    statusName: string;
+  } | null>(null);
+  const [transitionBusy, setTransitionBusy] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const client = useQueryClient();
   const { toast } = useToast();
@@ -286,12 +314,21 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
     setExtraPages(previous => ({ ...previous, [key]: (previous[key] ?? 0) + 1 }));
   }
 
-  async function moveIssue(issue: Issue, statusId: string) {
-    if (!statusId || statusId === issue.status_id || movingIssueIds.has(issue.id)) return;
+  async function commitIssueMove(
+    issue: Issue,
+    statusId: string,
+    extra?: { resolution?: string; comment?: string },
+  ) {
     const previousStatusId = issue.status_id;
     setMovingIssueIds(previous => new Set(previous).add(issue.id));
     try {
-      await api.issues.update(issue.id, { status_id: statusId });
+      await api.issues.update(issue.id, {
+        status_id: statusId,
+        ...(extra?.resolution ? { resolution: extra.resolution } : {}),
+      });
+      if (extra?.comment) {
+        await api.comments.create(issue.id, { body: extra.comment });
+      }
       await client.invalidateQueries({ queryKey: ["board-issues", user?.id, projectId] });
       toast(
         `${issue.identifier} moved to ${statuses.find(status => status.id === statusId)?.name ?? "the selected status"}`,
@@ -315,6 +352,19 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
         return next;
       });
     }
+  }
+
+  async function moveIssue(issue: Issue, statusId: string) {
+    if (!statusId || statusId === issue.status_id || movingIssueIds.has(issue.id)) return;
+    const targetStatus = statuses.find(status => status.id === statusId);
+    const isDoneTarget =
+      targetStatus &&
+      (targetStatus.category.toLowerCase() === "done" || targetStatus.name.toLowerCase() === "done");
+    if (promptOnDone && isDoneTarget && !issue.resolution) {
+      setPendingTransition({ issue, statusId, statusName: targetStatus.name });
+      return;
+    }
+    await commitIssueMove(issue, statusId);
   }
 
   const updateFilter = (key: string, value?: string) => {
@@ -538,58 +588,110 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
         <Link to="/docs" className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-accent">
           <FileText size={15} aria-hidden="true" /> Docs
         </Link>
-        {issues.length > 0 && (
-          <div className="inline-flex items-center gap-1">
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="gap-1 text-xs"
-              title="Export filtered issues as CSV"
-              onClick={() => {
-                const key = (currentProject?.project_key || "issues").toLowerCase();
-                downloadExport(issuesToCsv(issues), `${key}-issues.csv`, "text/csv;charset=utf-8");
-              }}
-            >
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              CSV
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="gap-1 text-xs"
-              title="Export filtered issues as JSON"
-              onClick={() => {
-                const key = (currentProject?.project_key || "issues").toLowerCase();
-                downloadExport(issuesToJson(issues), `${key}-issues.json`, "application/json;charset=utf-8");
-              }}
-            >
-              JSON
-            </Button>
-          </div>
-        )}
-        {view === "board" && <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+        <div {...displayMenu.container} className="relative sm:ml-auto">
           <Button
+            {...displayMenu.trigger}
             type="button"
             size="sm"
-            variant="outline"
-            onClick={toggleDensity}
-            aria-pressed={density === "compact"}
-            aria-label="Toggle board card density"
-            title={density === "compact" ? "Switch to comfortable cards" : "Switch to compact cards"}
+            variant={displayOpen ? "secondary" : "outline"}
+            onClick={() => setDisplayOpen((o) => !o)}
             className="gap-1.5"
           >
-            <Rows3 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{density === "compact" ? "Compact" : "Comfortable"}</span>
+            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Display</span>
           </Button>
-          <SelectBox aria-label="Group board by swimlane" value={groupBy} onChange={event => updateFilter("group", event.target.value === "none" ? undefined : event.target.value)}>
-            <option value="none">No swimlanes</option>
-            <option value="assignee">Swimlanes: Assignee</option>
-            <option value="priority">Swimlanes: Priority</option>
-            <option value="type">Swimlanes: Type</option>
-          </SelectBox>
-        </div>}
+          {displayOpen && (
+            <div
+              {...displayMenu.panel}
+              className="absolute right-0 z-40 mt-2 w-72 space-y-3 rounded-xl border border-border bg-card p-3.5 shadow-[var(--shadow-xl)]"
+            >
+              {view === "board" && (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-foreground">Card density</span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={toggleDensity}
+                      aria-pressed={density === "compact"}
+                      aria-label="Toggle board card density"
+                      className="h-7 gap-1.5 px-2.5 text-xs"
+                    >
+                      <Rows3 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{density === "compact" ? "Compact" : "Comfortable"}</span>
+                    </Button>
+                  </div>
+                  <div className="space-y-1">
+                    <label htmlFor="board-swimlane-select" className="block text-xs font-medium text-foreground">
+                      Swimlanes
+                    </label>
+                    <SelectBox
+                      id="board-swimlane-select"
+                      fullWidth
+                      aria-label="Group board by swimlane"
+                      value={groupBy}
+                      onChange={event => updateFilter("group", event.target.value === "none" ? undefined : event.target.value)}
+                    >
+                      <option value="none">No swimlanes</option>
+                      <option value="assignee">Swimlanes: Assignee</option>
+                      <option value="priority">Swimlanes: Priority</option>
+                      <option value="type">Swimlanes: Type</option>
+                    </SelectBox>
+                  </div>
+                </>
+              )}
+              {canEdit && (
+                <label className="flex cursor-pointer items-center justify-between gap-2 text-xs text-foreground">
+                  <span>Prompt for resolution on Done</span>
+                  <input
+                    type="checkbox"
+                    checked={promptOnDone}
+                    onChange={togglePromptOnDone}
+                    className="h-4 w-4 accent-primary"
+                  />
+                </label>
+              )}
+              {issues.length > 0 && (
+                <div className="border-t border-border/70 pt-2.5">
+                  <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Export filtered ({issues.length})
+                  </p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-8 gap-1.5 text-xs"
+                      onClick={() => {
+                        const key = (currentProject?.project_key || "issues").toLowerCase();
+                        downloadExport(issuesToCsv(issues), `${key}-issues.csv`, "text/csv;charset=utf-8");
+                        setDisplayOpen(false);
+                      }}
+                    >
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      CSV
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-8 gap-1.5 text-xs"
+                      onClick={() => {
+                        const key = (currentProject?.project_key || "issues").toLowerCase();
+                        downloadExport(issuesToJson(issues), `${key}-issues.json`, "application/json;charset=utf-8");
+                        setDisplayOpen(false);
+                      }}
+                    >
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      JSON
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </nav>
 
       {/* Filter Bar */}
@@ -922,6 +1024,27 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
             Clear
           </Button>
         </div>
+      )}
+      {pendingTransition && (
+        <TransitionPromptModal
+          isOpen={true}
+          issue={pendingTransition.issue}
+          targetStatusName={pendingTransition.statusName}
+          busy={transitionBusy}
+          onCancel={() => setPendingTransition(null)}
+          onConfirm={async ({ resolution, comment }) => {
+            setTransitionBusy(true);
+            try {
+              await commitIssueMove(pendingTransition.issue, pendingTransition.statusId, {
+                resolution,
+                comment: comment || undefined,
+              });
+              setPendingTransition(null);
+            } finally {
+              setTransitionBusy(false);
+            }
+          }}
+        />
       )}
     </div>
   );

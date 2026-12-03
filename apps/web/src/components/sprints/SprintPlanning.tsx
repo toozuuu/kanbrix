@@ -175,7 +175,15 @@ export function SprintPlanning({
     return (
       <div
         key={issue.id}
+        role="button"
+        tabIndex={0}
         onClick={() => onIssueClick(issue)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onIssueClick(issue);
+          }
+        }}
         className="motion-issue-row group flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-background/60 px-3.5 py-2.5 text-xs transition-all hover:border-primary/45 hover:bg-accent/35 cursor-pointer"
       >
         <div className="min-w-0 flex-1 space-y-1">
@@ -232,7 +240,7 @@ export function SprintPlanning({
           )}
 
           {mode === "backlog" && assignableSprints.length > 0 && (
-            <div onClick={(e) => e.stopPropagation()} className="w-44 max-w-full">
+            <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} className="w-44 max-w-full">
               <SelectBox
                 fullWidth
                 aria-label={`Move ${issue.title} to sprint`}

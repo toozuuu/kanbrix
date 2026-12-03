@@ -47,7 +47,20 @@ function DocMentionNavigate({ children, className }: { children: ReactNode; clas
     navigate(href);
   }
   return (
-    <div onClick={openDocMention} className={className}>
+    <div
+      onClick={openDocMention}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          const link = (event.target as HTMLElement).closest<HTMLAnchorElement>("a[data-doc-id]");
+          const href = link?.getAttribute("href");
+          if (href?.startsWith("/docs?")) {
+            event.preventDefault();
+            navigate(href);
+          }
+        }
+      }}
+      className={className}
+    >
       {children}
     </div>
   );

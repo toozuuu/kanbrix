@@ -19,7 +19,7 @@
         "noStaticElementInteractions": "warn",
         "useAriaPropsSupportedByRole": "warn",
         "useButtonType": "error",
-        "useKeyWithClickEvents": "warn",
+        "useKeyWithClickEvents": "error",
         "useMediaCaption": "warn",
         "useSemanticElements": "warn"
       },

@@ -29,7 +29,7 @@ import { formatIssueForAgent } from "../../lib/agentContext";
 import { issuePath } from "../../lib/issueLinks";
 import { useToast } from "../ui/Toast";
 import { cn, formatDate, formatRelativeTime } from "../../lib/utils";
-import { ArrowRightLeft, Copy, Eye, Link2, Lock, Pencil, Sparkles, ThumbsUp, Trash2, UserRound } from "lucide-react";
+import { ArrowRightLeft, Copy, Eye, Link2, Lock, Maximize2, PanelRight, Pencil, Sparkles, ThumbsUp, Trash2, UserRound } from "lucide-react";
 
 const RESOLUTION_OPTIONS = ["Fixed", "Won't Do", "Duplicate", "Cannot Reproduce", "Done"] as const;
 const SECURITY_LEVELS: Array<{ value: "workspace" | "members" | "admins"; label: string }> = [
@@ -202,6 +202,24 @@ export function IssueDetailModal({
   const [saveError, setSaveError] = useState("");
   const [descriptionDraft, setDescriptionDraft] = useState<string | null>(null);
   const [descriptionError, setDescriptionError] = useState("");
+  const [layoutMode, setLayoutMode] = useState<"modal" | "drawer">(() => {
+    try {
+      return localStorage.getItem("kanbrix-issue-layout") === "drawer" ? "drawer" : "modal";
+    } catch {
+      return "modal";
+    }
+  });
+  const toggleLayoutMode = () => {
+    setLayoutMode((prev) => {
+      const next = prev === "drawer" ? "modal" : "drawer";
+      try {
+        localStorage.setItem("kanbrix-issue-layout", next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
   const { toast } = useToast();
   const draft = editor?.draft;
   const hasLinkedComment = !!linkedCommentId && comments.some(comment => comment.id === linkedCommentId);
@@ -539,6 +557,18 @@ export function IssueDetailModal({
       title={issue.identifier}
       description={issue.project_key}
       maxWidth="issue"
+      variant={layoutMode}
+      headerActions={
+        <button
+          type="button"
+          onClick={toggleLayoutMode}
+          aria-label={layoutMode === "drawer" ? "Switch to centered modal" : "Switch to side drawer"}
+          title={layoutMode === "drawer" ? "Switch to centered modal" : "Switch to side drawer"}
+          className="rounded-full bg-secondary p-2 text-muted-foreground transition-all duration-200 hover:bg-accent hover:text-foreground"
+        >
+          {layoutMode === "drawer" ? <Maximize2 className="h-4 w-4" aria-hidden="true" /> : <PanelRight className="h-4 w-4" aria-hidden="true" />}
+        </button>
+      }
     >
       <form className="space-y-5" onSubmit={handleSave}>
         <fieldset disabled={isUpdating} className="min-w-0 space-y-5">

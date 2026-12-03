@@ -11,6 +11,8 @@ export interface ModalProps {
   description?: string;
   children: React.ReactNode;
   maxWidth?: "sm" | "md" | "lg" | "xl" | "2xl" | "issue";
+  variant?: "modal" | "drawer";
+  headerActions?: React.ReactNode;
 }
 
 function datePickerOpen() {
@@ -25,6 +27,8 @@ export function Modal({
   description,
   children,
   maxWidth = "md",
+  variant = "modal",
+  headerActions,
 }: ModalProps) {
   const titleId = useId();
 
@@ -53,14 +57,18 @@ export function Modal({
         if (event.target === event.currentTarget) onClose();
       }}
       className={cn(
-        // inset + margin auto centers without transform, so nested fixed overlays
-        // (date picker) stay viewport-relative and the dialog does not jump.
-        "fixed inset-0 z-50 m-auto h-fit max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-[var(--modal-radius)] border border-border/80 bg-card text-foreground shadow-[var(--shadow-2xl)] focus:outline-none backdrop:bg-black/50 backdrop:backdrop-blur-sm motion-dialog",
-        maxWidths[maxWidth],
+        variant === "drawer"
+          ? "fixed inset-y-0 left-auto right-0 z-50 m-0 h-dvh max-h-dvh w-full max-w-3xl overflow-y-auto rounded-none border-l border-border/80 bg-card text-foreground shadow-[var(--shadow-2xl)] focus:outline-none backdrop:bg-black/35 motion-dialog"
+          : cn(
+              // inset + margin auto centers without transform, so nested fixed overlays
+              // (date picker) stay viewport-relative and the dialog does not jump.
+              "fixed inset-0 z-50 m-auto h-fit max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-[var(--modal-radius)] border border-border/80 bg-card text-foreground shadow-[var(--shadow-2xl)] focus:outline-none backdrop:bg-black/50 backdrop:backdrop-blur-sm motion-dialog",
+              maxWidths[maxWidth],
+            ),
       )}
     >
       <div className="p-5 sm:p-7">
-        <div className="flex items-start justify-between border-b border-border/70 pb-4">
+        <div className="flex items-start justify-between gap-2 border-b border-border/70 pb-4">
           <div>
             <h2 id={titleId} className="text-lg font-semibold tracking-tight text-foreground">
               {title}
@@ -69,14 +77,17 @@ export function Modal({
               <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
             )}
           </div>
-          <button
-            type="button"
-            aria-label="Close dialog"
-            onClick={onClose}
-            className="rounded-full bg-secondary p-2 text-muted-foreground transition-all duration-200 hover:scale-105 hover:bg-accent hover:text-foreground"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            {headerActions}
+            <button
+              type="button"
+              aria-label="Close dialog"
+              onClick={onClose}
+              className="rounded-full bg-secondary p-2 text-muted-foreground transition-all duration-200 hover:scale-105 hover:bg-accent hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         <div className="mt-4">{children}</div>
