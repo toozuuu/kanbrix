@@ -171,7 +171,11 @@ def check_grouped_board_pagination(page, api, base):
     page.get_by_label("Active project").select_option(project["id"])
     group = page.get_by_role("combobox", name="Group board by swimlane")
     if not group.is_visible():
-        page.get_by_text(re.compile(r"^(Advanced|More) filters$", re.I)).click()
+        display = page.get_by_role("button", name="Display")
+        if display.is_visible():
+            display.click()
+        else:
+            page.get_by_text(re.compile(r"^(Advanced|More) filters$", re.I)).click()
     group.select_option("assignee")
     more = page.get_by_role("button", name=f"Load more {status['name']} issues")
     last = page.get_by_role("button", name=re.compile(r"\bPAGE-52\b")).filter(has_text="Grouped ticket 52")
