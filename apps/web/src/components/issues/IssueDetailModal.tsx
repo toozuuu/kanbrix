@@ -573,8 +573,8 @@ export function IssueDetailModal({
       <form className="space-y-5" onSubmit={handleSave}>
         <fieldset disabled={isUpdating} className="min-w-0 space-y-5">
           <header className="space-y-3">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0 flex-1 space-y-2">
+            <div className={cn("flex flex-wrap items-start justify-between gap-3", layoutMode === "drawer" && "flex-col")}>
+              <div className={cn("space-y-2", layoutMode === "drawer" ? "w-full min-w-0" : "min-w-[16rem] flex-1")}>
                 {draft ? (
                   <label className="block space-y-1.5">
                     <span className="text-xs font-medium text-muted-foreground">{"Title"}</span>
@@ -621,7 +621,7 @@ export function IssueDetailModal({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-end gap-1.5">
+              <div className={cn("flex flex-wrap items-center gap-1.5", layoutMode === "drawer" ? "justify-start" : "justify-end")}>
                 {interactions.data && (
                   <>
                     <Button

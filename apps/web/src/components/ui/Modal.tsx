@@ -58,7 +58,7 @@ export function Modal({
       }}
       className={cn(
         variant === "drawer"
-          ? "fixed inset-y-0 left-auto right-0 z-50 m-0 h-dvh max-h-dvh w-full max-w-3xl overflow-y-auto rounded-none border-l border-border/80 bg-card text-foreground shadow-[var(--shadow-2xl)] focus:outline-none backdrop:bg-black/35 motion-dialog"
+          ? "fixed inset-y-0 left-auto right-0 z-50 m-0 h-dvh max-h-dvh w-full max-w-4xl overflow-y-auto rounded-none border-l border-border/80 bg-card text-foreground shadow-[var(--shadow-2xl)] focus:outline-none backdrop:bg-black/35 motion-dialog"
           : cn(
               // inset + margin auto centers without transform, so nested fixed overlays
               // (date picker) stay viewport-relative and the dialog does not jump.
