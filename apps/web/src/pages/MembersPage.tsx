@@ -11,7 +11,7 @@ import { ConfirmModal } from "../components/ui/ConfirmModal";
 import { Input } from "../components/ui/Input";
 import { Avatar } from "../components/ui/Avatar";
 import { useToast } from "../components/ui/Toast";
-import { formatDate } from "../lib/utils";
+import { copyTextToClipboard, formatDate } from "../lib/utils";
 import { UserPlus, Shield, UserMinus, Crown } from "lucide-react";
 import type { WorkspaceMember } from "../types";
 
@@ -266,10 +266,9 @@ export function MembersPage() {
             <div className="flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" onClick={closeInvite}>Done</Button>
                 <Button type="button" onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(invitation.link);
+                  if (await copyTextToClipboard(invitation.link)) {
                     toast("Invitation link copied.", "success");
-                  } catch {
+                  } else {
                     toast("Select the invitation link and copy it manually.", "error");
                   }
                 }}>Copy link</Button>

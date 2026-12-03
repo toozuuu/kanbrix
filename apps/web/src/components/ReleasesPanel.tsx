@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Copy, FileText, Plus, Rocket, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
+import { copyTextToClipboard } from "../lib/utils";
 import type { Release, ReleaseNotes } from "../types";
 import { Button } from "./ui/Button";
 import { DateField } from "./ui/DateField";
@@ -103,10 +104,9 @@ export function ReleasesPanel({ projectId }: ReleasesPanelProps) {
   }
 
   async function copyNotes(markdown: string) {
-    try {
-      await navigator.clipboard.writeText(markdown);
+    if (await copyTextToClipboard(markdown)) {
       toast("Release notes copied to clipboard", "success");
-    } catch {
+    } else {
       toast("Could not copy to clipboard", "error");
     }
   }

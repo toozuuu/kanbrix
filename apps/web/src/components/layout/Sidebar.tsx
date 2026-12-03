@@ -55,7 +55,7 @@ export function Sidebar({ collapsed, onCollapsedChange }: {
         className="fixed inset-x-0 bottom-0 top-14 z-20 bg-black/35 md:hidden" />}
       <aside aria-label="Workspace sidebar"
         onKeyDown={event => { if (event.key === "Escape") closeMobileNavigation(); }}
-        className={cn("motion-rail absolute inset-y-0 left-0 z-30 flex flex-col border-r border-border/75 bg-[hsl(var(--nav-surface))] md:w-[var(--sidebar-width)]",
+        className={cn("workspace-sidebar motion-rail absolute inset-y-0 left-0 z-30 flex flex-col border-r border-border/75 bg-[hsl(var(--nav-surface))] md:w-[var(--sidebar-width)]",
           collapsed ? "w-14" : "w-64 max-w-[90vw] shadow-xl md:shadow-none")}>
         <div className={cn("flex items-center gap-2 border-b border-border p-2", collapsed && "justify-center")}>
           {!collapsed && <div className="min-w-0 flex-1"><WorkspaceSwitcher /></div>}

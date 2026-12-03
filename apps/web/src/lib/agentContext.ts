@@ -31,9 +31,21 @@ export function formatIssueForAgent({
   if (sprintName) meta.push(`- **Sprint**: ${sprintName}`);
   if (issue.story_points != null) meta.push(`- **Story Points**: ${issue.story_points}`);
   if (issue.due_date) meta.push(`- **Due Date**: ${issue.due_date.slice(0, 10)}`);
+  if (issue.resolution) meta.push(`- **Resolution**: ${issue.resolution}`);
+  if ((issue.subtask_count ?? 0) > 0) {
+    meta.push(`- **Subtasks**: ${issue.subtask_done_count ?? 0}/${issue.subtask_count} done`);
+  }
   if (issue.labels?.length) {
     meta.push(`- **Labels**: ${issue.labels.map(l => l.name).join(", ")}`);
   }
+  const key = issue.identifier.replace(/[^A-Za-z0-9-]/g, "-");
+  const slug = issue.title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48)
+    .replace(/-+$/g, "");
+  meta.push(`- **Suggested Branch**: \`feature/${key}${slug ? `-${slug}` : ""}\``);
   if (issueUrl) meta.push(`- **Link**: ${issueUrl}`);
 
   lines.push(...meta);

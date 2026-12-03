@@ -2,8 +2,9 @@ import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Copy, GitBranch, GitCommit, Plug, Settings2, Terminal, Zap, type LucideIcon } from "lucide-react";
 import { api } from "../../lib/api";
+import { formatIssueForAgent } from "../../lib/agentContext";
 import { issuePath } from "../../lib/issueLinks";
-import { formatRelativeTime } from "../../lib/utils";
+import { copyTextToClipboard, formatRelativeTime } from "../../lib/utils";
 import type { Issue } from "../../types";
 import { Button } from "../ui/Button";
 import { ProjectSpinner } from "../ui/ProjectSpinner";
@@ -43,10 +44,9 @@ export function IssueDevelopment({ issue, canManageIntegrations, onConnectCoding
   const commit = `git commit -m "${key}${subject ? `: ${subject}` : ""}"`;
 
   async function copy(value: string) {
-    try {
-      await navigator.clipboard.writeText(value);
+    if (await copyTextToClipboard(value)) {
       toast("Copied to clipboard", "success");
-    } catch {
+    } else {
       toast("Could not copy to clipboard", "error");
     }
   }
@@ -64,8 +64,13 @@ export function IssueDevelopment({ issue, canManageIntegrations, onConnectCoding
           <Plug className="size-4" aria-hidden="true" /> Connect a coding tool
         </Button>}
         <Button type="button" size="sm" variant="ghost" className="gap-2 text-primary"
-          onClick={() => void copy(`${issue.identifier} ${issue.title}\n${new URL(issuePath(issue.id), window.location.origin).href}`)}>
-          <Terminal className="size-4" aria-hidden="true" /> Copy ticket for a coding tool
+          onClick={() => void copy(formatIssueForAgent({
+            issue,
+            statusName: issue.status_name,
+            assigneeName: issue.assignee_name ?? undefined,
+            issueUrl: new URL(issuePath(issue.id), window.location.origin).href,
+          }))}>
+          <Terminal className="size-4" aria-hidden="true" /> Copy AI context bundle
         </Button>
         {([
           { key: "branch", label: "Create branch", icon: GitBranch },

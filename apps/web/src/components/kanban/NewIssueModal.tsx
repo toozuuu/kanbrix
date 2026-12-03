@@ -15,7 +15,9 @@ import { MarkdownEditor } from "../MarkdownEditor";
 import { Button } from "../ui/Button";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { api } from "../../lib/api";
-import { IssueStatus, IssueType, IssuePriority } from "../../types";
+import { findSimilarIssues } from "../../lib/duplicateMatch";
+import { issuePath } from "../../lib/issueLinks";
+import { Issue, IssueStatus, IssueType, IssuePriority } from "../../types";
 import { useToast } from "../ui/Toast";
 
 type DraftSubtask = {
@@ -126,6 +128,32 @@ export function NewIssueModal({
         : Array.isArray(value) && value.length > 0;
     });
   const canQueueLink = draftLinkTarget.trim().length > 0;
+
+  const cachedProjectIssues = React.useMemo(() => {
+    if (!isOpen || !currentProject) return [];
+    const seen = new Map<string, Issue>();
+    for (const prefix of ["board-issues", "dashboard-issues"]) {
+      const entries = queryClient.getQueriesData<unknown>({ queryKey: [prefix] });
+      for (const [, data] of entries) {
+        const list: Issue[] = Array.isArray(data)
+          ? data
+          : data && typeof data === "object" && "issues" in data && Array.isArray((data as { issues: unknown }).issues)
+            ? (data as { issues: Issue[] }).issues
+            : [];
+        for (const item of list) {
+          if (item && typeof item.id === "string" && item.project_id === currentProject.id) {
+            seen.set(item.id, item);
+          }
+        }
+      }
+    }
+    return Array.from(seen.values());
+  }, [isOpen, currentProject, queryClient]);
+
+  const similarIssues = React.useMemo(
+    () => findSimilarIssues(title, cachedProjectIssues, 3),
+    [title, cachedProjectIssues],
+  );
 
   React.useEffect(() => {
     setValues({});
@@ -391,6 +419,33 @@ export function NewIssueModal({
           onChange={(e) => setTitle(e.target.value)}
           required
         />
+        {similarIssues.length > 0 && (
+          <div
+            role="status"
+            className="rounded-lg border border-warning/35 bg-warning/10 px-3 py-2 text-xs"
+          >
+            <p className="font-semibold text-warning">Possible duplicate issues:</p>
+            <ul className="mt-1 space-y-1">
+              {similarIssues.map((match) => (
+                <li key={match.id} className="flex items-center justify-between gap-2">
+                  <Link
+                    to={issuePath(match.id)}
+                    onClick={onClose}
+                    className="min-w-0 truncate text-foreground hover:text-primary hover:underline"
+                  >
+                    <span className="mr-1.5 font-mono text-muted-foreground">{match.identifier}</span>
+                    {match.title}
+                  </Link>
+                  {match.status_name && (
+                    <span className="shrink-0 rounded bg-background/80 px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                      {match.status_name}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <MarkdownEditor
           label="Description (optional)"

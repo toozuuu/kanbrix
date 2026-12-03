@@ -35,6 +35,7 @@ interface KanbanColumnProps {
   selectedIssueIds?: ReadonlySet<string>;
   onToggleSelect?: (issueId: string) => void;
   density?: BoardDensity;
+  highlightAssigneeId?: string | null;
 }
 
 const ticketsBeforeScrolling = 20;
@@ -53,6 +54,7 @@ export function KanbanColumn({
   selectedIssueIds,
   onToggleSelect,
   density = "comfortable",
+  highlightAssigneeId,
 }: KanbanColumnProps) {
   const configuration = useConfiguration().data?.configuration;
   const { setNodeRef, isOver } = useDroppable({
@@ -205,6 +207,10 @@ export function KanbanColumn({
                   selected={selectedIssueIds?.has(issue.id)}
                   onToggleSelect={onToggleSelect}
                   density={density}
+                  dimmed={Boolean(
+                    highlightAssigneeId &&
+                    (issue.assignee_id ?? "__unassigned__") !== highlightAssigneeId,
+                  )}
                 />
               </div>
             ))}

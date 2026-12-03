@@ -7,6 +7,7 @@ import {
   GitBranch, List, RotateCcw, Server, Share2, SlidersHorizontal, Terminal,
 } from "lucide-react";
 import { useDocumentMeta } from "../lib/useDocumentMeta";
+import { copyTextToClipboard } from "../lib/utils";
 import { version as featuredVersion } from "../../package.json";
 import "./landing.css";
 
@@ -191,21 +192,17 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
     const url = new URL("/", window.location.origin);
     url.searchParams.set("demo", positions.join(""));
     url.hash = "demo";
-    try {
-      await navigator.clipboard.writeText(url.href);
+    if (await copyTextToClipboard(url.href)) {
       setNotice("Board link copied.");
-    } catch {
+    } else {
       setShareUrl(url.href);
       setNotice("Select and copy your board link.");
     }
   }
   async function copyQuickstart() {
-    try {
-      await navigator.clipboard.writeText(dockerQuickstart);
+    if (await copyTextToClipboard(dockerQuickstart)) {
       setCopiedCmd(true);
       setTimeout(() => setCopiedCmd(false), 1800);
-    } catch {
-      // ignore clipboard errors
     }
   }
 

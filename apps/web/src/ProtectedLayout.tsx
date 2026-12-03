@@ -10,6 +10,7 @@ import { useAuth } from "./context/AuthContext";
 import { ProjectScope, useWorkspace } from "./context/WorkspaceContext";
 import { Sidebar } from "./components/layout/Sidebar";
 import { Header } from "./components/layout/Header";
+import { OfflineBanner } from "./components/layout/OfflineBanner";
 import { ProjectSpinner } from "./components/ui/ProjectSpinner";
 import type { Issue, Project } from "./types";
 
@@ -248,6 +249,7 @@ export default function ProtectedLayout() {
           onOpenKeyboardShortcuts={() => setIsKeyboardShortcutsOpen(true)}
           onOpenMcpConnect={() => setIsMcpConnectOpen(true)}
         />
+        <OfflineBanner />
       <div className="flex flex-1 min-h-0 overflow-hidden">
         <Sidebar collapsed={sidebarCollapsed} onCollapsedChange={changeSidebarCollapsed} />
         <main id="workspace-content" tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto overscroll-y-contain px-4 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-6 [scrollbar-gutter:stable]">

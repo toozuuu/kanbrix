@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../context/AuthContext";
 import { useConfiguration } from "../context/useConfiguration";
 import { api, request } from "../lib/api";
+import { copyTextToClipboard } from "../lib/utils";
 import { useMemo, useState } from "react";
 import { Copy, ShieldCheck } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
@@ -238,10 +239,9 @@ function TwoFactorCard({ userId }: { userId: string }) {
   const remaining = statusQuery.data?.recovery_codes_remaining ?? 0;
 
   async function copyText(value: string, label: string) {
-    try {
-      await navigator.clipboard.writeText(value);
+    if (await copyTextToClipboard(value)) {
       toast(`${label} copied`, "success");
-    } catch {
+    } else {
       toast("Could not copy to clipboard", "error");
     }
   }

@@ -3,6 +3,7 @@ import { Check, Copy, Plug, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
+import { copyTextToClipboard } from "../lib/utils";
 import { ConfirmAction } from "./ui/ActionDialogs";
 import { Button } from "./ui/Button";
 import { useToast } from "./ui/Toast";
@@ -42,12 +43,11 @@ export function ConnectedOAuthApps() {
   });
 
   async function copyMcpUrl() {
-    try {
-      await navigator.clipboard.writeText(mcpUrl);
+    if (await copyTextToClipboard(mcpUrl)) {
       setCopied(true);
       toast("MCP server URL copied", "success");
       window.setTimeout(() => setCopied(false), 1800);
-    } catch {
+    } else {
       toast("Could not copy MCP URL", "error");
     }
   }

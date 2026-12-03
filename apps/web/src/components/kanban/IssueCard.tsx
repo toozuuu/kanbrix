@@ -7,7 +7,7 @@ import { LabelBadge } from "../ui/LabelBadge";
 import { SelectBox } from "../ui/SelectBox";
 import { cn, copyTextToClipboard, formatDate, getPriorityColor } from "../../lib/utils";
 import { IssueTypeBadge } from "../issues/IssueTypeIcon";
-import { Calendar, Check, CheckCircle2, Copy, GripVertical, ListChecks, UserRound } from "lucide-react";
+import { Calendar, Check, CheckCircle2, Clock, Copy, GripVertical, ListChecks, UserRound } from "lucide-react";
 
 export type BoardDensity = "comfortable" | "compact";
 
@@ -22,6 +22,7 @@ interface IssueCardProps {
   selected?: boolean;
   onToggleSelect?: (issueId: string) => void;
   density?: BoardDensity;
+  dimmed?: boolean;
 }
 
 export function IssueStatusSelect({ issue, statuses, onMove, moving, compact = false }: {
@@ -57,6 +58,7 @@ export function IssueCard({
   selected = false,
   onToggleSelect,
   density = "comfortable",
+  dimmed = false,
 }: IssueCardProps) {
   const [copiedKey, setCopiedKey] = useState(false);
   const compact = density === "compact";
@@ -108,6 +110,13 @@ export function IssueCard({
     return "normal" as const;
   })();
 
+  const agingDays = (() => {
+    if (issue.status_category !== "Active" || !issue.updated_at) return 0;
+    const updated = new Date(issue.updated_at).getTime();
+    if (Number.isNaN(updated)) return 0;
+    return Math.floor((Date.now() - updated) / 86_400_000);
+  })();
+
   const issueSummary = <>
     <span className="board-card-key block">{issue.identifier}</span>
     <span className={cn("board-card-title break-words text-foreground", compact ? "mt-0.5 line-clamp-2 text-[13px]" : "mt-1 line-clamp-3")}>{issue.title}</span>
@@ -127,6 +136,7 @@ export function IssueCard({
         priorityAccent,
         canDrag && "cursor-grab active:cursor-grabbing",
         selected && "border-primary ring-2 ring-primary/30 bg-primary/[0.03]",
+        dimmed && !isOverlay && "opacity-30 transition-opacity",
         isDragging && "opacity-30 border-dashed border-primary",
         isOverlay && "rotate-2 scale-105 shadow-2xl border-primary ring-2 ring-primary/20 z-50"
       )}
@@ -229,6 +239,21 @@ export function IssueCard({
           </span>
         )}
         <div className="ml-auto flex items-center gap-1.5">
+          {agingDays >= 4 && (
+            <span
+              data-aging-wip={agingDays >= 8 ? "critical" : "warning"}
+              className={cn(
+                "inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold",
+                agingDays >= 8
+                  ? "bg-destructive/12 text-destructive ring-1 ring-destructive/25"
+                  : "bg-warning/15 text-warning ring-1 ring-warning/25",
+              )}
+              title={`Aging WIP: no updates for ${agingDays} days`}
+            >
+              <Clock size={11} aria-hidden="true" />
+              {agingDays}d
+            </span>
+          )}
           {!compact && (issue.subtask_count ?? 0) > 0 && (
             <span
               className={cn(

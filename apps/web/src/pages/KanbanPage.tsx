@@ -14,6 +14,7 @@ import { useWorkspace } from "../context/WorkspaceContext";
 import { api } from "../lib/api";
 import { Issue, ProjectBoard } from "../types";
 import { KanbanBoard } from "../components/kanban/KanbanBoard";
+import { buildStandupParticipants, StandupBar } from "../components/kanban/StandupBar";
 import { BoardSummary } from "../components/kanban/BoardSummary";
 import { BoardSwitcher } from "../components/kanban/BoardSwitcher";
 import { IssueList } from "../components/kanban/IssueList";
@@ -26,10 +27,11 @@ import { Button } from "../components/ui/Button";
 import { Avatar } from "../components/ui/Avatar";
 import { BoardSkeleton } from "../components/ui/Skeleton";
 import { useToast } from "../components/ui/Toast";
-import { Plus, Kanban as KanbanIcon, List, ListTree, LayoutDashboard, Bookmark, X, BarChart3, FileText, CheckSquare, Archive, Calendar, CalendarRange, Download, Rows3, SlidersHorizontal } from "lucide-react";
+import { Plus, Kanban as KanbanIcon, List, ListTree, LayoutDashboard, Bookmark, X, BarChart3, FileText, CheckSquare, Archive, Calendar, CalendarRange, Download, Rows3, SlidersHorizontal, Users, Share2 } from "lucide-react";
 import { editBoardColumn } from "../lib/publishProjectWorkflow";
 import { matchesIssueQuery, parseIssueQuery, removeQueryToken } from "../lib/queryFilter";
 import { downloadExport, issuesToCsv, issuesToJson } from "../lib/issueExport";
+import { copyTextToClipboard } from "../lib/utils";
 
 interface KanbanPageProps {
   onIssueClick: (issue: Issue) => void;
@@ -122,6 +124,8 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
   const [columnBusy, setColumnBusy] = useState(false);
   const [bulkMode, setBulkMode] = useState(false);
   const [selectedIssueIds, setSelectedIssueIds] = useState<Set<string>>(new Set());
+  const [standupMode, setStandupMode] = useState(false);
+  const [standupAssigneeId, setStandupAssigneeId] = useState<string | null>(null);
   const [displayOpen, setDisplayOpen] = useState(false);
   const displayMenu = useDropdownDisclosure(displayOpen, setDisplayOpen);
   const [promptOnDone, setPromptOnDone] = useState<boolean>(() => {
@@ -588,7 +592,27 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
         <Link to="/docs" className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-accent">
           <FileText size={15} aria-hidden="true" /> Docs
         </Link>
-        <div {...displayMenu.container} className="relative sm:ml-auto">
+        <div className="flex items-center gap-2 sm:ml-auto">
+          {view === "board" && (
+            <Button
+              type="button"
+              size="sm"
+              variant={standupMode ? "secondary" : "outline"}
+              aria-pressed={standupMode}
+              onClick={() => {
+                setStandupMode((on) => {
+                  const next = !on;
+                  if (!next) setStandupAssigneeId(null);
+                  return next;
+                });
+              }}
+              className="gap-1.5"
+            >
+              <Users className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Standup</span>
+            </Button>
+          )}
+        <div {...displayMenu.container} className="relative">
           <Button
             {...displayMenu.trigger}
             type="button"
@@ -652,6 +676,25 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
                   />
                 </label>
               )}
+              <div className="border-t border-border/70 pt-2.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 w-full justify-center gap-1.5 text-xs"
+                  onClick={async () => {
+                    if (await copyTextToClipboard(window.location.href)) {
+                      toast("Shareable view link copied", "success");
+                    } else {
+                      toast("Could not copy view link", "error");
+                    }
+                    setDisplayOpen(false);
+                  }}
+                >
+                  <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Copy shareable view link
+                </Button>
+              </div>
               {issues.length > 0 && (
                 <div className="border-t border-border/70 pt-2.5">
                   <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -691,6 +734,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
               )}
             </div>
           )}
+        </div>
         </div>
       </nav>
 
@@ -812,6 +856,17 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
           </span>
         ))}
       </div>}
+      {standupMode && view === "board" && (
+        <StandupBar
+          participants={buildStandupParticipants(issues)}
+          activeId={standupAssigneeId}
+          onSelect={setStandupAssigneeId}
+          onClose={() => {
+            setStandupMode(false);
+            setStandupAssigneeId(null);
+          }}
+        />
+      )}
       {/* Kanban Board Canvas */}
       <div className="relative">
         {queries.some(q => q.isFetching && !q.isPending) && (
@@ -880,6 +935,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
           selectedIssueIds={selectedIssueIds}
           onToggleSelect={toggleSelectIssue}
           density={density}
+          highlightAssigneeId={standupMode ? standupAssigneeId : null}
         /> : (
           <div className="space-y-6">
             {Array.from(
@@ -921,6 +977,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
                   selectedIssueIds={selectedIssueIds}
                   onToggleSelect={toggleSelectIssue}
                   density={density}
+                  highlightAssigneeId={standupMode ? standupAssigneeId : null}
                 />
               </div>
             ))}

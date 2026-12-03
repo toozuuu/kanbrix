@@ -4,6 +4,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { copyTextToClipboard } from "../lib/utils";
 import {
   ArrowRightLeft,
   BookOpen,
@@ -262,10 +263,9 @@ export function ProjectDocsPage() {
   const handleCopyLink = async () => {
     if (!activeDoc) return;
     const shareUrl = new URL(projectDocPath(activeDoc.project_id, activeDoc.id), window.location.origin).href;
-    try {
-      await navigator.clipboard.writeText(shareUrl);
+    if (await copyTextToClipboard(shareUrl)) {
       toast("Page link copied", "success");
-    } catch {
+    } else {
       toast("Could not copy page link", "error");
     }
   };

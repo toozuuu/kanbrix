@@ -6,13 +6,15 @@ import {
   pointerWithin,
   type CollisionDetection,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   useSensor,
   useSensors,
   DragStartEvent,
   DragEndEvent,
 } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Issue, IssueStatus } from "../../types";
 import { KanbanColumn } from "./KanbanColumn";
 import { IssueCard, type BoardDensity } from "./IssueCard";
@@ -40,6 +42,7 @@ interface KanbanBoardProps {
   selectedIssueIds?: ReadonlySet<string>;
   onToggleSelect?: (issueId: string) => void;
   density?: BoardDensity;
+  highlightAssigneeId?: string | null;
 }
 
 export function KanbanBoard({
@@ -58,11 +61,13 @@ export function KanbanBoard({
   selectedIssueIds,
   onToggleSelect,
   density = "comfortable",
+  highlightAssigneeId,
 }: KanbanBoardProps) {
   const [issues, setIssues] = useState<Issue[]>(initialIssues);
   const [activeIssue, setActiveIssue] = useState<Issue | null>(null);
   const [canPan, setCanPan] = useState(false);
   const [isPanning, setIsPanning] = useState(false);
+  const [scrollEdges, setScrollEdges] = useState({ left: false, right: false });
   const scrollRef = useRef<HTMLDivElement>(null);
   const panCleanupRef = useRef<(() => void) | null>(null);
   const inFlightMovesRef = useRef(new Map<string, Issue>());
@@ -76,16 +81,31 @@ export function KanbanBoard({
     setIssues(initialIssues.map((item) => inFlightMovesRef.current.get(item.id) ?? item));
   }, [initialIssues]);
 
+  const updateScrollState = React.useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    setCanPan(maxScroll > 1);
+    setScrollEdges((prev) => {
+      const left = el.scrollLeft > 4;
+      const right = maxScroll - el.scrollLeft > 4;
+      return prev.left === left && prev.right === right ? prev : { left, right };
+    });
+  }, []);
+
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const updateCanPan = () => setCanPan(el.scrollWidth > el.clientWidth);
-    updateCanPan();
+    updateScrollState();
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(updateCanPan);
+    const observer = new ResizeObserver(updateScrollState);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [statuses.length, issues.length]);
+  }, [statuses.length, issues.length, updateScrollState]);
+
+  const scrollBoardBy = (delta: number) => {
+    scrollRef.current?.scrollBy({ left: delta, behavior: "smooth" });
+  };
 
   useEffect(() => () => panCleanupRef.current?.(), []);
 
@@ -132,9 +152,15 @@ export function KanbanBoard({
   };
 
   const sensors = useSensors(
-    useSensor(PointerSensor, {
+    useSensor(MouseSensor, {
       activationConstraint: {
         distance: 4, // 4px drag before activating prevents accidental drags on click
+      },
+    }),
+    useSensor(TouchSensor, {
+      activationConstraint: {
+        delay: 200, // Press-and-hold on touch devices lets Safari/Firefox scroll naturally
+        tolerance: 6,
       },
     }),
     useSensor(KeyboardSensor, {
@@ -200,6 +226,29 @@ export function KanbanBoard({
       });
       inFlightMovesRef.current.delete(issue.id);
       onRefresh();
+      if (previousIssue.status_id !== currentStatusId) {
+        toast(`Moved ${issue.identifier} to ${status.name}`, "info", {
+          actionLabel: "Undo",
+          onAction: () => {
+            inFlightMovesRef.current.set(issue.id, previousIssue);
+            setIssues((prev) => prev.map((item) => (item.id === issue.id ? previousIssue : item)));
+            void api.issues
+              .reorder(issue.id, {
+                status_id: previousIssue.status_id,
+                position: previousIssue.position,
+              })
+              .then(() => {
+                inFlightMovesRef.current.delete(issue.id);
+                onRefresh();
+              })
+              .catch((err) => {
+                inFlightMovesRef.current.delete(issue.id);
+                toast(err instanceof Error ? err.message : "Could not undo move.", "error");
+                onRefresh();
+              });
+          },
+        });
+      }
     } catch (error) {
       inFlightMovesRef.current.delete(issue.id);
       setIssues((prev) => prev.map((item) => (item.id === issue.id ? previousIssue : item)));
@@ -221,9 +270,43 @@ export function KanbanBoard({
       onDragCancel={() => setActiveIssue(null)}
       onDragEnd={handleDragEnd}
     >
+      <div className="relative">
+        {scrollEdges.left && (
+          <>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-px left-px z-10 w-10 rounded-l-[13px] bg-gradient-to-r from-card/90 to-transparent"
+            />
+            <button
+              type="button"
+              aria-label="Scroll board left"
+              onClick={() => scrollBoardBy(-320)}
+              className="absolute left-2 top-1/2 z-20 grid size-8 -translate-y-1/2 place-items-center rounded-full border border-border bg-card/95 text-foreground shadow-md transition-colors hover:bg-accent"
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </>
+        )}
+        {scrollEdges.right && (
+          <>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-px right-px z-10 w-10 rounded-r-[13px] bg-gradient-to-l from-card/90 to-transparent"
+            />
+            <button
+              type="button"
+              aria-label="Scroll board right"
+              onClick={() => scrollBoardBy(320)}
+              className="absolute right-2 top-1/2 z-20 grid size-8 -translate-y-1/2 place-items-center rounded-full border border-border bg-card/95 text-foreground shadow-md transition-colors hover:bg-accent"
+            >
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </>
+        )}
       <div
         ref={scrollRef}
         data-board-scroll
+        onScroll={updateScrollState}
         onPointerDown={handleBoardPointerDown}
         className={cn(
           "board-surface flex gap-3 overflow-x-auto overscroll-x-contain p-4",
@@ -255,9 +338,11 @@ export function KanbanBoard({
               selectedIssueIds={selectedIssueIds}
               onToggleSelect={onToggleSelect}
               density={density}
+              highlightAssigneeId={highlightAssigneeId}
             />
           );
         })}
+      </div>
       </div>
 
       <DragOverlay>

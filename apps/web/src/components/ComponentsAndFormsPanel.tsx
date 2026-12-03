@@ -8,7 +8,7 @@ import { Input } from "./ui/Input";
 import { SelectBox } from "./ui/SelectBox";
 import { ProjectSpinner } from "./ui/ProjectSpinner";
 import { useToast } from "./ui/Toast";
-import { cn } from "../lib/utils";
+import { cn, copyTextToClipboard } from "../lib/utils";
 
 interface ComponentsAndFormsPanelProps {
   projectId: string;
@@ -153,10 +153,9 @@ export function ComponentsAndFormsPanel({ projectId, workspaceId }: ComponentsAn
 
   async function copyFormLink(slug: string) {
     const url = `${window.location.origin}/forms/${slug}`;
-    try {
-      await navigator.clipboard.writeText(url);
+    if (await copyTextToClipboard(url)) {
       toast("Intake form link copied", "success");
-    } catch {
+    } else {
       toast("Could not copy form link", "error");
     }
   }
