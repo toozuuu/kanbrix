@@ -138,7 +138,7 @@ export function MyWorkPage({ onSelectIssue }: { onSelectIssue: (issue: Issue, pr
                         </button>
                         <button
                           type="button"
-                          aria-label={`Snooze ${item.identifier} until tomorrow`}
+                          aria-label="Snooze until tomorrow"
                           title="Snooze until tomorrow 9:00 AM"
                           onClick={() => snoozeIssue(item.id, item.identifier)}
                           className="mr-3 grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
