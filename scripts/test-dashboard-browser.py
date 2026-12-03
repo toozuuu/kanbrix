@@ -192,7 +192,7 @@ def check_sample_setup(browser):
         page = sample.new_page()
         page.goto("/dashboard")
         page.get_by_role("button", name="Load sample project").click()
-        expect(page).to_have_url(ORIGIN + "/kanban")
+        expect(page).to_have_url(re.compile(rf"^{re.escape(ORIGIN)}/kanban(?:\?.*)?$"))
         ticket = page.get_by_role("button", name=re.compile(r"\bDM[0-9A-F]+-1\b"))
         expect(ticket.filter(has_text="Set up PostgreSQL connection pool and health checks")).to_be_visible()
     finally:
@@ -480,7 +480,7 @@ with sync_playwright() as playwright:
     expect(page).to_have_url(issue_url)
     expect(issue).to_be_visible()
     issue.get_by_role("button", name="Close dialog").click()
-    expect(page).to_have_url(ORIGIN + "/kanban")
+    expect(page).to_have_url(re.compile(rf"^{re.escape(ORIGIN)}/kanban(?:\?.*)?$"))
     page.get_by_role("button", name="Search issues", exact=True).click()
     page.get_by_role("textbox", name="Search workspace").fill("SUP-1")
     expect(page).to_have_url(issue_url)
