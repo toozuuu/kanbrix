@@ -5,7 +5,7 @@ import { Issue, IssueStatus } from "../../types";
 import { Avatar } from "../ui/Avatar";
 import { LabelBadge } from "../ui/LabelBadge";
 import { SelectBox } from "../ui/SelectBox";
-import { cn, formatDate, getPriorityColor } from "../../lib/utils";
+import { cn, copyTextToClipboard, formatDate, getPriorityColor } from "../../lib/utils";
 import { IssueTypeBadge } from "../issues/IssueTypeIcon";
 import { Calendar, Check, CheckCircle2, Copy, GripVertical, ListChecks, UserRound } from "lucide-react";
 
@@ -163,10 +163,11 @@ export function IssueCard({
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
-              void navigator.clipboard?.writeText(issue.identifier).then(() => {
+              void copyTextToClipboard(issue.identifier).then((copied) => {
+                if (!copied) return;
                 setCopiedKey(true);
                 setTimeout(() => setCopiedKey(false), 1200);
-              }).catch(() => {});
+              });
             }}
             className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
           >

@@ -78,6 +78,14 @@
     "vitest": "^4.1.12",
     "ws": "^8.23.0"
   },
+  "browserslist": [
+    "last 2 versions",
+    "> 0.5%",
+    "Safari >= 15",
+    "iOS >= 15",
+    "Firefox >= 100",
+    "not dead"
+  ],
   "overrides": {
     "@tailwindcss/typography": {
       "postcss-selector-parser": "^6.1.5"

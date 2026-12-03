@@ -9,11 +9,11 @@
     --chart-backlog: #677381;
     --chart-todo: #376a9c;
     --chart-active: #996619;
-    --font-ui: "Inter", "Segoe UI", Arial, sans-serif;
-    --font-code: "JetBrains Mono", Consolas, monospace;
+    --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    --font-code: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     --focus-width: 2px;
     --focus-offset: 2px;
-    --font-display: Georgia, Cambria, serif;
+    --font-display: Georgia, Cambria, "Times New Roman", Times, serif;
     --type-caption: .75rem;
     --type-body: .875rem;
     --type-title: clamp(1.375rem, 1.05rem + 1.1vw, 1.875rem);
@@ -77,6 +77,18 @@
     --shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.1), 0 4px 6px rgba(0, 0, 0, 0.05);
     --shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.1), 0 8px 10px rgba(0, 0, 0, 0.08);
     --shadow-2xl: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  dialog {
+    padding: 0;
+    max-width: none;
+    max-height: none;
   }
 
   html[data-font-scale="compact"] { font-size: 14px; }
@@ -145,7 +157,7 @@
   }
 }
 
-/* Custom scrollbar */
+/* Custom scrollbar (Chromium / Safari / Edge) */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -154,11 +166,19 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: hsl(var(--muted-foreground) / 0.2);
+  background: hsl(var(--muted-foreground) / 0.22);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: hsl(var(--muted-foreground) / 0.4);
+  background: hsl(var(--muted-foreground) / 0.42);
+}
+
+/* Standard thin themed scrollbars for Firefox (avoids overriding ::-webkit-scrollbar in Chromium) */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.28) transparent;
+  }
 }
 
 /* Keep the keyboard indicator independent of the workspace brand color. */
@@ -191,6 +211,34 @@
 :root { --control-height: 2.25rem; }
 
 .password-input::-ms-reveal { display: none; }
+
+input[type="search"] {
+  -webkit-appearance: none;
+  appearance: none;
+}
+input[type="search"]::-webkit-search-decoration,
+input[type="search"]::-webkit-search-results-button,
+input[type="search"]::-webkit-search-results-decoration {
+  -webkit-appearance: none;
+}
+
+input[type="color"] {
+  -webkit-appearance: none;
+  appearance: none;
+  padding: 0.2rem;
+  cursor: pointer;
+}
+input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+input[type="color"]::-webkit-color-swatch {
+  border: none;
+  border-radius: calc(var(--input-radius) - 3px);
+}
+input[type="color"]::-moz-color-swatch {
+  border: none;
+  border-radius: calc(var(--input-radius) - 3px);
+}
 
 :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"], [type="range"])),
 .select-box > select {
@@ -298,7 +346,8 @@ input[type="file"]:hover {
   background-color: hsl(var(--primary) / 0.04);
 }
 
-input[type="file"]::file-selector-button {
+input[type="file"]::file-selector-button,
+input[type="file"]::-webkit-file-upload-button {
   margin-right: 0.75rem;
   border: 1px solid hsl(var(--border));
   border-radius: var(--button-radius);
@@ -312,7 +361,8 @@ input[type="file"]::file-selector-button {
   transition: background-color 150ms ease, border-color 150ms ease;
 }
 
-input[type="file"]::file-selector-button:hover {
+input[type="file"]::file-selector-button:hover,
+input[type="file"]::-webkit-file-upload-button:hover {
   background-color: hsl(var(--accent));
   border-color: hsl(var(--primary) / 0.5);
 }
@@ -323,7 +373,10 @@ input[type="range"] {
 }
 
 progress {
+  -webkit-appearance: none;
+  -moz-appearance: none;
   appearance: none;
+  border: none;
   height: 0.5rem;
   border-radius: 9999px;
   overflow: hidden;
@@ -347,6 +400,8 @@ hr {
 }
 
 .select-box > select {
+  -webkit-appearance: none;
+  -moz-appearance: none;
   appearance: none;
   width: 100%;
   min-width: 0;
@@ -365,6 +420,11 @@ hr {
   color-scheme: light;
 }
 .dark .select-box > select { color-scheme: dark; }
+.select-box > select option,
+.select-box > select optgroup {
+  background-color: hsl(var(--popover));
+  color: hsl(var(--popover-foreground));
+}
 .select-box-arrow {
   position: absolute;
   inset-inline-end: .7rem;
@@ -488,8 +548,8 @@ hr {
 @media (pointer: coarse) {
   :root { --control-height: 2.75rem; }
   .select-checklist label { min-height: var(--control-height); }
-  .sidebar-project-value { font-size: 1rem; }
-  input:not([type="checkbox"], [type="radio"]), textarea, .select-box > select { font-size: 1rem; }
+  .sidebar-project-value { font-size: max(1rem, 16px); }
+  input:not([type="checkbox"], [type="radio"]), textarea, .select-box > select { font-size: max(1rem, 16px); }
 }
 
 @media (forced-colors: active) {
@@ -761,10 +821,22 @@ hr {
   }
 }
 
+.motion-dialog {
+  overscroll-behavior: contain;
+}
+.motion-dialog::backdrop {
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+.motion-dialog-drawer::backdrop {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 .glass-bar {
   background-color: hsl(var(--card) / 0.88);
-  backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 
 .project-dashboard { container: project-dashboard / inline-size; }

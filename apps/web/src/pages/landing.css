@@ -2,6 +2,7 @@
   background: hsl(var(--background));
   color: hsl(var(--foreground));
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .launch-nav-wrap {
@@ -10,6 +11,7 @@
   z-index: 30;
   border-bottom: 1px solid hsl(var(--border) / 0.8);
   background: hsl(var(--background) / 0.86);
+  -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }
 
@@ -525,6 +527,7 @@
   align-items: center;
   cursor: grab;
   touch-action: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 
@@ -773,7 +776,7 @@
   border: 1px solid rgb(102 178 255 / 0.28);
   background: rgb(102 178 255 / 0.1);
   color: #eef5ff;
-  font-family: var(--font-sans);
+  font-family: var(--font-ui);
   font-size: 0.75rem;
   font-weight: 600;
 }

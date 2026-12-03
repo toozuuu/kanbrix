@@ -47,11 +47,17 @@ function ToastViewport({ children }: { children: React.ReactNode }) {
     // The top layer keeps the toast above a native dialog and outside its scrollable bounds.
     // Its host stays inside the active dialog so the dismiss button remains interactive.
     element.setAttribute("popover", "manual");
-    element.showPopover();
+    try {
+      if (!element.matches(":popover-open")) {
+        element.showPopover();
+      }
+    } catch {
+      // Fallback to fixed z-index positioning if popover API rejects in Safari/Firefox transitions.
+    }
   }, [host]);
 
   return host && createPortal(
-    <div ref={viewport} className="pointer-events-none fixed inset-auto bottom-4 right-4 z-[100] m-0 flex max-h-none w-[calc(100%-2rem)] max-w-sm flex-col gap-2 overflow-visible border-0 bg-transparent p-0">
+    <div ref={viewport} className="pointer-events-none fixed inset-auto bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-[100] m-0 flex max-h-none w-[calc(100%-2rem)] max-w-sm flex-col gap-2 overflow-visible border-0 bg-transparent p-0">
       {children}
     </div>,
     host,

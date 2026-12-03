@@ -44,6 +44,12 @@ export function ThemeProvider({
 
   useEffect(() => {
     const root = window.document.documentElement;
+    const syncThemeColor = (isDark: boolean) => {
+      const color = isDark ? "#12161c" : "#f2f5f8";
+      document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
+        meta.setAttribute("content", color);
+      });
+    };
     root.classList.remove("light", "dark");
 
     if (theme === "system") {
@@ -51,6 +57,7 @@ export function ThemeProvider({
       const apply = () => {
         root.classList.toggle("dark", preference.matches);
         root.classList.toggle("light", !preference.matches);
+        syncThemeColor(preference.matches);
       };
       apply();
       preference.addEventListener("change", apply);
@@ -58,6 +65,7 @@ export function ThemeProvider({
     }
 
     root.classList.add(theme);
+    syncThemeColor(theme === "dark");
   }, [theme]);
 
   const [fontScale, setFontScaleState] = useState<FontScale>(() => {

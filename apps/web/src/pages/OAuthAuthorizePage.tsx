@@ -114,7 +114,7 @@ export function OAuthAuthorizePage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-primary/[0.05] via-background to-background flex flex-col items-center justify-center p-4">
+    <div className="min-h-dvh bg-gradient-to-b from-primary/[0.05] via-background to-background flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-md rounded-2xl border border-border/75 bg-card p-6 sm:p-7 shadow-[var(--shadow-lg)] space-y-5">
         <div className="flex items-center justify-between">
           <Link to="/" className="inline-flex items-center gap-2 font-bold tracking-tight text-foreground">

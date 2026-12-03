@@ -79,7 +79,7 @@ export function IntakeFormPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background px-4 py-10 sm:py-16">
+    <div className="min-h-dvh bg-background px-4 py-10 sm:py-16">
       <div className="mx-auto max-w-xl">
         {loading ? (
           <ProjectSpinner message="Loading intake form…" />

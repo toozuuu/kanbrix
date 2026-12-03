@@ -17,6 +17,10 @@
   const dark = preference === "dark" ||
     (preference !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.classList.add(dark ? "dark" : "light");
+  const themeColor = dark ? "#12161c" : "#f2f5f8";
+  document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
+    meta.setAttribute("content", themeColor);
+  });
   try {
     const scale = localStorage.getItem("kanbrix-font-scale");
     if (scale === "compact" || scale === "default" || scale === "comfortable" || scale === "large") {
