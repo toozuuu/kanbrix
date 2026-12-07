@@ -144,7 +144,7 @@ export function MembersPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[112rem] space-y-6">
+    <div className="mx-auto w-full min-w-0 max-w-[112rem] space-y-6">
       <div className="page-header">
         <div>
           <h1 className="page-heading">Team Members</h1>

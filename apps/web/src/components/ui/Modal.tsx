@@ -61,11 +61,11 @@ export function Modal({
       }}
       className={cn(
         variant === "drawer"
-          ? "fixed inset-y-0 left-auto right-0 z-50 m-0 h-dvh max-h-dvh w-full max-w-4xl overflow-y-auto overscroll-contain rounded-none border-l border-border/80 bg-card p-0 text-foreground shadow-[var(--shadow-2xl)] focus:outline-none backdrop:bg-black/35 motion-dialog motion-dialog-drawer"
+          ? "fixed inset-y-0 left-auto right-0 z-50 m-0 h-dvh max-h-dvh w-full max-w-4xl overflow-x-hidden overflow-y-auto overscroll-contain rounded-none border-l border-border/80 bg-card p-0 text-foreground shadow-[var(--shadow-2xl)] focus:outline-none backdrop:bg-black/35 motion-dialog motion-dialog-drawer"
           : cn(
               // inset + margin auto centers without transform, so nested fixed overlays
               // (date picker) stay viewport-relative and the dialog does not jump.
-              "fixed inset-0 z-50 m-auto h-fit max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto overscroll-contain rounded-[var(--modal-radius)] border border-border/80 bg-card p-0 text-foreground shadow-[var(--shadow-2xl)] focus:outline-none backdrop:bg-black/50 backdrop:backdrop-blur-sm motion-dialog",
+              "fixed inset-0 z-50 m-auto h-fit max-h-[90dvh] w-[calc(100%-2rem)] overflow-x-hidden overflow-y-auto overscroll-contain rounded-[var(--modal-radius)] border border-border/80 bg-card p-0 text-foreground shadow-[var(--shadow-2xl)] focus:outline-none backdrop:bg-black/50 backdrop:backdrop-blur-sm motion-dialog",
               maxWidths[maxWidth],
             ),
       )}

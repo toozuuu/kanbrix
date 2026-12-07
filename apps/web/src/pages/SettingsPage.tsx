@@ -365,16 +365,16 @@ export function SettingsPage({ onOpenMcpConnect }: { onOpenMcpConnect: () => voi
                         key={ws.id}
                         className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5"
                       >
-                        <div className="flex min-w-0 items-center gap-2">
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
                           <Avatar
                             name={ws.name}
                             src={ws.avatar_url}
                             size="sm"
                             className="rounded-md"
                           />
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="truncate text-sm font-medium">{ws.name}</span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
+                              <span className="max-w-full truncate text-sm font-medium">{ws.name}</span>
                               <span className="rounded border border-border/70 bg-secondary/60 px-1.5 py-0.5 text-[11px] text-muted-foreground">
                                 {ws.role}
                               </span>
@@ -384,7 +384,7 @@ export function SettingsPage({ onOpenMcpConnect }: { onOpenMcpConnect: () => voi
                                 </span>
                               ) : null}
                             </div>
-                            <p className="font-mono text-[11px] text-muted-foreground">/{ws.slug}</p>
+                            <p className="truncate font-mono text-[11px] text-muted-foreground">/{ws.slug}</p>
                           </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-1">
@@ -457,8 +457,8 @@ export function SettingsPage({ onOpenMcpConnect }: { onOpenMcpConnect: () => voi
                           key={proj.id}
                           className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5"
                         >
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
                               {proj.theme_color ? (
                               <span
                                 className="h-2.5 w-2.5 shrink-0 rounded-full border border-border/70"
@@ -469,7 +469,7 @@ export function SettingsPage({ onOpenMcpConnect }: { onOpenMcpConnect: () => voi
                             <span className="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-primary">
                                 {proj.project_key}
                               </span>
-                              <span className="truncate text-sm font-medium">{proj.name}</span>
+                              <span className="max-w-full truncate text-sm font-medium">{proj.name}</span>
                               {isActive ? (
                                 <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">
                                   Active
@@ -477,7 +477,7 @@ export function SettingsPage({ onOpenMcpConnect }: { onOpenMcpConnect: () => voi
                               ) : null}
                             </div>
                             {proj.description ? (
-                              <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">
+                              <p className="mt-0.5 line-clamp-1 [overflow-wrap:anywhere] text-xs text-muted-foreground">
                                 {proj.description}
                               </p>
                             ) : null}

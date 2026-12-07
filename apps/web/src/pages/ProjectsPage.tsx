@@ -153,7 +153,7 @@ export function ProjectsPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[112rem] space-y-6">
+    <div className="mx-auto w-full min-w-0 max-w-[112rem] space-y-6">
       {firstProject && currentProject?.id === firstProject && <section className="rounded-xl border border-border bg-card p-5">
         <h2 className="font-semibold">Start working in {currentProject.name}</h2>
         <p className="my-2 text-sm text-muted-foreground">Invite a teammate, then create an issue on the board. Open the issue to assign it and move it as work progresses.</p>

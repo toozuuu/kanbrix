@@ -437,7 +437,7 @@ export function ProjectDocsPage() {
   };
 
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-[112rem] flex-col gap-4">
+    <div className="mx-auto flex min-h-full w-full min-w-0 max-w-[112rem] flex-col gap-4">
       <header className="page-header">
         <div>
           <p className="text-xs font-medium text-muted-foreground">{currentProject.project_key}</p>

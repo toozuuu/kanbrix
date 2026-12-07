@@ -133,6 +133,14 @@ export default function ProtectedLayout() {
       setIssueSelection(current => current === issueSelection ? null : current);
     }
   }, [issueSelection, detailProject, isLinkedIssuePage]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    document.documentElement.scrollLeft = 0;
+    document.body.scrollLeft = 0;
+    const content = document.getElementById("workspace-content");
+    if (content) content.scrollLeft = 0;
+  }, [location.pathname, location.search]);
+
   useEffect(() => setIsCreateIssueOpen(false), [currentProject?.id, currentWorkspace?.id]);
 
   function openIssueDetails(issue: Issue, project?: Project) {
@@ -240,7 +248,7 @@ export default function ProtectedLayout() {
 
   return (
     <div style={branded ? accentStyle(brandColor) : undefined}
-      className={`flex h-dvh w-full flex-col overflow-hidden overscroll-none bg-background text-foreground [--sidebar-width:theme(spacing.14)] ${sidebarCollapsed ? "" : "md:[--sidebar-width:theme(spacing.56)] lg:[--sidebar-width:theme(spacing.64)]"} ${branded ? "workspace-brand" : ""}`}>
+      className={`app-shell-lock flex h-dvh w-full flex-col overscroll-none bg-background text-foreground [--sidebar-width:theme(spacing.14)] ${sidebarCollapsed ? "" : "md:[--sidebar-width:theme(spacing.56)] lg:[--sidebar-width:theme(spacing.64)]"} ${branded ? "workspace-brand" : ""}`}>
         <a href="#workspace-content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-card focus:p-3">Skip to workspace content</a>
         <Header
           sidebarCollapsed={sidebarCollapsed}
@@ -250,9 +258,9 @@ export default function ProtectedLayout() {
           onOpenMcpConnect={() => setIsMcpConnectOpen(true)}
         />
         <OfflineBanner />
-      <div className="flex flex-1 min-h-0 overflow-hidden">
+      <div className="app-shell-lock flex flex-1 min-h-0">
         <Sidebar collapsed={sidebarCollapsed} onCollapsedChange={changeSidebarCollapsed} />
-        <main id="workspace-content" tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto overscroll-y-contain px-4 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-6 [scrollbar-gutter:stable]">
+        <main id="workspace-content" tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-4 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-6 [scrollbar-gutter:stable]">
           <Suspense fallback={<ProjectSpinner size="sm" message="Loading page…" />}>
             <Routes key={routesKey}>
               <Route

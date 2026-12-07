@@ -85,6 +85,15 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  html,
+  body,
+  #root {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+    overflow-x: clip;
+  }
+
   body {
     font-family: var(--font-ui);
     font-size: var(--type-body);
@@ -856,6 +865,11 @@ hr {
   background-color: hsl(var(--card) / 0.88);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
+}
+
+.app-shell-lock {
+  overflow: hidden;
+  overflow: clip;
 }
 
 .project-dashboard { container: project-dashboard / inline-size; }

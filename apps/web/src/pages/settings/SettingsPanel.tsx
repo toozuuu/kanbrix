@@ -17,7 +17,7 @@ export function SettingsPanel({
   return (
     <section
       className={cn(
-        "rounded-xl border border-border/70 bg-card shadow-[var(--shadow-sm)]",
+        "min-w-0 overflow-hidden rounded-xl border border-border/70 bg-card shadow-[var(--shadow-sm)]",
         className,
       )}
     >

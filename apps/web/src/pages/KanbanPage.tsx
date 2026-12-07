@@ -589,7 +589,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
   if (!currentProject) return <ProjectEmptyState/>;
 
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-[112rem] flex-col gap-3">
+    <div className="mx-auto flex min-h-full w-full min-w-0 max-w-[112rem] flex-col gap-3">
       {/* Top Controls Bar */}
       <div className="page-header">
         <div>
@@ -1196,7 +1196,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
         />
       )}
       {/* Kanban Board Canvas */}
-      <div className="relative">
+      <div className="relative min-w-0">
         {queries.some(q => q.isFetching && !q.isPending) && (
           <div className="absolute top-2 right-4 z-20 pointer-events-none flex items-center gap-2 rounded-full border border-primary/30 bg-card/95 px-3 py-1 shadow-md backdrop-blur-md text-xs font-medium text-foreground animate-fade-in">
             <span className="relative flex h-2 w-2">
