@@ -174,9 +174,7 @@ fn validate_guest_name(raw: &str) -> Result<String, AppError> {
 fn validate_comment_body(raw: &str) -> Result<String, AppError> {
     let body = raw.trim();
     if body.is_empty() {
-        return Err(AppError::ValidationError(
-            "Comment cannot be empty".into(),
-        ));
+        return Err(AppError::ValidationError("Comment cannot be empty".into()));
     }
     if body.len() > 10_000 {
         return Err(AppError::ValidationError(
@@ -744,12 +742,12 @@ pub async fn update_share(
         Some(value) => validate_share_access(value)?.to_string(),
         None => existing.share_access,
     };
-    let share_token = if payload.regenerate_token || (share_enabled && existing.share_token.is_none())
-    {
-        Some(generate_share_token())
-    } else {
-        existing.share_token
-    };
+    let share_token =
+        if payload.regenerate_token || (share_enabled && existing.share_token.is_none()) {
+            Some(generate_share_token())
+        } else {
+            existing.share_token
+        };
 
     sqlx::query(
         "UPDATE project_docs
@@ -871,7 +869,11 @@ pub async fn update_comment(
     let (next_resolved, next_resolved_by, next_resolved_at) = match payload.resolved {
         Some(true) => (true, Some(user.id), Some(Utc::now())),
         Some(false) => (false, None, None),
-        None => (existing.resolved, existing.resolved_by, existing.resolved_at),
+        None => (
+            existing.resolved,
+            existing.resolved_by,
+            existing.resolved_at,
+        ),
     };
 
     let updated = sqlx::query_as::<_, DocComment>(
@@ -965,7 +967,9 @@ async fn load_public_doc_response(
     .bind(token)
     .fetch_optional(&mut *conn)
     .await?
-    .ok_or_else(|| AppError::NotFound("Shared document not found or link has been revoked".into()))?;
+    .ok_or_else(|| {
+        AppError::NotFound("Shared document not found or link has been revoked".into())
+    })?;
 
     let comments = sqlx::query_as::<_, DocComment>(
         "SELECT id, doc_id, project_id, author_user_id, author_name, quote, body,
@@ -1037,7 +1041,9 @@ pub async fn update_public_doc(
     .bind(token)
     .fetch_optional(&mut *tx)
     .await?
-    .ok_or_else(|| AppError::NotFound("Shared document not found or link has been revoked".into()))?;
+    .ok_or_else(|| {
+        AppError::NotFound("Shared document not found or link has been revoked".into())
+    })?;
 
     if row.share_access != "edit" {
         return Err(AppError::Forbidden(
