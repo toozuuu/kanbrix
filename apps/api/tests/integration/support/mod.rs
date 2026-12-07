@@ -52,6 +52,7 @@ pub fn test_router_with_backup_admin(pool: PgPool, backup_admin_user_id: Option<
         rate_limit_per_minute: 10_000,
         auth_rate_limit_per_minute: 10_000,
         trust_proxy: false,
+        allow_local_login: true,
         backup_admin_user_id,
         password_reset_workspace_id: None,
         system_email_provider: None,
