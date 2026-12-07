@@ -13,7 +13,10 @@ use crate::{
         error::AppError,
         state::AppState,
     },
-    domain::auth::dto::{AuthResponse, LoginRequest, RegisterRequest, UserResponse},
+    domain::auth::{
+        dto::{AuthResponse, LoginRequest, RegisterRequest, UserResponse},
+        oidc::OidcConfig,
+    },
 };
 
 #[utoipa::path(post,path="/api/v1/auth/register",request_body=RegisterRequest,responses((status=201,body=AuthResponse)))]
@@ -22,6 +25,12 @@ pub async fn register(
     jar: CookieJar,
     Json(payload): Json<RegisterRequest>,
 ) -> Result<(CookieJar, impl IntoResponse), AppError> {
+    if !state.config.allow_local_login && OidcConfig::from_env(&state.config).is_some() {
+        return Err(AppError::Forbidden(
+            "Local registration is disabled. Please sign in with SSO.".into(),
+        ));
+    }
+
     payload
         .validate()
         .map_err(|e| AppError::ValidationError(e.to_string()))?;
@@ -167,6 +176,12 @@ pub async fn login(
     jar: CookieJar,
     Json(payload): Json<LoginRequest>,
 ) -> Result<(CookieJar, impl IntoResponse), AppError> {
+    if !state.config.allow_local_login && OidcConfig::from_env(&state.config).is_some() {
+        return Err(AppError::Forbidden(
+            "Local email/password login is disabled. Please sign in with SSO.".into(),
+        ));
+    }
+
     payload
         .validate()
         .map_err(|e| AppError::ValidationError(e.to_string()))?;
@@ -327,7 +342,9 @@ pub async fn logout(
         .await?;
     }
 
-    let mut updated_jar = jar;
+    let redirect_url = super::oidc::build_logout_redirect(&state.config, &jar).await;
+
+    let mut updated_jar = super::oidc::clear_id_token_cookie(jar, &state.config);
     for name in [SESSION_COOKIE_NAME, LEGACY_SESSION_COOKIE_NAME] {
         let mut removal_cookie = Cookie::new(name, "");
         configure_session_cookie(&mut removal_cookie, &state.config);
@@ -335,7 +352,18 @@ pub async fn logout(
         updated_jar = updated_jar.add(removal_cookie);
     }
 
-    Ok((updated_jar, StatusCode::NO_CONTENT))
+    if let Some(redirect_url) = redirect_url {
+        return Ok((
+            updated_jar,
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "redirect_url": redirect_url })),
+            )
+                .into_response(),
+        ));
+    }
+
+    Ok((updated_jar, StatusCode::NO_CONTENT.into_response()))
 }
 
 fn parse_bearer_token(header: &str) -> Option<&str> {

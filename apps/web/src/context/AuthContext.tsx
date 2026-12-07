@@ -64,11 +64,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
+    let redirectUrl: string | undefined;
     try {
-      await api.auth.logout();
+      const res = await api.auth.logout();
+      if (res && typeof res === "object" && "redirect_url" in res && typeof res.redirect_url === "string") {
+        redirectUrl = res.redirect_url;
+      }
     } finally {
       queryClient.clear();
       updateSession(null);
+    }
+    if (redirectUrl) {
+      window.location.assign(redirectUrl);
     }
   };
 

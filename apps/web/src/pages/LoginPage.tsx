@@ -31,7 +31,12 @@ export function LoginPage() {
   const { hash, search, state } = useLocation();
   const invitationToken = new URLSearchParams(hash.slice(1)).get("invite") ?? undefined;
   const { toast } = useToast();
-  const [sso, setSso] = useState<{ enabled: boolean; provider_name?: string }>({ enabled: false });
+  const [sso, setSso] = useState<{
+    enabled: boolean;
+    provider_name?: string;
+    local_login_enabled?: boolean;
+  }>({ enabled: false, local_login_enabled: true });
+  const localLoginEnabled = !sso.enabled || sso.local_login_enabled !== false;
   const ssoError = new URLSearchParams(search).get("sso_error");
 
   useEffect(() => {
@@ -86,50 +91,52 @@ export function LoginPage() {
         </div>
 
         <div className="border-t border-border pt-6 space-y-4 md:border-t-0 md:border-l md:pl-10 md:pt-0">
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <Input
-              type="email"
-              label={"Email"}
-              placeholder="alex@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-
-            <Input
-              type="password"
-              autoComplete="current-password"
-              label={"Password"}
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-
-            {mfaRequired && (
+          {localLoginEnabled && (
+            <form onSubmit={handleSubmit} className="space-y-4">
               <Input
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                label="Authenticator or recovery code"
-                placeholder="123456"
-                value={totpCode}
-                onChange={(e) => setTotpCode(e.target.value)}
+                type="email"
+                label={"Email"}
+                placeholder="alex@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 required
-                autoFocus
               />
-            )}
 
-            <div className="flex justify-end">
-              <Link to="/forgot-password" className="text-xs font-medium text-primary hover:underline">
-                Forgot password?
-              </Link>
-            </div>
+              <Input
+                type="password"
+                autoComplete="current-password"
+                label={"Password"}
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
 
-            <Button type="submit" className="w-full" isLoading={isLoading}>
-              {"Sign In"}
-            </Button>
-          </form>
+              {mfaRequired && (
+                <Input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  label="Authenticator or recovery code"
+                  placeholder="123456"
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value)}
+                  required
+                  autoFocus
+                />
+              )}
+
+              <div className="flex justify-end">
+                <Link to="/forgot-password" className="text-xs font-medium text-primary hover:underline">
+                  Forgot password?
+                </Link>
+              </div>
+
+              <Button type="submit" className="w-full" isLoading={isLoading}>
+                {"Sign In"}
+              </Button>
+            </form>
+          )}
 
           {sso.enabled && (
             <a
@@ -140,12 +147,14 @@ export function LoginPage() {
             </a>
           )}
 
-          <div className="pt-2 text-center text-xs text-muted-foreground">
-            Don't have an account?{" "}
-            <Link to={{ pathname: "/register", hash }} state={state} className="font-semibold text-primary hover:underline">
-              Create an account
-            </Link>
-          </div>
+          {localLoginEnabled && (
+            <div className="pt-2 text-center text-xs text-muted-foreground">
+              Don't have an account?{" "}
+              <Link to={{ pathname: "/register", hash }} state={state} className="font-semibold text-primary hover:underline">
+                Create an account
+              </Link>
+            </div>
+          )}
         </div>
       </div>
     </div>

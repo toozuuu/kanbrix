@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Input } from "../components/ui/Input";
 import { Button } from "../components/ui/Button";
@@ -6,6 +6,7 @@ import { useAuth } from "../context/AuthContext";
 import { useToast } from "../components/ui/Toast";
 import { useDocumentMeta } from "../lib/useDocumentMeta";
 import { issueReturnPath } from "../lib/issueLinks";
+import { api } from "../lib/api";
 
 export function RegisterPage() {
   useDocumentMeta({
@@ -21,6 +22,20 @@ export function RegisterPage() {
   const { hash, search, state } = useLocation();
   const invitationToken = new URLSearchParams(hash.slice(1)).get("invite") ?? undefined;
   const { toast } = useToast();
+  const [sso, setSso] = useState<{
+    enabled: boolean;
+    provider_name?: string;
+    local_login_enabled?: boolean;
+  }>({ enabled: false, local_login_enabled: true });
+  const localLoginEnabled = !sso.enabled || sso.local_login_enabled !== false;
+
+  useEffect(() => {
+    let active = true;
+    api.auth.oidcConfig().then((config) => active && setSso(config)).catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,39 +74,50 @@ export function RegisterPage() {
         </div>
 
         <div className="border-t border-border pt-6 space-y-4 md:border-t-0 md:border-l md:pl-10 md:pt-0">
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <Input
-              type="text"
-              label="Full Name"
-              placeholder="Alex Mercer"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-            />
+          {localLoginEnabled && (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <Input
+                type="text"
+                label="Full Name"
+                placeholder="Alex Mercer"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+              />
 
-            <Input
-              type="email"
-              label="Email"
-              placeholder="alex@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
+              <Input
+                type="email"
+                label="Email"
+                placeholder="alex@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
 
-            <Input
-              type="password"
-              autoComplete="new-password"
-              label="Password (min. 8 characters)"
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
+              <Input
+                type="password"
+                autoComplete="new-password"
+                label="Password (min. 8 characters)"
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
 
-            <Button type="submit" className="w-full" isLoading={isLoading}>
-              Create Account
-            </Button>
-          </form>
+              <Button type="submit" className="w-full" isLoading={isLoading}>
+                Create Account
+              </Button>
+            </form>
+          )}
+
+          {sso.enabled && (
+            <a
+              href="/api/v1/auth/oidc/start"
+              className="ui-button inline-flex h-[var(--control-height)] w-full items-center justify-center rounded-[var(--button-radius)] border border-border bg-card px-4 text-sm font-semibold text-foreground shadow-sm transition-all duration-150 hover:bg-accent"
+            >
+              {sso.provider_name ? `Continue with ${sso.provider_name}` : "Continue with SSO"}
+            </a>
+          )}
 
           <div className="pt-2 text-center text-xs text-muted-foreground">
             Already have an account?{" "}

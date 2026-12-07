@@ -1,0 +1,57 @@
+# Local & self-hosted Keycloak overlay for Kanbrix.
+# Usage (local dev):
+#   docker compose -f docker-compose.yml -f docker-compose.keycloak.yml up --build
+#
+# Keycloak Admin Console: http://localhost:8180  (admin / admin)
+# Demo Keycloak user:     demo@kanbrix.local     (password123)
+# Current Kanbrix email/password login & registration remain enabled by default.
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.1
+    container_name: kanbrix-keycloak
+    restart: unless-stopped
+    command:
+      - start-dev
+      - --import-realm
+      - --http-port=8080
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "127.0.0.1:${KEYCLOAK_PORT:-8180}:8080"
+    volumes:
+      - ./deploy/keycloak/kanbrix-realm.json:/opt/keycloak/data/import/kanbrix-realm.json:ro
+      - keycloak_data:/opt/keycloak/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'exec 3<>/dev/tcp/127.0.0.1/9000 && printf "GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3 && grep -q "200 OK" <&3'
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 20s
+
+  api:
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    environment:
+      OIDC_ISSUER: ${OIDC_ISSUER:-http://localhost:8180/realms/kanbrix}
+      OIDC_INTERNAL_URL: ${OIDC_INTERNAL_URL:-http://keycloak:8080/realms/kanbrix}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-kanbrix}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-kanbrix-dev-secret}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-http://localhost:5173/api/v1/auth/oidc/callback}
+      OIDC_SCOPES: ${OIDC_SCOPES:-openid profile email}
+      OIDC_PROVIDER_NAME: ${OIDC_PROVIDER_NAME:-Keycloak}
+      OIDC_SINGLE_LOGOUT: ${OIDC_SINGLE_LOGOUT:-true}
+      OIDC_ROLE_SYNC_WORKSPACE_SLUG: ${OIDC_ROLE_SYNC_WORKSPACE_SLUG:-}
+      OIDC_ROLE_CLAIM: ${OIDC_ROLE_CLAIM:-}
+      AUTH_ALLOW_LOCAL_LOGIN: ${AUTH_ALLOW_LOCAL_LOGIN:-true}
+
+volumes:
+  keycloak_data:

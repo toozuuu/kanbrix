@@ -41,6 +41,8 @@ use crate::{
 
 const STATE_COOKIE: &str = "kanbrix_oidc_state";
 const STATE_COOKIE_PATH: &str = "/api/v1/auth/oidc";
+const ID_TOKEN_COOKIE: &str = "kanbrix_oidc_id_token";
+const ID_TOKEN_COOKIE_PATH: &str = "/api/v1/auth/logout";
 const STATE_TTL_MINUTES: i64 = 10;
 const DISCOVERY_TTL: Duration = Duration::from_secs(600);
 const ALLOWED_ALGORITHMS: [Algorithm; 9] = [
@@ -65,11 +67,15 @@ fn fail<E: std::fmt::Display>(code: &'static str) -> impl FnOnce(E) -> Fail {
 #[derive(Debug, Clone)]
 pub struct OidcConfig {
     pub issuer: String,
+    pub internal_url: Option<String>,
     pub client_id: String,
     pub client_secret: Option<String>,
     pub redirect_uri: String,
     pub scopes: String,
     pub provider_name: Option<String>,
+    pub single_logout: bool,
+    pub role_sync_workspace_slug: Option<String>,
+    pub role_claim: Option<String>,
 }
 
 fn env_nonempty(name: &str) -> Option<String> {
@@ -92,6 +98,7 @@ impl OidcConfig {
         }
         Some(Self {
             issuer,
+            internal_url: env_nonempty("OIDC_INTERNAL_URL"),
             client_id,
             client_secret: env_nonempty("OIDC_CLIENT_SECRET"),
             redirect_uri: env_nonempty("OIDC_REDIRECT_URI").unwrap_or_else(|| {
@@ -102,6 +109,11 @@ impl OidcConfig {
             }),
             scopes,
             provider_name: env_nonempty("OIDC_PROVIDER_NAME"),
+            single_logout: env_nonempty("OIDC_SINGLE_LOGOUT")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(true),
+            role_sync_workspace_slug: env_nonempty("OIDC_ROLE_SYNC_WORKSPACE_SLUG"),
+            role_claim: env_nonempty("OIDC_ROLE_CLAIM"),
         })
     }
 }
@@ -113,7 +125,25 @@ struct Discovery {
     token_endpoint: String,
     jwks_uri: String,
     #[serde(default)]
+    end_session_endpoint: Option<String>,
+    #[serde(default)]
     token_endpoint_auth_methods_supported: Option<Vec<String>>,
+}
+
+/// Rewrites an issuer-prefixed URL to `OIDC_INTERNAL_URL` for server-to-server back-channel calls
+/// (e.g. Docker container-to-container Keycloak calls when the browser uses `localhost:8180`).
+fn backchannel_url(cfg: &OidcConfig, url: &str) -> String {
+    let Some(internal) = cfg.internal_url.as_deref() else {
+        return url.to_string();
+    };
+    let issuer_base = cfg.issuer.trim_end_matches('/');
+    let internal_base = internal.trim_end_matches('/');
+    if let Some(rest) = url.strip_prefix(issuer_base) {
+        if rest.is_empty() || rest.starts_with('/') {
+            return format!("{internal_base}{rest}");
+        }
+    }
+    url.to_string()
 }
 
 static HTTP: OnceLock<reqwest::Client> = OnceLock::new();
@@ -156,10 +186,12 @@ async fn discovery(cfg: &OidcConfig, app: &AppConfig) -> Result<Arc<Discovery>, 
     if !endpoint_allowed(&cfg.issuer, app) {
         return Err(("provider_unavailable", "OIDC_ISSUER must use https".into()));
     }
-    let url = format!(
-        "{}/.well-known/openid-configuration",
-        cfg.issuer.trim_end_matches('/')
-    );
+    let discovery_base = cfg
+        .internal_url
+        .as_deref()
+        .unwrap_or(&cfg.issuer)
+        .trim_end_matches('/');
+    let url = format!("{discovery_base}/.well-known/openid-configuration");
     let response = http()
         .get(&url)
         .send()
@@ -234,6 +266,53 @@ fn clear_state_cookie(jar: CookieJar, app: &AppConfig) -> CookieJar {
     jar.add(cookie)
 }
 
+fn id_token_cookie(value: String, app: &AppConfig) -> Cookie<'static> {
+    let mut cookie = Cookie::new(ID_TOKEN_COOKIE, value);
+    cookie.set_path(ID_TOKEN_COOKIE_PATH);
+    cookie.set_http_only(true);
+    if app.cookie_same_site == "none" {
+        cookie.set_same_site(SameSite::None);
+        cookie.set_secure(true);
+    } else {
+        cookie.set_same_site(SameSite::Lax);
+        if app.cookie_secure {
+            cookie.set_secure(true);
+        }
+    }
+    cookie
+}
+
+pub fn clear_id_token_cookie(jar: CookieJar, app: &AppConfig) -> CookieJar {
+    let mut cookie = id_token_cookie(String::new(), app);
+    cookie.set_max_age(time::Duration::seconds(0));
+    jar.add(cookie)
+}
+
+/// Builds the IdP RP-Initiated Logout URL if the user has an active OIDC session and
+/// single logout is enabled. Returns `None` for local password sessions or when unsupported.
+pub async fn build_logout_redirect(app: &AppConfig, jar: &CookieJar) -> Option<String> {
+    let id_token = jar
+        .get(ID_TOKEN_COOKIE)
+        .map(|c| c.value().trim())
+        .filter(|v| !v.is_empty())?;
+    let cfg = OidcConfig::from_env(app)?;
+    if !cfg.single_logout {
+        return None;
+    }
+    let disc = discovery(&cfg, app).await.ok()?;
+    let end_session = disc.end_session_endpoint.as_deref()?;
+    if !endpoint_allowed(end_session, app) {
+        return None;
+    }
+    let mut url = reqwest::Url::parse(end_session).ok()?;
+    let post_logout = login_url(app, None);
+    url.query_pairs_mut()
+        .append_pair("id_token_hint", id_token)
+        .append_pair("client_id", &cfg.client_id)
+        .append_pair("post_logout_redirect_uri", &post_logout);
+    Some(url.to_string())
+}
+
 fn error_redirect(jar: CookieJar, app: &AppConfig, code: &str) -> Response {
     (
         clear_state_cookie(jar, app),
@@ -247,6 +326,7 @@ pub struct OidcPublicConfig {
     pub enabled: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provider_name: Option<String>,
+    pub local_login_enabled: bool,
 }
 
 #[utoipa::path(
@@ -258,9 +338,11 @@ pub struct OidcPublicConfig {
 )]
 pub async fn config(State(state): State<AppState>) -> Json<OidcPublicConfig> {
     let cfg = OidcConfig::from_env(&state.config);
+    let enabled = cfg.is_some();
     Json(OidcPublicConfig {
-        enabled: cfg.is_some(),
+        enabled,
         provider_name: cfg.and_then(|cfg| cfg.provider_name),
+        local_login_enabled: state.config.allow_local_login || !enabled,
     })
 }
 
@@ -327,10 +409,15 @@ pub async fn callback(
         .ok_or_else(|| AppError::NotFound("SSO is not configured".into()))?;
 
     match complete_login(&state, &cfg, &jar, query).await {
-        Ok(token) => {
+        Ok((token, id_token)) => {
             let mut cookie = Cookie::new(SESSION_COOKIE_NAME, token);
             configure_session_cookie(&mut cookie, &state.config);
-            let jar = clear_state_cookie(jar.add(cookie), &state.config);
+            let mut jar = clear_state_cookie(jar.add(cookie), &state.config);
+            if cfg.single_logout {
+                let mut id_cookie = id_token_cookie(id_token, &state.config);
+                id_cookie.set_max_age(time::Duration::hours(state.config.session_ttl_hours));
+                jar = jar.add(id_cookie);
+            }
             let target = format!(
                 "{}/dashboard",
                 state.config.client_origin.trim_end_matches('/')
@@ -344,13 +431,13 @@ pub async fn callback(
     }
 }
 
-/// Validates the callback and returns a fresh session token for the signed-in user.
+/// Validates the callback and returns `(session_token, raw_id_token)` for the signed-in user.
 async fn complete_login(
     state: &AppState,
     cfg: &OidcConfig,
     jar: &CookieJar,
     query: CallbackQuery,
-) -> Result<String, Fail> {
+) -> Result<(String, String), Fail> {
     let returned_state = query
         .state
         .filter(|value| !value.is_empty())
@@ -392,6 +479,7 @@ async fn complete_login(
     let id_token = exchange_code(cfg, &disc, &code, &verifier).await?;
     let claims = verify_id_token(cfg, &disc, &id_token, &nonce).await?;
     let user_id = resolve_user(&state.pool, &disc.issuer, &claims).await?;
+    sync_workspace_role(&state.pool, cfg, user_id, &claims).await;
 
     let (token, token_hash) = generate_session_token();
     sqlx::query("INSERT INTO sessions (user_id, token_hash, expires_at) VALUES ($1, $2, $3)")
@@ -401,7 +489,7 @@ async fn complete_login(
         .execute(&state.pool)
         .await
         .map_err(fail("server_error"))?;
-    Ok(token)
+    Ok((token, id_token))
 }
 
 async fn exchange_code(
@@ -421,7 +509,8 @@ async fn exchange_code(
         ("redirect_uri", cfg.redirect_uri.as_str()),
         ("code_verifier", verifier),
     ];
-    let mut request = http().post(&disc.token_endpoint);
+    let token_url = backchannel_url(cfg, &disc.token_endpoint);
+    let mut request = http().post(&token_url);
     match cfg.client_secret.as_deref() {
         Some(secret) => {
             let methods = disc.token_endpoint_auth_methods_supported.as_deref();
@@ -470,6 +559,8 @@ struct IdClaims {
     email_verified: Option<Value>,
     name: Option<String>,
     preferred_username: Option<String>,
+    #[serde(flatten)]
+    extra: serde_json::Map<String, Value>,
 }
 
 impl IdClaims {
@@ -488,8 +579,9 @@ async fn verify_id_token(
     id_token: &str,
     expected_nonce: &str,
 ) -> Result<IdClaims, Fail> {
+    let jwks_url = backchannel_url(cfg, &disc.jwks_uri);
     let jwks: Value = http()
-        .get(&disc.jwks_uri)
+        .get(&jwks_url)
         .send()
         .await
         .and_then(|r| r.error_for_status())
@@ -690,6 +782,117 @@ async fn create_user(
     Ok(user_id)
 }
 
+fn push_string_roles(value: Option<&Value>, out: &mut Vec<String>) {
+    match value {
+        Some(Value::Array(items)) => {
+            for item in items {
+                if let Some(role) = item.as_str() {
+                    out.push(role.to_string());
+                }
+            }
+        }
+        Some(Value::String(role)) => {
+            for part in role.split(|c: char| c == ',' || c.is_whitespace()) {
+                if !part.is_empty() {
+                    out.push(part.to_string());
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Extracts the highest-privilege Kanbrix workspace role from Keycloak/OIDC ID token claims.
+/// Checks custom `OIDC_ROLE_CLAIM` (if set), `roles`, `realm_access.roles`,
+/// `resource_access.<client_id>.roles`, and `groups`.
+fn resolve_workspace_role(claims: &IdClaims, cfg: &OidcConfig) -> Option<&'static str> {
+    let mut raw_roles = Vec::new();
+    if let Some(custom) = cfg.role_claim.as_deref() {
+        push_string_roles(claims.extra.get(custom), &mut raw_roles);
+    }
+    push_string_roles(claims.extra.get("roles"), &mut raw_roles);
+    push_string_roles(
+        claims
+            .extra
+            .get("realm_access")
+            .and_then(|v| v.get("roles")),
+        &mut raw_roles,
+    );
+    push_string_roles(
+        claims
+            .extra
+            .get("resource_access")
+            .and_then(|v| v.get(&cfg.client_id))
+            .and_then(|v| v.get("roles")),
+        &mut raw_roles,
+    );
+    push_string_roles(claims.extra.get("groups"), &mut raw_roles);
+
+    let mut best: Option<(u8, &'static str)> = None;
+    for raw in raw_roles {
+        let normalized = raw.trim().trim_start_matches('/').to_ascii_lowercase();
+        let candidate = match normalized.as_str() {
+            "kanbrix-owner" | "owner" => Some((4, "Owner")),
+            "kanbrix-admin" | "admin" => Some((3, "Admin")),
+            "kanbrix-member" | "member" => Some((2, "Member")),
+            "kanbrix-viewer" | "viewer" => Some((1, "Viewer")),
+            _ => None,
+        };
+        if let Some((rank, role)) = candidate {
+            if best.is_none_or(|(best_rank, _)| rank > best_rank) {
+                best = Some((rank, role));
+            }
+        }
+    }
+    best.map(|(_, role)| role)
+}
+
+/// Optionally synchronizes the user's membership role in `OIDC_ROLE_SYNC_WORKSPACE_SLUG`
+/// based on Keycloak/OIDC role claims. Never demotes the workspace's `owner_id`.
+async fn sync_workspace_role(
+    pool: &sqlx::PgPool,
+    cfg: &OidcConfig,
+    user_id: Uuid,
+    claims: &IdClaims,
+) {
+    let Some(slug) = cfg.role_sync_workspace_slug.as_deref() else {
+        return;
+    };
+    let Some(role) = resolve_workspace_role(claims, cfg) else {
+        return;
+    };
+    let workspace: Option<(Uuid, Uuid)> =
+        match sqlx::query_as("SELECT id, owner_id FROM workspaces WHERE slug = $1")
+            .bind(slug)
+            .fetch_optional(pool)
+            .await
+        {
+            Ok(row) => row,
+            Err(err) => {
+                tracing::warn!("OIDC role sync failed to query workspace '{slug}': {err}");
+                return;
+            }
+        };
+    let Some((workspace_id, owner_id)) = workspace else {
+        tracing::warn!("OIDC role sync skipped: workspace slug '{slug}' not found");
+        return;
+    };
+    let effective_role = if owner_id == user_id { "Owner" } else { role };
+    if let Err(err) = sqlx::query(
+        "INSERT INTO workspace_members (workspace_id, user_id, role)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = EXCLUDED.role",
+    )
+    .bind(workspace_id)
+    .bind(user_id)
+    .bind(effective_role)
+    .execute(pool)
+    .await
+    {
+        tracing::warn!("OIDC role sync failed to update membership in '{slug}': {err}");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -743,6 +946,7 @@ mod tests {
             email_verified: value,
             name: None,
             preferred_username: None,
+            extra: serde_json::Map::new(),
         };
         assert!(claims(Some(Value::Bool(true))).email_verified());
         assert!(claims(Some(Value::String("true".into()))).email_verified());
@@ -774,5 +978,64 @@ mod tests {
         let err = validate_id_token(&token, &jwks, "https://idp", "client").unwrap_err();
         assert_eq!(err.0, "invalid_id_token");
         assert!(err.1.contains("unsupported algorithm"));
+    }
+
+    #[test]
+    fn backchannel_url_rewrites_issuer_prefix() {
+        let cfg = OidcConfig {
+            issuer: "http://localhost:8180/realms/kanbrix".into(),
+            internal_url: Some("http://keycloak:8080/realms/kanbrix".into()),
+            client_id: "kanbrix".into(),
+            client_secret: None,
+            redirect_uri: "http://localhost:5173/api/v1/auth/oidc/callback".into(),
+            scopes: "openid profile email".into(),
+            provider_name: Some("Keycloak".into()),
+            single_logout: true,
+            role_sync_workspace_slug: None,
+            role_claim: None,
+        };
+        assert_eq!(
+            backchannel_url(
+                &cfg,
+                "http://localhost:8180/realms/kanbrix/protocol/openid-connect/token"
+            ),
+            "http://keycloak:8080/realms/kanbrix/protocol/openid-connect/token"
+        );
+        assert_eq!(
+            backchannel_url(&cfg, "https://other.example/token"),
+            "https://other.example/token"
+        );
+    }
+
+    #[test]
+    fn resolve_workspace_role_picks_highest_keycloak_role() {
+        let cfg = OidcConfig {
+            issuer: "https://auth.example/realms/kanbrix".into(),
+            internal_url: None,
+            client_id: "kanbrix".into(),
+            client_secret: None,
+            redirect_uri: "https://kanbrix.example/api/v1/auth/oidc/callback".into(),
+            scopes: "openid profile email".into(),
+            provider_name: Some("Keycloak".into()),
+            single_logout: true,
+            role_sync_workspace_slug: Some("engineering".into()),
+            role_claim: None,
+        };
+        let claims: IdClaims = serde_json::from_value(serde_json::json!({
+            "sub": "u1",
+            "aud": "kanbrix",
+            "realm_access": { "roles": ["default-roles-kanbrix", "kanbrix-viewer"] },
+            "resource_access": { "kanbrix": { "roles": ["kanbrix-admin"] } }
+        }))
+        .unwrap();
+        assert_eq!(resolve_workspace_role(&claims, &cfg), Some("Admin"));
+
+        let group_claims: IdClaims = serde_json::from_value(serde_json::json!({
+            "sub": "u2",
+            "aud": "kanbrix",
+            "groups": ["/kanbrix-member"]
+        }))
+        .unwrap();
+        assert_eq!(resolve_workspace_role(&group_claims, &cfg), Some("Member"));
     }
 }

@@ -27,8 +27,12 @@ export const authApi = {
         body: JSON.stringify(body),
       }),
   },
-  logout: () => request<void>("/auth/logout", { method: "POST" }),
-  oidcConfig: () => request<{ enabled: boolean; provider_name?: string }>("/auth/oidc/config"),
+  logout: () =>
+    request<{ redirect_url?: string } | undefined>("/auth/logout", { method: "POST" }),
+  oidcConfig: () =>
+    request<{ enabled: boolean; provider_name?: string; local_login_enabled?: boolean }>(
+      "/auth/oidc/config",
+    ),
   requestPasswordReset: (email: string) =>
     request<{ ok: boolean }>("/auth/password-reset", {
       method: "POST",
