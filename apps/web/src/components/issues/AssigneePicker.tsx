@@ -213,56 +213,57 @@ export function AssigneePicker({
         </div>
 
         {showDropdown && (
-          <ul
+          <div
             id={listboxId}
             role="listbox"
             aria-multiselectable="true"
             aria-label="Workspace members"
-            className="absolute left-0 right-0 top-full z-40 mt-1 max-h-52 overflow-y-auto rounded-[0.625rem] border border-border bg-card p-1 shadow-[var(--shadow-xl)]"
+            className="absolute left-0 right-0 top-full z-40 mt-1 max-h-52 space-y-0.5 overflow-y-auto rounded-[0.625rem] border border-border bg-card p-1 shadow-[var(--shadow-xl)]"
           >
             {filteredMembers.length === 0 ? (
-              <li className="px-2.5 py-2 text-xs text-muted-foreground">No matching members</li>
+              <div className="px-2.5 py-2 text-xs text-muted-foreground">No matching members</div>
             ) : (
               filteredMembers.map((member, idx) => {
                 const checked = selectedIds.includes(member.user_id);
                 const active = idx === clampedIndex;
                 return (
-                  <li key={member.user_id} role="option" aria-selected={checked}>
-                    <button
-                      type="button"
-                      onMouseDown={(event) => {
-                        event.preventDefault();
-                        toggleMember(member.user_id);
-                        setQuery("");
-                      }}
-                      onMouseEnter={() => setActiveIndex(idx)}
-                      className={`flex w-full items-center justify-between gap-2 rounded-[0.35rem] px-2 py-1.5 text-left text-xs transition-colors ${
-                        active ? "bg-accent text-foreground" : "text-foreground hover:bg-accent/70"
-                      }`}
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
-                        <Avatar
-                          name={member.name}
-                          src={member.avatar_url}
-                          size="sm"
-                          className="h-5 w-5 text-[10px]"
-                        />
-                        <span className="min-w-0">
-                          <span className="block truncate font-medium leading-tight">{member.name}</span>
-                          <span className="block truncate text-[11px] leading-tight text-muted-foreground">
-                            {member.email}
-                          </span>
+                  <button
+                    key={member.user_id}
+                    type="button"
+                    role="option"
+                    aria-selected={checked}
+                    onMouseDown={(event) => {
+                      event.preventDefault();
+                      toggleMember(member.user_id);
+                      setQuery("");
+                    }}
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    className={`flex w-full items-center justify-between gap-2 rounded-[0.35rem] px-2 py-1.5 text-left text-xs transition-colors ${
+                      active ? "bg-accent text-foreground" : "text-foreground hover:bg-accent/70"
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Avatar
+                        name={member.name}
+                        src={member.avatar_url}
+                        size="sm"
+                        className="h-5 w-5 text-[10px]"
+                      />
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium leading-tight">{member.name}</span>
+                        <span className="block truncate text-[11px] leading-tight text-muted-foreground">
+                          {member.email}
                         </span>
                       </span>
-                      {checked && (
-                        <Check className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-                      )}
-                    </button>
-                  </li>
+                    </span>
+                    {checked && (
+                      <Check className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                    )}
+                  </button>
                 );
               })
             )}
-          </ul>
+          </div>
         )}
       </div>
 

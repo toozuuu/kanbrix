@@ -273,7 +273,12 @@ pub async fn update_board(
         ));
     }
 
-    let requested_name = req.name.as_deref().map(validate_name).transpose()?.map(str::to_string);
+    let requested_name = req
+        .name
+        .as_deref()
+        .map(validate_name)
+        .transpose()?
+        .map(str::to_string);
     let requested_filter_params = match req.filter_params {
         Some(value) => Some(normalize_filter_params(Some(value))?),
         None => None,
@@ -482,8 +487,7 @@ mod tests {
         let omitted: UpdateBoardRequest = serde_json::from_str(r#"{"name":"Sprint"}"#).unwrap();
         assert!(omitted.description.is_none());
 
-        let cleared: UpdateBoardRequest =
-            serde_json::from_str(r#"{"description":null}"#).unwrap();
+        let cleared: UpdateBoardRequest = serde_json::from_str(r#"{"description":null}"#).unwrap();
         assert_eq!(cleared.description, Some(None));
 
         let updated: UpdateBoardRequest =

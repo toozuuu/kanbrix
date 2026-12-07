@@ -9,10 +9,7 @@ pub mod templates;
 pub mod workflow;
 
 use crate::common::state::AppState;
-use axum::{
-    routing::{delete, get},
-    Router,
-};
+use axum::{routing::get, Router};
 
 pub fn routes() -> Router<AppState> {
     Router::new()

@@ -38,7 +38,7 @@ describe("AssigneePicker", () => {
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: "bob" } });
 
-    const bobOption = screen.getByRole("button", { name: /Bob/i });
+    const bobOption = screen.getByRole("option", { name: /Bob/i });
     fireEvent.mouseDown(bobOption);
     expect(onChange).toHaveBeenCalledWith(["u1", "u2"]);
 

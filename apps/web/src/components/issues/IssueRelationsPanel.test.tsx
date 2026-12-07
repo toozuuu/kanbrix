@@ -99,7 +99,7 @@ describe("IssueRelationsPanel", () => {
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: "oauth" } });
 
-    const option = await screen.findByRole("button", { name: /KBX-9.*Login OAuth callback timeout/i });
+    const option = await screen.findByRole("option", { name: /KBX-9.*Login OAuth callback timeout/i });
     fireEvent.mouseDown(option);
 
     expect(input).toHaveValue("KBX-9");

@@ -105,43 +105,44 @@ export function IssueSuggestInput({
         className="font-mono"
       />
       {showDropdown && (
-        <ul
+        <div
           id={listboxId}
           role="listbox"
           aria-label="Suggested issues"
-          className="absolute left-0 right-0 top-full z-40 mt-1 max-h-56 overflow-y-auto rounded-lg border border-border bg-card p-1 shadow-[var(--shadow-xl)]"
+          className="absolute left-0 right-0 top-full z-40 mt-1 max-h-56 space-y-0.5 overflow-y-auto rounded-lg border border-border bg-card p-1 shadow-[var(--shadow-xl)]"
         >
           {suggestions.map((item, idx) => {
             const active = idx === clampedIndex;
             return (
-              <li key={item.id} role="option" aria-selected={active}>
-                <button
-                  type="button"
-                  onMouseDown={(event) => {
-                    event.preventDefault();
-                    selectIdentifier(item.identifier);
-                  }}
-                  onMouseEnter={() => setActiveIndex(idx)}
-                  className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors ${
-                    active ? "bg-accent text-foreground" : "text-foreground hover:bg-accent/70"
-                  }`}
-                >
-                  <span className="shrink-0 font-mono font-semibold text-primary">
-                    {item.identifier}
+              <button
+                key={item.id}
+                type="button"
+                role="option"
+                aria-selected={active}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  selectIdentifier(item.identifier);
+                }}
+                onMouseEnter={() => setActiveIndex(idx)}
+                className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors ${
+                  active ? "bg-accent text-foreground" : "text-foreground hover:bg-accent/70"
+                }`}
+              >
+                <span className="shrink-0 font-mono font-semibold text-primary">
+                  {item.identifier}
+                </span>
+                <span className="min-w-0 flex-1 truncate font-medium">
+                  {item.title}
+                </span>
+                {item.status_name && (
+                  <span className="shrink-0 rounded bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                    {item.status_name}
                   </span>
-                  <span className="min-w-0 flex-1 truncate font-medium">
-                    {item.title}
-                  </span>
-                  {item.status_name && (
-                    <span className="shrink-0 rounded bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                      {item.status_name}
-                    </span>
-                  )}
-                </button>
-              </li>
+                )}
+              </button>
             );
           })}
-        </ul>
+        </div>
       )}
     </div>
   );

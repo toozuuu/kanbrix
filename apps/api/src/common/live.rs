@@ -73,10 +73,7 @@ impl PresenceRegistry {
 
     pub fn users(&self, room: Uuid) -> Vec<PresenceUser> {
         let rooms = self.rooms.lock().unwrap_or_else(|e| e.into_inner());
-        rooms
-            .get(&room)
-            .map(Self::sorted_users)
-            .unwrap_or_default()
+        rooms.get(&room).map(Self::sorted_users).unwrap_or_default()
     }
 }
 

@@ -178,8 +178,8 @@ fn contains_bot_mention(text: &str, handle: &str) -> bool {
     let mut start = 0;
     while let Some(pos) = plain[start..].find(&needle) {
         let abs = start + pos;
-        let before_ok = abs == 0
-            || !bytes[abs - 1].is_ascii_alphanumeric() && bytes[abs - 1] != b'_';
+        let before_ok =
+            abs == 0 || !bytes[abs - 1].is_ascii_alphanumeric() && bytes[abs - 1] != b'_';
         let end = abs + needle_bytes.len();
         let after_ok = end == bytes.len()
             || (!bytes[end].is_ascii_alphanumeric() && bytes[end] != b'_' && bytes[end] != b'-');
@@ -340,7 +340,11 @@ async fn build_issue_context(
             issue.flag_reason.as_deref().unwrap_or("blocked")
         ));
     }
-    if let Some(desc) = issue.description.as_deref().filter(|s| !s.trim().is_empty()) {
+    if let Some(desc) = issue
+        .description
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+    {
         ctx.push_str(&format!("\nDescription:\n{}\n", strip_html_tags(desc)));
     }
     if !comments.is_empty() {
@@ -366,10 +370,7 @@ pub async fn read(
         bot_handle: cfg.bot_handle,
         api_base_url: cfg.api_base_url,
         model: cfg.model,
-        has_api_key: cfg
-            .api_key
-            .as_deref()
-            .is_some_and(|k| !k.trim().is_empty()),
+        has_api_key: cfg.api_key.as_deref().is_some_and(|k| !k.trim().is_empty()),
         system_prompt: cfg.system_prompt,
         auto_reply_mentions: cfg.auto_reply_mentions,
     }))
@@ -382,11 +383,7 @@ pub async fn status(
 ) -> Result<Json<AiBotStatusResponse>, AppError> {
     verify_workspace_membership(&state.pool, ws, user.id).await?;
     let cfg = load_config(&state.pool, ws).await?;
-    let ready = cfg.enabled
-        && cfg
-            .api_key
-            .as_deref()
-            .is_some_and(|k| !k.trim().is_empty());
+    let ready = cfg.enabled && cfg.api_key.as_deref().is_some_and(|k| !k.trim().is_empty());
     Ok(Json(AiBotStatusResponse {
         enabled: ready,
         provider: cfg.provider,
@@ -406,7 +403,10 @@ pub async fn save(
     require_admin(&state, ws, user.id).await?;
 
     let provider = req.provider.trim().to_ascii_lowercase();
-    if !matches!(provider.as_str(), "openai" | "grok" | "openrouter" | "custom") {
+    if !matches!(
+        provider.as_str(),
+        "openai" | "grok" | "openrouter" | "custom"
+    ) {
         return Err(AppError::ValidationError(
             "Provider must be openai, grok, openrouter, or custom".into(),
         ));
@@ -451,7 +451,12 @@ pub async fn save(
     let existing = load_config(&state.pool, ws).await?;
     let next_api_key = if req.clear_api_key.unwrap_or(false) {
         None
-    } else if let Some(key) = req.api_key.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    } else if let Some(key) = req
+        .api_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         Some(key.to_string())
     } else {
         existing.api_key
@@ -574,7 +579,10 @@ pub async fn assist_issue(
     let content = call_chat_completion(&cfg, system, &user_prompt).await?;
 
     let comment_id = if req.post_comment.unwrap_or(false) {
-        let formatted = format!("🤖 **{}**\n\n{}\n{}", cfg.bot_name, content, BOT_COMMENT_MARKER);
+        let formatted = format!(
+            "🤖 **{}**\n\n{}\n{}",
+            cfg.bot_name, content, BOT_COMMENT_MARKER
+        );
         let (id,): (Uuid,) = sqlx::query_as(
             "INSERT INTO comments (issue_id, author_id, body) VALUES ($1, $2, $3) RETURNING id",
         )
@@ -613,7 +621,12 @@ pub fn maybe_spawn_mention_reply(
         };
         if !cfg.enabled
             || !cfg.auto_reply_mentions
-            || cfg.api_key.as_deref().map(str::trim).unwrap_or("").is_empty()
+            || cfg
+                .api_key
+                .as_deref()
+                .map(str::trim)
+                .unwrap_or("")
+                .is_empty()
         {
             return;
         }

@@ -300,11 +300,14 @@ pub async fn list_project_issues(
         .map_err(AppError::DatabaseError)?;
 
         for (issue_id, user_id, name, avatar_url) in all_assignees {
-            assignees_map.entry(issue_id).or_default().push(IssueAssignee {
-                user_id,
-                name,
-                avatar_url,
-            });
+            assignees_map
+                .entry(issue_id)
+                .or_default()
+                .push(IssueAssignee {
+                    user_id,
+                    name,
+                    avatar_url,
+                });
         }
     }
 
