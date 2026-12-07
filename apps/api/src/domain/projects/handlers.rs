@@ -18,6 +18,37 @@ use crate::{
     },
 };
 
+#[derive(sqlx::FromRow)]
+struct ProjectRow {
+    id: Uuid,
+    workspace_id: Uuid,
+    name: String,
+    project_key: String,
+    description: Option<String>,
+    theme_color: Option<String>,
+    is_private: bool,
+    issue_counter: i32,
+    archived_at: Option<chrono::DateTime<chrono::Utc>>,
+    created_at: chrono::DateTime<chrono::Utc>,
+    updated_at: chrono::DateTime<chrono::Utc>,
+}
+
+#[derive(sqlx::FromRow)]
+struct ProjectDetailRow {
+    workflow_revision: i32,
+    id: Uuid,
+    workspace_id: Uuid,
+    name: String,
+    project_key: String,
+    description: Option<String>,
+    theme_color: Option<String>,
+    is_private: bool,
+    issue_counter: i32,
+    archived_at: Option<chrono::DateTime<chrono::Utc>>,
+    created_at: chrono::DateTime<chrono::Utc>,
+    updated_at: chrono::DateTime<chrono::Utc>,
+}
+
 #[utoipa::path(get,path="/api/v1/workspaces/{workspace_id}/projects",params(("workspace_id"=Uuid,Path,description="workspace id")),responses((status=200,body=[ProjectResponse])))]
 pub async fn list_workspace_projects(
     auth_user: AuthenticatedUser,
@@ -26,16 +57,27 @@ pub async fn list_workspace_projects(
 ) -> Result<Json<Vec<ProjectResponse>>, AppError> {
     verify_workspace_membership(&state.pool, workspace_id, auth_user.id).await?;
 
-    let rows = sqlx::query!(
+    let rows = sqlx::query_as::<_, ProjectRow>(
         r#"
-        SELECT id, workspace_id, name, project_key, description, theme_color, issue_counter,
-               archived_at, created_at, updated_at
-        FROM projects
-        WHERE workspace_id = $1 AND archived_at IS NULL
-        ORDER BY created_at ASC
+        SELECT p.id, p.workspace_id, p.name, p.project_key, p.description, p.theme_color,
+               p.is_private, p.issue_counter, p.archived_at, p.created_at, p.updated_at
+        FROM projects p
+        JOIN workspace_members wm ON wm.workspace_id = p.workspace_id AND wm.user_id = $2
+        WHERE p.workspace_id = $1
+          AND p.archived_at IS NULL
+          AND (
+              NOT p.is_private
+              OR wm.role IN ('Owner', 'Admin')
+              OR EXISTS (
+                  SELECT 1 FROM project_members pm
+                  WHERE pm.project_id = p.id AND pm.user_id = $2
+              )
+          )
+        ORDER BY p.created_at ASC
         "#,
-        workspace_id
     )
+    .bind(workspace_id)
+    .bind(auth_user.id)
     .fetch_all(&state.pool)
     .await
     .map_err(AppError::DatabaseError)?;
@@ -49,6 +91,7 @@ pub async fn list_workspace_projects(
             project_key: r.project_key,
             description: r.description,
             theme_color: r.theme_color,
+            is_private: r.is_private,
             issue_counter: r.issue_counter,
             archived_at: r.archived_at,
             created_at: r.created_at,
@@ -91,19 +134,20 @@ pub async fn create_project(
 
     let mut tx = state.pool.begin().await.map_err(AppError::DatabaseError)?;
 
-    let proj = sqlx::query!(
+    let proj = sqlx::query_as::<_, ProjectRow>(
         r#"
-        INSERT INTO projects (workspace_id, name, project_key, description, theme_color)
-        VALUES ($1, $2, $3, $4, $5)
-        RETURNING id, workspace_id, name, project_key, description, theme_color, issue_counter,
-                  archived_at, created_at, updated_at
+        INSERT INTO projects (workspace_id, name, project_key, description, theme_color, is_private)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        RETURNING id, workspace_id, name, project_key, description, theme_color, is_private,
+                  issue_counter, archived_at, created_at, updated_at
         "#,
-        workspace_id,
-        payload.name,
-        key,
-        payload.description,
-        theme_color
     )
+    .bind(workspace_id)
+    .bind(&payload.name)
+    .bind(&key)
+    .bind(&payload.description)
+    .bind(&theme_color)
+    .bind(payload.is_private)
     .fetch_one(&mut *tx)
     .await
     .map_err(|e| match e {
@@ -112,6 +156,19 @@ pub async fn create_project(
         }
         other => AppError::DatabaseError(other),
     })?;
+
+    if proj.is_private {
+        sqlx::query(
+            "INSERT INTO project_members (project_id, user_id, role)
+             VALUES ($1, $2, 'Admin')
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(proj.id)
+        .bind(auth_user.id)
+        .execute(&mut *tx)
+        .await
+        .map_err(AppError::DatabaseError)?;
+    }
 
     let (_, cfg) = crate::domain::workspaces::configuration::current(&mut tx, workspace_id).await?;
     let owned_builtin = payload.template.as_deref().and_then(builtin_template);
@@ -185,6 +242,7 @@ pub async fn create_project(
             project_key: proj.project_key,
             description: proj.description,
             theme_color: proj.theme_color,
+            is_private: proj.is_private,
             issue_counter: proj.issue_counter,
             archived_at: proj.archived_at,
             created_at: proj.created_at,
@@ -200,17 +258,26 @@ pub async fn get_project(
     Path(project_id): Path<Uuid>,
     State(state): State<AppState>,
 ) -> Result<Json<ProjectResponse>, AppError> {
-    let proj = sqlx::query!(
+    let proj = sqlx::query_as::<_, ProjectDetailRow>(
         r#"
-        SELECT p.workflow_revision,p.id, p.workspace_id, p.name, p.project_key, p.description,
-               p.theme_color, p.issue_counter, p.archived_at, p.created_at, p.updated_at
+        SELECT p.workflow_revision, p.id, p.workspace_id, p.name, p.project_key, p.description,
+               p.theme_color, p.is_private, p.issue_counter, p.archived_at, p.created_at, p.updated_at
         FROM projects p
         JOIN workspace_members wm ON p.workspace_id = wm.workspace_id
-        WHERE p.id = $1 AND wm.user_id = $2
+        WHERE p.id = $1
+          AND wm.user_id = $2
+          AND (
+              NOT p.is_private
+              OR wm.role IN ('Owner', 'Admin')
+              OR EXISTS (
+                  SELECT 1 FROM project_members pm
+                  WHERE pm.project_id = p.id AND pm.user_id = $2
+              )
+          )
         "#,
-        project_id,
-        auth_user.id
     )
+    .bind(project_id)
+    .bind(auth_user.id)
     .fetch_optional(&state.pool)
     .await
     .map_err(AppError::DatabaseError)?
@@ -257,6 +324,7 @@ pub async fn get_project(
         project_key: proj.project_key,
         description: proj.description,
         theme_color: proj.theme_color,
+        is_private: proj.is_private,
         issue_counter: proj.issue_counter,
         archived_at: proj.archived_at,
         created_at: proj.created_at,
@@ -302,23 +370,25 @@ pub async fn update_project(
         }
     };
 
-    let updated = sqlx::query!(
+    let updated = sqlx::query_as::<_, ProjectRow>(
         r#"
         UPDATE projects
         SET name = COALESCE($1, name),
             description = COALESCE($2, description),
             theme_color = CASE WHEN $3::boolean THEN $4 ELSE theme_color END,
+            is_private = COALESCE($5, is_private),
             updated_at = NOW()
-        WHERE id = $5
-        RETURNING id, workspace_id, name, project_key, description, theme_color, issue_counter,
-                  archived_at, created_at, updated_at
+        WHERE id = $6
+        RETURNING id, workspace_id, name, project_key, description, theme_color, is_private,
+                  issue_counter, archived_at, created_at, updated_at
         "#,
-        payload.name,
-        payload.description,
-        theme_color.is_some(),
-        theme_color.flatten(),
-        project_id
     )
+    .bind(&payload.name)
+    .bind(&payload.description)
+    .bind(theme_color.is_some())
+    .bind(theme_color.flatten())
+    .bind(payload.is_private)
+    .bind(project_id)
     .fetch_one(&state.pool)
     .await
     .map_err(AppError::DatabaseError)?;
@@ -332,6 +402,7 @@ pub async fn update_project(
         project_key: updated.project_key,
         description: updated.description,
         theme_color: updated.theme_color,
+        is_private: updated.is_private,
         issue_counter: updated.issue_counter,
         archived_at: updated.archived_at,
         created_at: updated.created_at,

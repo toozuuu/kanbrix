@@ -1251,8 +1251,26 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
         ) : view === "calendar" ? (
           <CalendarView issues={issues} onIssueClick={onIssueClick} />
         ) : view === "list" ? (
-          <IssueList issues={issues} statuses={statuses} movingIssueIds={movingIssueIds}
-            onIssueClick={onIssueClick} onMoveIssue={canEdit ? moveIssue : undefined} />
+          <IssueList
+            issues={issues}
+            statuses={statuses}
+            movingIssueIds={movingIssueIds}
+            onIssueClick={onIssueClick}
+            onMoveIssue={canEdit ? moveIssue : undefined}
+            onQuickUpdate={
+              canEdit
+                ? async (targetIssue, patch) => {
+                    try {
+                      await api.issues.update(targetIssue.id, patch);
+                      await client.invalidateQueries({ queryKey: ["issues", projectId] });
+                      toast(`Updated ${targetIssue.identifier}`, "success");
+                    } catch (err) {
+                      toast(err instanceof Error ? err.message : "Could not update issue", "error");
+                    }
+                  }
+                : undefined
+            }
+          />
         ) : !useSwimlanes ? <KanbanBoard
           key={projectId}
           statuses={statuses}

@@ -14,7 +14,7 @@ import { useToast } from "../components/ui/Toast";
 import { useCalendar } from "./PersonalSettings";
 import { ConfirmModal } from "../components/ui/ConfirmModal";
 import { ManageBoardsModal } from "../components/kanban/ManageBoardsModal";
-import { Plus, Layers, ArrowRight, Pencil, Trash2, Workflow, LayoutGrid, Compass, Copy, ExternalLink } from "lucide-react";
+import { Plus, Layers, ArrowRight, Pencil, Trash2, Workflow, LayoutGrid, Compass, Copy, ExternalLink, Lock } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import type { Project, ProjectRoadmapSettings } from "../types";
 import { copyTextToClipboard } from "../lib/utils";
@@ -103,6 +103,8 @@ export function ProjectsPage() {
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
+  const [isPrivate, setIsPrivate] = useState(false);
+  const [editIsPrivate, setEditIsPrivate] = useState(false);
   const [deletingProject, setDeletingProject] = useState<Project | null>(null);
   const [managingBoardsProject, setManagingBoardsProject] = useState<Project | null>(null);
   const {display:formatDate}=useCalendar();
@@ -126,6 +128,7 @@ export function ProjectsPage() {
     setEditingProject(proj);
     setEditName(proj.name);
     setEditDescription(proj.description ?? "");
+    setEditIsPrivate(Boolean(proj.is_private));
   };
 
   const handleUpdate = async (e: React.FormEvent) => {
@@ -136,6 +139,7 @@ export function ProjectsPage() {
       const updated = await api.projects.update(editingProject.id, {
         name: editName.trim(),
         description: editDescription.trim(),
+        is_private: editIsPrivate,
       });
       toast("Project updated", "success");
       await refreshProjects();
@@ -183,6 +187,7 @@ export function ProjectsPage() {
         name: name.trim(),
         project_key: key,
         description: description.trim() || undefined,
+        is_private: isPrivate,
       });
 
       toast("Project created successfully!", "success");
@@ -193,6 +198,7 @@ export function ProjectsPage() {
       setName("");
       setCustomProjectKey(null);
       setDescription("");
+      setIsPrivate(false);
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
         setKeyError(error.message);
@@ -336,6 +342,12 @@ export function ProjectsPage() {
                 <span className="flex items-center gap-1 font-mono text-xs">
                   <Layers className="h-3.5 w-3.5" />
                   {proj.issue_counter} total issues
+                  {proj.is_private && (
+                    <span className="ml-1.5 inline-flex items-center gap-1 rounded bg-secondary px-1.5 py-0.5 font-sans text-[10px] font-semibold text-foreground">
+                      <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                      Private
+                    </span>
+                  )}
                 </span>
                 <button type="button" aria-label={`Open board for ${proj.name}`}
                   onClick={() => { setCurrentProject(proj); navigate("/kanban"); }}
@@ -393,6 +405,17 @@ export function ProjectsPage() {
             rows={3}
           />
 
+          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-border/70 bg-secondary/20 px-3 py-2 text-xs text-foreground">
+            <input
+              type="checkbox"
+              checked={isPrivate}
+              onChange={(e) => setIsPrivate(e.target.checked)}
+            />
+            <span>
+              <strong className="font-semibold">Private project</strong> — visible only to workspace Owners/Admins and explicit project members
+            </span>
+          </label>
+
           <div className="flex justify-end gap-2 pt-2 border-t border-border">
             <Button type="button" variant="outline" onClick={closeCreateProject}>
               Cancel
@@ -424,6 +447,16 @@ export function ProjectsPage() {
             onChange={(e) => setEditDescription(e.target.value)}
             rows={3}
           />
+          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-border/70 bg-secondary/20 px-3 py-2 text-xs text-foreground">
+            <input
+              type="checkbox"
+              checked={editIsPrivate}
+              onChange={(e) => setEditIsPrivate(e.target.checked)}
+            />
+            <span>
+              <strong className="font-semibold">Private project</strong> — restrict visibility to Owners/Admins and explicit project members
+            </span>
+          </label>
           <div className="flex justify-end gap-2 pt-2 border-t border-border">
             <Button type="button" variant="outline" onClick={() => setEditingProject(null)}>
               Cancel

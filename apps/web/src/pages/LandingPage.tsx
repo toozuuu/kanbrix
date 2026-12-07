@@ -23,8 +23,8 @@ export const LANDING_FEATURES = [
     title: "Project docs, public sharing & comments",
     body: "Write release notes, specs, and handoffs in the same project—and share them externally with full control.",
     details: [
-      "Share any doc via a public link with View only, Can comment, or Can edit access—no account required for guests.",
-      "Highlight any section of a document to post inline quoted comments, and track every member or guest edit in version history.",
+      "Share any doc via a public link with View only, Can comment, or Can edit access—with conflict protection and guest version history.",
+      "Highlight any section of a document to post inline quoted comments or turn highlighted text into a tracked project issue in one click.",
       "Mention teammates with @mentions and embed dark-mode aware Mermaid diagrams in Markdown docs.",
     ],
   },
@@ -33,9 +33,9 @@ export const LANDING_FEATURES = [
     title: "Built-in AI Bot, dev tools & MCP",
     body: "Use a workspace AI Bot directly on tickets, connect coding assistants via MCP, and track time in one place.",
     details: [
-      "Configure OpenAI, Grok (xAI), OpenRouter, or any OpenAI-compatible endpoint to summarize, triage, and auto-reply to @bot comments.",
+      "Configure OpenAI, Grok (xAI), OpenRouter, or custom endpoints to break down issues into subtasks, draft release notes, triage, and auto-reply to @bot.",
       "Connect ChatGPT, Claude, Cursor, Copilot, or Claude Code via OAuth 2.1 or stdio MCP with tools, resources, and prompts.",
-      "Copy formatted Markdown ticket context for AI agents, run a built-in timer, and inspect automation history.",
+      "Copy formatted Markdown ticket context for AI agents, run a built-in timer, and send native Slack/Discord webhook cards.",
     ],
     guide: {
       href: "https://github.com/toozuuu/kanbrix/blob/main/docs/MCP.md",
@@ -44,8 +44,8 @@ export const LANDING_FEATURES = [
   },
   {
     icon: Columns3,
-    title: "Multi-board, Releases & Calendar",
-    body: "Run multiple boards per project with per-board Dashboards, Jira-style Releases, multiple assignees, flags, and keys 1–5.",
+    title: "Multi-board, Roadmap & Releases",
+    body: "Run multiple boards, private projects, inline List quick-edit, Jira-style Releases, and a public customer Roadmap with feature voting.",
   },
   {
     icon: ClipboardList,

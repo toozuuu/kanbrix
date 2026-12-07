@@ -377,6 +377,7 @@ export function ProjectDocsPage() {
           title: draftTitle.trim(),
           content: draftContent,
           parent_id: draftParentId || null,
+          expected_updated_at: activeDoc.updated_at,
         });
         await client.invalidateQueries({ queryKey: ["project-docs", projectId] });
         await client.invalidateQueries({ queryKey: ["project-doc-versions", projectId, activeDoc.id] });

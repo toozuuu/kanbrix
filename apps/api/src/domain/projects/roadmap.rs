@@ -358,3 +358,16 @@ pub async fn toggle_public_vote(
         voted,
     }))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitize_slug_normalizes_and_validates() {
+        assert_eq!(sanitize_slug(" My Product! ").unwrap(), "my-product");
+        assert_eq!(sanitize_slug("Core-V2").unwrap(), "core-v2");
+        assert!(sanitize_slug("a").is_err());
+        assert!(sanitize_slug("---").is_err());
+    }
+}

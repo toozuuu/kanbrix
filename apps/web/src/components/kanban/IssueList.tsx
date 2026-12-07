@@ -1,8 +1,10 @@
 import { useCallback, useState } from "react";
-import { Issue, IssueStatus } from "../../types";
+import type { Issue, IssuePriority, IssueStatus } from "../../types";
 import { cn, formatDate, getPriorityColor } from "../../lib/utils";
 import { IssueStatusSelect } from "./IssueCard";
 import { Avatar } from "../ui/Avatar";
+
+const PRIORITIES: readonly IssuePriority[] = ["Lowest", "Low", "Medium", "High", "Urgent"];
 
 interface IssueListProps {
   issues: Issue[];
@@ -10,6 +12,7 @@ interface IssueListProps {
   movingIssueIds: ReadonlySet<string>;
   onIssueClick: (issue: Issue) => void;
   onMoveIssue?: (issue: Issue, statusId: string) => void;
+  onQuickUpdate?: (issue: Issue, patch: { priority?: IssuePriority; due_date?: string | null }) => void;
   virtualizeThreshold?: number;
 }
 
@@ -25,6 +28,7 @@ interface StatusListSectionProps {
   movingIssueIds: ReadonlySet<string>;
   onIssueClick: (issue: Issue) => void;
   onMoveIssue?: (issue: Issue, statusId: string) => void;
+  onQuickUpdate?: (issue: Issue, patch: { priority?: IssuePriority; due_date?: string | null }) => void;
   virtualizeThreshold: number;
 }
 
@@ -34,12 +38,14 @@ function IssueRow({
   moving,
   onIssueClick,
   onMoveIssue,
+  onQuickUpdate,
 }: {
   issue: Issue;
   statuses: IssueStatus[];
   moving: boolean;
   onIssueClick: (issue: Issue) => void;
   onMoveIssue?: (issue: Issue, statusId: string) => void;
+  onQuickUpdate?: (issue: Issue, patch: { priority?: IssuePriority; due_date?: string | null }) => void;
 }) {
   return (
     <li className="grid min-w-0 gap-2 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-3">
@@ -52,14 +58,48 @@ function IssueRow({
         <span className="mt-1 block font-mono text-xs text-muted-foreground">{issue.identifier}</span>
       </button>
       <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs sm:justify-end">
-        <span className={cn("rounded border px-1.5 py-0.5 font-medium", getPriorityColor(issue.priority))}>{issue.priority}</span>
+        {onQuickUpdate ? (
+          <select
+            aria-label={`Priority for ${issue.identifier}`}
+            value={issue.priority}
+            disabled={moving}
+            onChange={(e) => onQuickUpdate(issue, { priority: e.target.value as IssuePriority })}
+            className={cn(
+              "h-7 cursor-pointer rounded border px-1.5 py-0.5 text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary",
+              getPriorityColor(issue.priority),
+            )}
+          >
+            {PRIORITIES.map((p) => (
+              <option key={p} value={p} className="bg-card text-foreground">
+                {p}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span className={cn("rounded border px-1.5 py-0.5 font-medium", getPriorityColor(issue.priority))}>{issue.priority}</span>
+        )}
         <span className="inline-flex max-w-full items-center gap-1.5 truncate text-muted-foreground">
           {issue.assignee_name ? (
             <Avatar name={issue.assignee_name} src={issue.assignee_avatar_url} size="xs" className="h-4 w-4 text-[8px]" />
           ) : null}
           {issue.assignee_name ?? "Unassigned"}
         </span>
-        {issue.due_date && <time dateTime={issue.due_date} className="text-muted-foreground">{formatDate(issue.due_date)}</time>}
+        {onQuickUpdate ? (
+          <input
+            type="date"
+            aria-label={`Due date for ${issue.identifier}`}
+            value={issue.due_date ? issue.due_date.slice(0, 10) : ""}
+            disabled={moving}
+            onChange={(e) =>
+              onQuickUpdate(issue, {
+                due_date: e.target.value ? `${e.target.value}T00:00:00Z` : null,
+              })
+            }
+            className="h-7 rounded border border-border bg-background px-1.5 text-[11px] text-muted-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+          />
+        ) : (
+          issue.due_date && <time dateTime={issue.due_date} className="text-muted-foreground">{formatDate(issue.due_date)}</time>
+        )}
         {onMoveIssue && (
           <div className="ml-auto max-w-full sm:ml-0">
             <IssueStatusSelect issue={issue} statuses={statuses} moving={moving} onMove={onMoveIssue} />
@@ -77,6 +117,7 @@ function StatusListSection({
   movingIssueIds,
   onIssueClick,
   onMoveIssue,
+  onQuickUpdate,
   virtualizeThreshold,
 }: StatusListSectionProps) {
   const [scrollTop, setScrollTop] = useState(0);
@@ -102,6 +143,7 @@ function StatusListSection({
               moving={movingIssueIds.has(issue.id)}
               onIssueClick={onIssueClick}
               onMoveIssue={onMoveIssue}
+              onQuickUpdate={onQuickUpdate}
             />
           ))}
         </ul>
@@ -140,6 +182,7 @@ function StatusListSection({
               moving={movingIssueIds.has(issue.id)}
               onIssueClick={onIssueClick}
               onMoveIssue={onMoveIssue}
+              onQuickUpdate={onQuickUpdate}
             />
           ))}
         </ul>
@@ -154,6 +197,7 @@ export function IssueList({
   movingIssueIds,
   onIssueClick,
   onMoveIssue,
+  onQuickUpdate,
   virtualizeThreshold = DEFAULT_VIRTUALIZE_THRESHOLD,
 }: IssueListProps) {
   const byStatus = new Map<string, Issue[]>();
@@ -177,6 +221,7 @@ export function IssueList({
             movingIssueIds={movingIssueIds}
             onIssueClick={onIssueClick}
             onMoveIssue={onMoveIssue}
+            onQuickUpdate={onQuickUpdate}
             virtualizeThreshold={virtualizeThreshold}
           />
         );

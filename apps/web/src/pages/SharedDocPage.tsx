@@ -159,6 +159,7 @@ export function SharedDocPage() {
         title: draftTitle.trim(),
         content: draftContent,
         author_name: guestName.trim(),
+        expected_updated_at: doc.updated_at,
       });
       queryClient.setQueryData(["public-shared-doc", token], updated);
       setIsEditing(false);

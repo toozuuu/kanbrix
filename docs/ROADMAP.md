@@ -64,4 +64,7 @@ Board filter acceptance checks cover a project with issues assigned to different
 - [x] Multiple assignees, ticket impediment flags, and linked issue autocomplete
 - [x] Built-in AI Bot (OpenAI, Grok/xAI, OpenRouter, custom OpenAI-compatible) with ticket assistance and `@bot` auto-replies
 - [x] Keycloak OIDC SSO stack (`docker-compose.keycloak.yml`), Single Logout, workspace role sync, and optional SSO-only mode
-- [x] Public shared project docs (`view`/`comment`/`edit`) with guest-attributed version history and highlight-to-comment inline discussions
+- [x] Public shared project docs (`view`/`comment`/`edit`) with guest-attributed version history, conflict protection, highlight-to-comment, and highlight-to-create-issue
+- [x] Public customer roadmap and feature voting portal (`/roadmap/:slug`)
+- [x] AI Epic/Story breakdown with one-click subtask creation and AI-drafted release notes
+- [x] Inline quick-edit in List view, native Slack/Discord webhook cards, private projects, and prebuilt GHCR Docker overlay

@@ -44,13 +44,13 @@ export const api = {
   projects: {
     list: (workspaceId: string) =>
       request<Project[]>(`/workspaces/${workspaceId}/projects`),
-    create: (workspaceId: string, body: { name: string; project_key: string; template?:string; description?: string; theme_color?: string | null }) =>
+    create: (workspaceId: string, body: { name: string; project_key: string; template?:string; description?: string; theme_color?: string | null; is_private?: boolean }) =>
       request<Project>(`/workspaces/${workspaceId}/projects`, {
         method: "POST",
         body: JSON.stringify(body),
       }),
     get: (projectId: string) => request<Project>(`/projects/${projectId}`),
-    update: (projectId: string, body: { name?: string; description?: string; theme_color?: string | null }) =>
+    update: (projectId: string, body: { name?: string; description?: string; theme_color?: string | null; is_private?: boolean }) =>
       request<Project>(`/projects/${projectId}`, {
         method: "PATCH",
         body: JSON.stringify(body),
@@ -149,7 +149,12 @@ export const api = {
       update: (
         projectId: string,
         docId: string,
-        body: { title?: string; content?: string; parent_id?: string | null },
+        body: {
+          title?: string;
+          content?: string;
+          parent_id?: string | null;
+          expected_updated_at?: string;
+        },
       ) =>
         request<import("../types").ProjectDoc>(`/projects/${projectId}/docs/${docId}`, {
           method: "PATCH",
@@ -225,7 +230,12 @@ export const api = {
       request<import("../types").PublicSharedDoc>(`/public/docs/${encodeURIComponent(token)}`),
     update: (
       token: string,
-      body: { title?: string; content?: string; author_name: string },
+      body: {
+        title?: string;
+        content?: string;
+        author_name: string;
+        expected_updated_at?: string;
+      },
     ) =>
       request<import("../types").PublicSharedDoc>(`/public/docs/${encodeURIComponent(token)}`, {
         method: "PATCH",

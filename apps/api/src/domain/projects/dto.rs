@@ -22,6 +22,8 @@ pub struct CreateProjectRequest {
     pub description: Option<String>,
     /// Optional `#RRGGBB` accent for this project.
     pub theme_color: Option<String>,
+    #[serde(default)]
+    pub is_private: bool,
 }
 
 #[derive(Debug, Deserialize, Validate, ToSchema)]
@@ -31,6 +33,7 @@ pub struct UpdateProjectRequest {
     /// Set to a `#RRGGBB` value, or `null` to clear and fall back to workspace branding.
     #[serde(default, deserialize_with = "deserialize_optional_color")]
     pub theme_color: Option<Option<String>>,
+    pub is_private: Option<bool>,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
@@ -50,6 +53,8 @@ pub struct ProjectResponse {
     pub project_key: String,
     pub description: Option<String>,
     pub theme_color: Option<String>,
+    #[serde(default)]
+    pub is_private: bool,
     pub issue_counter: i32,
     pub archived_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,

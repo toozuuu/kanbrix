@@ -243,7 +243,21 @@ Verifies the configured provider, model, and API key with a test chat completion
 Returns public bot availability (`enabled`, `bot_name`, `bot_handle`, `provider`, `model`, `auto_reply_mentions`) for workspace members.
 
 ### POST /api/v1/workspaces/{workspace_id}/ai-bot/issues/{issue_id}/assist
-Runs an AI Bot action (`summarize`, `triage`, `suggest_reply`, or `ask`) against a ticket's context and optionally posts the response as a comment (`post_comment: true`).
+Runs an AI Bot action (`summarize`, `triage`, `suggest_reply`, `break_down`, or `ask`) against a ticket's context and optionally posts the response as a comment (`post_comment: true`).
+
+### POST /api/v1/workspaces/{workspace_id}/ai-bot/draft-release-notes
+Drafts customer-friendly Markdown release notes from selected `issue_ids` in a project (`project_id`, optional `release_name`, `issue_ids`).
+
+---
+
+## Public Roadmap & Feature Voting
+
+### GET/PATCH /api/v1/projects/{project_id}/roadmap
+Reads or updates public roadmap settings (`roadmap_enabled`, `roadmap_slug`, `roadmap_title`, `roadmap_description`; Admin/Owner only for updates).
+
+### Public Roadmap Endpoints (Unauthenticated)
+- `GET /api/v1/public/roadmap/{slug}` — Fetches non-archived project items grouped for the public roadmap with vote counts and optional `intake_form_slug`.
+- `POST /api/v1/public/roadmap/{slug}/issues/{issue_id}/vote` — Toggles a deduplicated upvote (`voter_key`) on a roadmap item.
 
 ---
 

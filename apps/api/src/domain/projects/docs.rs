@@ -96,6 +96,8 @@ pub struct UpdateDocRequest {
     pub content: Option<String>,
     #[serde(default)]
     pub parent_id: Option<Option<Uuid>>,
+    #[serde(default)]
+    pub expected_updated_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -129,6 +131,8 @@ pub struct UpdatePublicDocRequest {
     pub title: Option<String>,
     pub content: Option<String>,
     pub author_name: String,
+    #[serde(default)]
+    pub expected_updated_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -403,6 +407,15 @@ pub async fn update(
     }
 
     let existing = fetch_doc(&mut tx, project_id, doc_id, true).await?;
+
+    if let Some(expected) = payload.expected_updated_at {
+        if existing.updated_at.timestamp_millis() != expected.timestamp_millis() {
+            return Err(AppError::Conflict(
+                "This document was modified by someone else. Reload to see the latest version before saving."
+                    .into(),
+            ));
+        }
+    }
 
     let title = match payload.title {
         Some(t) => {
@@ -1051,6 +1064,15 @@ pub async fn update_public_doc(
         ));
     }
 
+    if let Some(expected) = payload.expected_updated_at {
+        if row.updated_at.timestamp_millis() != expected.timestamp_millis() {
+            return Err(AppError::Conflict(
+                "This document was modified by someone else. Reload to see the latest version before saving."
+                    .into(),
+            ));
+        }
+    }
+
     let title = match payload.title {
         Some(raw) => {
             let trimmed = raw.trim();
@@ -1157,4 +1179,27 @@ pub async fn create_public_comment(
 
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(comment)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn share_access_validation() {
+        assert_eq!(validate_share_access("VIEW").unwrap(), "view");
+        assert_eq!(validate_share_access("comment").unwrap(), "comment");
+        assert_eq!(validate_share_access(" edit ").unwrap(), "edit");
+        assert!(validate_share_access("admin").is_err());
+    }
+
+    #[test]
+    fn guest_name_and_comment_validation() {
+        assert_eq!(validate_guest_name("  Alex  ").unwrap(), "Alex");
+        assert!(validate_guest_name("   ").is_err());
+        assert_eq!(validate_comment_body("Looks great!").unwrap(), "Looks great!");
+        assert!(validate_comment_body("  ").is_err());
+        assert_eq!(normalize_quote(Some("  hello  ".into())).unwrap(), Some("hello".into()));
+        assert_eq!(normalize_quote(Some("   ".into())).unwrap(), None);
+    }
 }

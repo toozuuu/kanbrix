@@ -42,6 +42,7 @@ export type Project = {
   project_key: string;
   description?: string | null;
   theme_color?: string | null;
+  is_private?: boolean;
   issue_counter: number;
   archived_at?: string | null;
   created_at: string;

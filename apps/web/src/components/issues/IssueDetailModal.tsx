@@ -190,6 +190,68 @@ export function IssueDetailModal({
   const [aiBotPrompt, setAiBotPrompt] = useState("");
   const [aiBotBusy, setAiBotBusy] = useState(false);
   const [aiBotResult, setAiBotResult] = useState<{ bot_name: string; model: string; content: string } | null>(null);
+  const [creatingAiSubtasks, setCreatingAiSubtasks] = useState(false);
+
+  const parsedAiSubtasks = useMemo(() => {
+    if (!aiBotResult?.content) return [];
+    const lines = aiBotResult.content.split(/\r?\n/);
+    const titles: string[] = [];
+    for (const line of lines) {
+      const m = line.match(/^\s*(?:[-*]\s*\[\s*[xX ]?\s*\]\s*|[-*]\s+|\d+\.\s+)(.+)$/);
+      if (!m) continue;
+      let clean = m[1]
+        .replace(/\*\*([^*]+)\*\*/g, "$1")
+        .replace(/`([^`]+)`/g, "$1")
+        .replace(/\s*\(\s*\d+\s*(?:pts?|points?|sp)\s*\)\s*$/i, "")
+        .trim();
+      const splitIdx = clean.search(/\s+[—–-]\s+/);
+      if (splitIdx > 8) clean = clean.slice(0, splitIdx).trim();
+      if (clean.length >= 3 && clean.length <= 200) {
+        titles.push(clean);
+      }
+      if (titles.length >= 12) break;
+    }
+    return titles;
+  }, [aiBotResult]);
+
+  const handleCreateAiSubtasks = async () => {
+    if (!issue || parsedAiSubtasks.length === 0 || creatingAiSubtasks || !canEditIssues) return;
+    const defaultStatusId =
+      statuses.find((s) => s.category === "Todo" || s.category === "Backlog")?.id ??
+      statuses[0]?.id ??
+      issue.status_id;
+    setCreatingAiSubtasks(true);
+    let createdCount = 0;
+    try {
+      for (const title of parsedAiSubtasks) {
+        await api.issues.create(issue.project_id, {
+          title,
+          type: "Task",
+          priority: issue.priority,
+          status_id: defaultStatusId,
+          parent_issue_id: issue.id,
+        });
+        createdCount++;
+      }
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["issue-relations", issue.id] }),
+        client.invalidateQueries({ queryKey: ["issues", issue.project_id] }),
+      ]);
+      toast(
+        `Created ${createdCount} subtask${createdCount === 1 ? "" : "s"} from AI breakdown`,
+        "success",
+      );
+    } catch (err) {
+      toast(
+        err instanceof Error
+          ? err.message
+          : `Created ${createdCount} subtask(s) before an error occurred`,
+        "error",
+      );
+    } finally {
+      setCreatingAiSubtasks(false);
+    }
+  };
   const [moreActionsOpen, setMoreActionsOpen] = useState(false);
   const moreActionsMenu = useDropdownDisclosure(moreActionsOpen, setMoreActionsOpen);
   const [interactionBusy, setInteractionBusy] = useState(false);
@@ -1111,6 +1173,19 @@ export function IssueDetailModal({
                       >
                         Copy
                       </Button>
+                      {canEditIssues && parsedAiSubtasks.length > 0 && (
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="secondary"
+                          isLoading={creatingAiSubtasks}
+                          disabled={aiBotBusy}
+                          onClick={() => void handleCreateAiSubtasks()}
+                        >
+                          Create {parsedAiSubtasks.length} subtask
+                          {parsedAiSubtasks.length === 1 ? "" : "s"}
+                        </Button>
+                      )}
                       {canComment && (
                         <Button
                           type="button"

@@ -6,12 +6,12 @@ Self-hosted issue tracking for software teams. Kanban and Scrum boards, sprints,
 
 ## Features
 
-- **Boards & sprints** — Multiple boards per project with dedicated tickets and per-board Dashboards, drag-and-drop Kanban, List, Timeline, Calendar, Summary, and Releases views, one-click board Release modal, backlog planning, sprint lifecycle, Epic progress rollups, JQL-style filters (`OR`, lists, `points:>=5`), custom quick filters, CSV/JSON export, and live board refresh
+- **Boards & sprints** — Multiple boards per project with dedicated tickets and per-board Dashboards, drag-and-drop Kanban, inline quick-edit List, Timeline, Calendar, Summary, Releases views, one-click board Release modal with AI-drafted notes, **public customer Roadmap & feature voting portal** (`/roadmap/:slug`), backlog planning, sprint lifecycle, Epic progress rollups, JQL-style filters (`OR`, lists, `points:>=5`), custom quick filters, CSV/JSON export, and live board refresh
 - **Issues** — Tasks, bugs, stories, and epics with multiple assignees, impediment flags, priorities, due dates, labels, linked issue autocomplete, comments, attachments, Markdown/dark-mode Mermaid, hover copy-key, undo move toasts, and one-click **Copy for AI**
-- **Docs & My Work** — Project docs in the same workspace with version history, **public share links** (`View only`, `Can comment`, or `Can edit` with guest version history attribution), and **highlight-to-comment** inline section discussions; one view of your open assignments
-- **Organization** — Roles, invitations, custom issue forms, workflow templates, and draft → publish settings
-- **Integrations** — Import from Jira, GitHub, Linear, or CSV/JSON; Git PR auto-linking; webhooks and simple automation rules
-- **AI Bot & MCP** — Built-in workspace **AI Bot** (OpenAI, Grok/xAI, OpenRouter, or custom OpenAI-compatible endpoints) for ticket Summarize/Triage/Ask and `@bot` comment auto-replies, plus OAuth 2.1 + DCR and stdio MCP connector with tools, `kanbrix://` resources, and workflow prompts for ChatGPT, Claude, Cursor, Copilot, and Claude Code ([MCP guide](docs/MCP.md) · [Remote HTTPS OAuth](docs/MCP-OAUTH-HTTPS.md))
+- **Docs & My Work** — Project docs in the same workspace with version history, conflict protection, **public share links** (`View only`, `Can comment`, or `Can edit` with guest version history attribution), **highlight-to-comment** inline discussions, and **highlight-to-create-issue**; one view of your open assignments
+- **Organization** — Roles, **private projects**, invitations, custom issue forms, workflow templates, and draft → publish settings
+- **Integrations** — Import from Jira, GitHub, Linear, or CSV/JSON; Git PR auto-linking; webhooks with native **Slack Block Kit** & **Discord Embed** formatting and automation rules
+- **AI Bot & MCP** — Built-in workspace **AI Bot** (OpenAI, Grok/xAI, OpenRouter, or custom OpenAI-compatible endpoints) for ticket Summarize/Triage/Break down → one-click subtasks, AI release notes, and `@bot` auto-replies, plus OAuth 2.1 + DCR and stdio MCP connector ([MCP guide](docs/MCP.md) · [Remote HTTPS OAuth](docs/MCP-OAUTH-HTTPS.md))
 - **Auth** — Sessions, 2FA, personal access tokens, OAuth 2.1 connected apps, password reset, and OIDC SSO with ready-to-run **Keycloak** integration (Single Logout, workspace role sync, optional SSO-only mode; [Keycloak guide](docs/KEYCLOAK.md))
 - **Self-hosting** — Docker Compose, optional Caddy TLS, local or S3-compatible attachment storage
 
@@ -73,6 +73,10 @@ Open [http://localhost:5173](http://localhost:5173).
 Set `SITE_URL` (public HTTPS origin) and `POSTGRES_PASSWORD`, then:
 
 ```sh
+# Fast deploy with prebuilt multi-arch GHCR images (~15 seconds):
+docker compose -f docker-compose.production.yml -f docker-compose.prebuilt.yml up -d --pull always --wait
+
+# Or build from source:
 docker compose -f docker-compose.production.yml up --build -d
 ```
 

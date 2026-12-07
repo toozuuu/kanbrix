@@ -63,6 +63,101 @@ pub(super) async fn resolve(
         }))
 }
 
+/// Detects Slack or Discord webhook URLs and formats Kanbrix event payloads as native rich cards
+/// (Slack Block Kit / Discord Embeds). Generic webhook URLs receive the raw JSON payload unchanged.
+fn format_payload_for_destination(dest_url: &str, payload: &Value) -> Value {
+    let Ok(parsed) = reqwest::Url::parse(dest_url) else {
+        return payload.clone();
+    };
+    let host = parsed.host_str().unwrap_or("").to_ascii_lowercase();
+    let path = parsed.path();
+    let is_slack = host == "hooks.slack.com" || host == "hooks.gov.slack.com";
+    let is_discord =
+        (host == "discord.com" || host == "discordapp.com") && path.starts_with("/api/webhooks/");
+    if !is_slack && !is_discord {
+        return payload.clone();
+    }
+
+    let event = payload
+        .get("event")
+        .and_then(Value::as_str)
+        .unwrap_or("kanbrix.event");
+    let issue = payload.get("issue");
+    let key = issue
+        .and_then(|i| i.get("identifier"))
+        .and_then(Value::as_str)
+        .or_else(|| payload.get("identifier").and_then(Value::as_str));
+    let title = issue
+        .and_then(|i| i.get("title"))
+        .and_then(Value::as_str)
+        .or_else(|| payload.get("title").and_then(Value::as_str))
+        .unwrap_or("Kanbrix update");
+    let status = issue
+        .and_then(|i| i.get("status"))
+        .and_then(Value::as_str)
+        .or_else(|| payload.get("status").and_then(Value::as_str));
+    let priority = issue
+        .and_then(|i| i.get("priority"))
+        .and_then(Value::as_str)
+        .or_else(|| payload.get("priority").and_then(Value::as_str));
+    let headline = match key {
+        Some(k) => format!("[{k}] {title}"),
+        None => title.to_string(),
+    };
+
+    if is_slack {
+        let mut details = vec![format!("*Event:* `{event}`")];
+        if let Some(s) = status {
+            details.push(format!("*Status:* {s}"));
+        }
+        if let Some(p) = priority {
+            details.push(format!("*Priority:* {p}"));
+        }
+        return serde_json::json!({
+            "text": format!("Kanbrix ({event}): {headline}"),
+            "blocks": [
+                {
+                    "type": "section",
+                    "text": {
+                        "type": "mrkdwn",
+                        "text": format!("*{headline}*\n{}", details.join("  •  "))
+                    }
+                }
+            ]
+        });
+    }
+
+    let mut fields = vec![serde_json::json!({
+        "name": "Event",
+        "value": event,
+        "inline": true
+    })];
+    if let Some(s) = status {
+        fields.push(serde_json::json!({
+            "name": "Status",
+            "value": s,
+            "inline": true
+        }));
+    }
+    if let Some(p) = priority {
+        fields.push(serde_json::json!({
+            "name": "Priority",
+            "value": p,
+            "inline": true
+        }));
+    }
+    serde_json::json!({
+        "username": "Kanbrix",
+        "embeds": [
+            {
+                "title": headline,
+                "color": 2516582,
+                "fields": fields
+            }
+        ]
+    })
+}
+
 /// POSTs a JSON payload. Returns true on a 2xx response.
 pub(super) async fn send(
     shared: &reqwest::Client,
@@ -94,7 +189,8 @@ pub(super) async fn send(
             }
         }
     };
-    let mut request = client.post(&dest.url).json(payload);
+    let formatted = format_payload_for_destination(&dest.url, payload);
+    let mut request = client.post(&dest.url).json(&formatted);
     for (k, v) in headers {
         request = request.header(*k, v);
     }
@@ -377,5 +473,41 @@ mod tests {
             validate_token(Some(" abc ".into())).unwrap().as_deref(),
             Some("abc")
         );
+    }
+}
+
+#[cfg(test)]
+mod format_tests {
+    use super::format_payload_for_destination;
+    use serde_json::json;
+
+    #[test]
+    fn formats_slack_and_discord_payloads_and_preserves_generic() {
+        let raw = json!({
+            "event": "issue.updated",
+            "issue": {
+                "identifier": "CP-12",
+                "title": "Fix OAuth redirect",
+                "status": "Done",
+                "priority": "High"
+            }
+        });
+
+        let slack = format_payload_for_destination(
+            "https://hooks.slack.com/services/T00/B00/XXX",
+            &raw,
+        );
+        assert!(slack.get("blocks").is_some());
+        assert!(slack["text"].as_str().unwrap().contains("[CP-12]"));
+
+        let discord = format_payload_for_destination(
+            "https://discord.com/api/webhooks/12345/token",
+            &raw,
+        );
+        assert_eq!(discord["username"], "Kanbrix");
+        assert_eq!(discord["embeds"][0]["title"], "[CP-12] Fix OAuth redirect");
+
+        let generic = format_payload_for_destination("https://example.com/hook", &raw);
+        assert_eq!(generic, raw);
     }
 }
