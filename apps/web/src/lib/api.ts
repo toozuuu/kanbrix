@@ -59,6 +59,23 @@ export const api = {
       request<void>(`/projects/${projectId}`, {
         method: "DELETE",
       }),
+    roadmap: {
+      get: (projectId: string) =>
+        request<import("../types").ProjectRoadmapSettings>(`/projects/${projectId}/roadmap`),
+      update: (
+        projectId: string,
+        body: {
+          roadmap_enabled?: boolean;
+          roadmap_slug?: string;
+          roadmap_title?: string;
+          roadmap_description?: string;
+        },
+      ) =>
+        request<import("../types").ProjectRoadmapSettings>(`/projects/${projectId}/roadmap`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+    },
     filters: {
       list: (projectId: string) =>
         request<import("../types").SavedFilter[]>(`/projects/${projectId}/filters`),
@@ -223,6 +240,23 @@ export const api = {
         {
           method: "POST",
           body: JSON.stringify(body),
+        },
+      ),
+  },
+
+  publicRoadmap: {
+    get: (slug: string, voterKey?: string) => {
+      const qs = voterKey ? `?voter_key=${encodeURIComponent(voterKey)}` : "";
+      return request<import("../types").PublicRoadmapResponse>(
+        `/public/roadmap/${encodeURIComponent(slug)}${qs}`,
+      );
+    },
+    toggleVote: (slug: string, issueId: string, voterKey: string) =>
+      request<{ issue_id: string; vote_count: number; voted: boolean }>(
+        `/public/roadmap/${encodeURIComponent(slug)}/issues/${issueId}/vote`,
+        {
+          method: "POST",
+          body: JSON.stringify({ voter_key: voterKey }),
         },
       ),
   },
@@ -685,13 +719,28 @@ export const api = {
       workspaceId: string,
       issueId: string,
       body: {
-        action: "summarize" | "triage" | "suggest_reply" | "ask";
+        action: "summarize" | "triage" | "suggest_reply" | "break_down" | "ask";
         prompt?: string;
         post_comment?: boolean;
       },
     ) =>
       request<import("../types").AiBotAssistResponse>(
         `/workspaces/${workspaceId}/ai-bot/issues/${issueId}/assist`,
+        {
+          method: "POST",
+          body: JSON.stringify(body),
+        },
+      ),
+    draftReleaseNotes: (
+      workspaceId: string,
+      body: {
+        project_id: string;
+        release_name?: string;
+        issue_ids: string[];
+      },
+    ) =>
+      request<{ bot_name: string; model: string; content: string }>(
+        `/workspaces/${workspaceId}/ai-bot/draft-release-notes`,
         {
           method: "POST",
           body: JSON.stringify(body),

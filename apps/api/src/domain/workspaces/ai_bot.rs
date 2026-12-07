@@ -72,6 +72,20 @@ pub struct AiBotAssistResponse {
     pub comment_id: Option<Uuid>,
 }
 
+#[derive(Deserialize)]
+pub struct DraftReleaseNotesRequest {
+    pub project_id: Uuid,
+    pub release_name: Option<String>,
+    pub issue_ids: Vec<Uuid>,
+}
+
+#[derive(Serialize)]
+pub struct DraftReleaseNotesResponse {
+    pub bot_name: String,
+    pub model: String,
+    pub content: String,
+}
+
 #[derive(sqlx::FromRow, Clone)]
 struct StoredBotConfig {
     enabled: bool,
@@ -565,6 +579,7 @@ pub async fn assist_issue(
         "summarize" => "Summarize this ticket, key discussion points, and clear next steps in concise bullet points.".to_string(),
         "triage" => "Triage this ticket: suggest an appropriate priority (Lowest/Low/Medium/High/Urgent), issue type (Bug/Task/Story/Epic), potential risks or blockers, and acceptance criteria.".to_string(),
         "suggest_reply" => "Draft a helpful, concise reply comment addressing the latest question or update on this ticket.".to_string(),
+        "break_down" => "Break this issue down into 4 to 8 concrete, actionable subtasks. Format as a Markdown checklist with a short title, 1-sentence scope, and suggested story points (1, 2, 3, or 5) for each subtask.".to_string(),
         "ask" => {
             let q = req.prompt.as_deref().map(str::trim).unwrap_or("");
             if q.is_empty() {
@@ -602,6 +617,88 @@ pub async fn assist_issue(
         model: cfg.model,
         content,
         comment_id,
+    }))
+}
+
+pub async fn draft_release_notes(
+    user: AuthenticatedUser,
+    State(state): State<AppState>,
+    Path(ws): Path<Uuid>,
+    Json(req): Json<DraftReleaseNotesRequest>,
+) -> Result<Json<DraftReleaseNotesResponse>, AppError> {
+    verify_workspace_membership(&state.pool, ws, user.id).await?;
+    let cfg = load_config(&state.pool, ws).await?;
+    if !cfg.enabled {
+        return Err(AppError::ValidationError(
+            "AI Bot is not enabled for this workspace".into(),
+        ));
+    }
+    if req.issue_ids.is_empty() {
+        return Err(AppError::ValidationError(
+            "Select at least one issue to draft release notes".into(),
+        ));
+    }
+
+    let rows: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT i.identifier, i.type, i.title, i.description
+         FROM issues i
+         JOIN projects p ON p.id = i.project_id
+         WHERE p.workspace_id = $1 AND i.project_id = $2 AND i.id = ANY($3)
+         ORDER BY i.identifier ASC
+         LIMIT 100",
+    )
+    .bind(ws)
+    .bind(req.project_id)
+    .bind(&req.issue_ids)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    if rows.is_empty() {
+        return Err(AppError::NotFound(
+            "No matching issues found in this project".into(),
+        ));
+    }
+
+    let mut items = String::new();
+    for (identifier, issue_type, title, desc) in rows {
+        let short_desc = desc
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| {
+                let snippet: String = s.chars().take(180).collect();
+                format!(" — {snippet}")
+            })
+            .unwrap_or_default();
+        items.push_str(&format!("- [{identifier}] ({issue_type}) {title}{short_desc}\n"));
+    }
+
+    let version_label = req
+        .release_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Upcoming Release");
+
+    let default_system = format!(
+        "You are {}, an AI release manager inside Kanbrix. Write concise, customer-friendly Markdown release notes.",
+        cfg.bot_name
+    );
+    let system = cfg
+        .system_prompt
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(&default_system);
+    let prompt = format!(
+        "Draft clean, concise release notes for version \"{version_label}\" based on these completed tickets. Group into short Highlights/Features, Improvements, and Bug Fixes sections where applicable, referencing ticket keys.\n\nTickets:\n{items}"
+    );
+
+    let content = call_chat_completion(&cfg, system, &prompt).await?;
+    Ok(Json(DraftReleaseNotesResponse {
+        bot_name: cfg.bot_name,
+        model: cfg.model,
+        content,
     }))
 }
 

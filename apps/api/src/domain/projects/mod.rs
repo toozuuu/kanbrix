@@ -5,6 +5,7 @@ pub mod dto;
 pub mod handlers;
 pub mod intake;
 pub mod releases;
+pub mod roadmap;
 pub mod templates;
 pub mod workflow;
 
@@ -75,6 +76,10 @@ pub fn routes() -> Router<AppState> {
             get(releases::release_notes),
         )
         .route(
+            "/{project_id}/roadmap",
+            get(roadmap::get_settings).patch(roadmap::update_settings),
+        )
+        .route(
             "/{project_id}/templates",
             get(templates::list_templates).post(templates::create_template),
         )
@@ -124,6 +129,15 @@ pub fn public_doc_routes() -> Router<AppState> {
         .route(
             "/{token}/comments",
             axum::routing::post(docs::create_public_comment),
+        )
+}
+
+pub fn public_roadmap_routes() -> Router<AppState> {
+    Router::new()
+        .route("/{slug}", get(roadmap::get_public_roadmap))
+        .route(
+            "/{slug}/issues/{issue_id}/vote",
+            axum::routing::post(roadmap::toggle_public_vote),
         )
 }
 

@@ -21,6 +21,7 @@ import {
   MessageSquarePlus,
   Pencil,
   Plus,
+  PlusSquare,
   RefreshCw,
   RotateCcw,
   Search,
@@ -32,8 +33,10 @@ import { useWorkspace } from "../context/WorkspaceContext";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
 import { projectDocPath } from "../lib/docLinks";
-import type { DocShareAccess, ProjectDoc, ProjectDocComment } from "../types";
+import type { DocShareAccess, IssuePriority, IssueType, ProjectDoc, ProjectDocComment } from "../types";
 import { DocCommentsPanel } from "../components/docs/DocCommentsPanel";
+import { Input } from "../components/ui/Input";
+import { Textarea } from "../components/ui/Textarea";
 import { ProjectEmptyState } from "../components/ui/ProjectEmptyState";
 import { ProjectSpinner } from "../components/ui/ProjectSpinner";
 import { Button } from "../components/ui/Button";
@@ -89,6 +92,14 @@ export function ProjectDocsPage() {
     top: number;
     left: number;
   } | null>(null);
+  const [createIssueOpen, setCreateIssueOpen] = useState(false);
+  const [issueTitle, setIssueTitle] = useState("");
+  const [issueDescription, setIssueDescription] = useState("");
+  const [issueType, setIssueType] = useState<IssueType>("Task");
+  const [issuePriority, setIssuePriority] = useState<IssuePriority>("Medium");
+  const [issueStatusId, setIssueStatusId] = useState("");
+  const [appendLinkToDoc, setAppendLinkToDoc] = useState(true);
+  const [creatingIssue, setCreatingIssue] = useState(false);
   const exportDisclosure = useDropdownDisclosure(exportOpen, setExportOpen);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const docContentRef = useRef<HTMLDivElement>(null);
@@ -208,6 +219,55 @@ export function ProjectDocsPage() {
       toast(err instanceof Error ? err.message : "Could not update share settings", "error");
     } finally {
       setSavingShare(false);
+    }
+  };
+
+  const handleCreateIssueFromSelection = (selectedText: string) => {
+    if (!activeDoc || !currentProject) return;
+    const firstSentence = selectedText.split(/[.!?\n]/)[0]?.trim() || selectedText;
+    const suggestedTitle =
+      firstSentence.length > 100 ? `${firstSentence.slice(0, 97).trimEnd()}…` : firstSentence;
+    const docLink = projectDocPath(activeDoc.project_id, activeDoc.id);
+    const defaultStatus =
+      currentProject.statuses?.find((s) => s.category === "Todo" || s.category === "Backlog") ??
+      currentProject.statuses?.[0];
+    setIssueTitle(suggestedTitle);
+    setIssueDescription(
+      `> ${selectedText}\n\nCreated from documentation: [${activeDoc.title}](${docLink})`,
+    );
+    setIssueType("Task");
+    setIssuePriority("Medium");
+    setIssueStatusId(defaultStatus?.id ?? "");
+    setAppendLinkToDoc(true);
+    setCreateIssueOpen(true);
+  };
+
+  const handleSubmitIssueFromDoc = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!projectId || !activeDoc || !issueTitle.trim() || !issueStatusId || creatingIssue) return;
+    try {
+      setCreatingIssue(true);
+      const created = await api.issues.create(projectId, {
+        title: issueTitle.trim(),
+        description: issueDescription.trim() || undefined,
+        type: issueType,
+        priority: issuePriority,
+        status_id: issueStatusId,
+      });
+      if (appendLinkToDoc) {
+        const refLine = `\n\n- Linked issue: **${created.identifier}** — ${created.title}`;
+        await api.projects.docs.update(projectId, activeDoc.id, {
+          content: `${activeDoc.content ?? ""}${refLine}`,
+        });
+        await client.invalidateQueries({ queryKey: ["project-docs", projectId] });
+      }
+      await client.invalidateQueries({ queryKey: ["issues", projectId] });
+      setCreateIssueOpen(false);
+      toast(`Created ${created.identifier} from highlighted text`, "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not create issue", "error");
+    } finally {
+      setCreatingIssue(false);
     }
   };
 
@@ -984,21 +1044,41 @@ export function ProjectDocsPage() {
                     className="relative max-w-none text-foreground"
                   >
                     {selectionPopup && (
-                      <button
-                        type="button"
+                      <div
                         style={{ top: selectionPopup.top, left: selectionPopup.left }}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => {
-                          setSelectedQuote(selectionPopup.text);
-                          setShowComments(true);
-                          setSelectionPopup(null);
-                          window.getSelection()?.removeAllRanges();
-                        }}
-                        className="absolute z-30 inline-flex items-center gap-1.5 rounded-full border border-border bg-foreground px-3 py-1.5 text-xs font-semibold text-background shadow-lg transition-transform hover:scale-105"
+                        className="absolute z-30 inline-flex items-center gap-1 rounded-full border border-border bg-foreground p-1 text-xs font-semibold text-background shadow-lg"
                       >
-                        <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
-                        Comment on selection
-                      </button>
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            setSelectedQuote(selectionPopup.text);
+                            setShowComments(true);
+                            setSelectionPopup(null);
+                            window.getSelection()?.removeAllRanges();
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors hover:bg-background/15"
+                        >
+                          <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                          Comment
+                        </button>
+                        {canEditDocs && (currentProject.statuses?.length ?? 0) > 0 && (
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              const text = selectionPopup.text;
+                              setSelectionPopup(null);
+                              window.getSelection()?.removeAllRanges();
+                              handleCreateIssueFromSelection(text);
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-1 text-primary-foreground transition-opacity hover:opacity-90"
+                          >
+                            <PlusSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                            Create issue
+                          </button>
+                        )}
+                      </div>
                     )}
                     <Markdown
                       text={activeDoc.content || "*This page is empty. Click Edit to add content.*"}
@@ -1056,6 +1136,107 @@ export function ProjectDocsPage() {
         cancelText="Cancel"
         variant="destructive"
       />
+
+      {createIssueOpen && activeDoc && currentProject && (
+        <Modal
+          isOpen={createIssueOpen}
+          onClose={() => !creatingIssue && setCreateIssueOpen(false)}
+          title="Create issue from selection"
+          description={`Turn the highlighted text in "${activeDoc.title}" into a tracked ticket in ${currentProject.name}.`}
+          maxWidth="md"
+        >
+          <form onSubmit={handleSubmitIssueFromDoc} className="space-y-4">
+            <Input
+              type="text"
+              label="Issue title"
+              value={issueTitle}
+              onChange={(e) => setIssueTitle(e.target.value)}
+              maxLength={255}
+              required
+            />
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="space-y-1">
+                <span className="block text-xs font-semibold text-foreground">Type</span>
+                <SelectBox
+                  fullWidth
+                  aria-label="Issue type"
+                  value={issueType}
+                  onChange={(e) => setIssueType(e.target.value as IssueType)}
+                >
+                  <option value="Task">Task</option>
+                  <option value="Bug">Bug</option>
+                  <option value="Story">Story</option>
+                  <option value="Epic">Epic</option>
+                </SelectBox>
+              </div>
+              <div className="space-y-1">
+                <span className="block text-xs font-semibold text-foreground">Priority</span>
+                <SelectBox
+                  fullWidth
+                  aria-label="Issue priority"
+                  value={issuePriority}
+                  onChange={(e) => setIssuePriority(e.target.value as IssuePriority)}
+                >
+                  <option value="Lowest">Lowest</option>
+                  <option value="Low">Low</option>
+                  <option value="Medium">Medium</option>
+                  <option value="High">High</option>
+                  <option value="Urgent">Urgent</option>
+                </SelectBox>
+              </div>
+              <div className="space-y-1">
+                <span className="block text-xs font-semibold text-foreground">Status</span>
+                <SelectBox
+                  fullWidth
+                  aria-label="Issue status"
+                  value={issueStatusId}
+                  onChange={(e) => setIssueStatusId(e.target.value)}
+                >
+                  {(currentProject.statuses ?? []).map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </SelectBox>
+              </div>
+            </div>
+            <Textarea
+              label="Description"
+              value={issueDescription}
+              onChange={(e) => setIssueDescription(e.target.value)}
+              rows={5}
+            />
+            <label className="flex items-center gap-2 text-xs text-foreground">
+              <input
+                type="checkbox"
+                checked={appendLinkToDoc}
+                onChange={(e) => setAppendLinkToDoc(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-border"
+              />
+              Append linked issue reference to the bottom of this document
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={creatingIssue}
+                onClick={() => setCreateIssueOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                isLoading={creatingIssue}
+                disabled={!issueTitle.trim() || !issueStatusId}
+              >
+                Create issue
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
       {shareOpen && activeDoc && projectId && (
         <Modal

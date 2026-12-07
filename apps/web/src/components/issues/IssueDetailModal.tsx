@@ -604,7 +604,7 @@ export function IssueDetailModal({
   };
 
   const handleAiBotAssist = async (
-    action: "summarize" | "triage" | "suggest_reply" | "ask",
+    action: "summarize" | "triage" | "suggest_reply" | "break_down" | "ask",
     postComment = false,
   ) => {
     if (!workspaceId || aiBotBusy) return;
@@ -1038,6 +1038,15 @@ export function IssueDetailModal({
                       onClick={() => void handleAiBotAssist("suggest_reply")}
                     >
                       Suggest reply
+                    </Button>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={aiBotBusy}
+                      onClick={() => void handleAiBotAssist("break_down")}
+                    >
+                      Break down
                     </Button>
                     <Button
                       type="button"

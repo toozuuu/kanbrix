@@ -14,7 +14,7 @@ export class ApiError extends Error {
 
 type UnauthorizedListener = () => void;
 const unauthorizedListeners = new Set<UnauthorizedListener>();
-const PUBLIC_AUTH_ENDPOINT_RE = /^\/api\/v1\/(auth\/(login|register|logout|me|oidc|password-reset)|public\/docs|forms)(\/|$|\?)/;
+const PUBLIC_AUTH_ENDPOINT_RE = /^\/api\/v1\/(auth\/(login|register|logout|me|oidc|password-reset)|public\/(docs|roadmap)|forms)(\/|$|\?)/;
 
 export function onUnauthorized(listener: UnauthorizedListener): () => void {
   unauthorizedListeners.add(listener);

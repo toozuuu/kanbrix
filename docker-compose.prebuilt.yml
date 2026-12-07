@@ -1,0 +1,24 @@
+# Fast production overlay using prebuilt multi-arch GHCR images (linux/amd64, linux/arm64).
+# Eliminates 20-30+ minute Rust/Vite source builds on small VPS/GCP hosts.
+#
+# Usage:
+#   docker compose -p kanbrix --env-file .env \
+#     -f docker-compose.production.yml \
+#     -f docker-compose.prebuilt.yml up -d --pull always --wait
+#
+# Optional env overrides:
+#   KANBRIX_IMAGE_OWNER=toozuuu   (default: toozuuu; set to your GitHub org/username for forks)
+#   KANBRIX_IMAGE_TAG=latest      (default: latest; or pin e.g. 1.2.0 or main)
+
+services:
+  redis:
+    image: ghcr.io/${KANBRIX_IMAGE_OWNER:-toozuuu}/kanbrix-redis:${KANBRIX_IMAGE_TAG:-latest}
+
+  postgres:
+    image: ghcr.io/${KANBRIX_IMAGE_OWNER:-toozuuu}/kanbrix-postgres:${KANBRIX_IMAGE_TAG:-latest}
+
+  api:
+    image: ghcr.io/${KANBRIX_IMAGE_OWNER:-toozuuu}/kanbrix-api:${KANBRIX_IMAGE_TAG:-latest}
+
+  web:
+    image: ghcr.io/${KANBRIX_IMAGE_OWNER:-toozuuu}/kanbrix-web:${KANBRIX_IMAGE_TAG:-latest}

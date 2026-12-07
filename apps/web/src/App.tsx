@@ -20,6 +20,7 @@ const ForgotPasswordPage = lazy(() => import("./pages/ForgotPasswordPage").then(
 const ResetPasswordPage = lazy(() => import("./pages/ResetPasswordPage").then(m => ({ default: m.ResetPasswordPage })));
 const IntakeFormPage = lazy(() => import("./pages/IntakeFormPage").then(m => ({ default: m.IntakeFormPage })));
 const SharedDocPage = lazy(() => import("./pages/SharedDocPage").then(m => ({ default: m.SharedDocPage })));
+const PublicRoadmapPage = lazy(() => import("./pages/PublicRoadmapPage").then(m => ({ default: m.PublicRoadmapPage })));
 const OAuthAuthorizePage = lazy(() => import("./pages/OAuthAuthorizePage").then(m => ({ default: m.OAuthAuthorizePage })));
 const ProtectedLayout = lazy(() => import("./ProtectedLayout"));
 
@@ -79,6 +80,7 @@ function AppRoutes() {
         <Route path="/reset-password" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading…" />}><ResetPasswordPage /></Suspense>} />
         <Route path="/forms/:slug" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading form…" />}><IntakeFormPage /></Suspense>} />
         <Route path="/shared/docs/:token" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading shared document…" />}><SharedDocPage /></Suspense>} />
+        <Route path="/roadmap/:slug" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading roadmap…" />}><PublicRoadmapPage /></Suspense>} />
         <Route path="/oauth/authorize" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading authorization…" />}><OAuthAuthorizePage /></Suspense>} />
         <Route path="/*" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading Kanbrix…" />}><ProtectedLayout /></Suspense>} />
       </Routes>

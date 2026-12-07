@@ -108,6 +108,10 @@ pub fn routes() -> Router<AppState> {
             post(ai_bot::assist_issue),
         )
         .route(
+            "/{workspace_id}/ai-bot/draft-release-notes",
+            post(ai_bot::draft_release_notes),
+        )
+        .route(
             "/{workspace_id}/configuration/preview",
             post(configuration::preview),
         )

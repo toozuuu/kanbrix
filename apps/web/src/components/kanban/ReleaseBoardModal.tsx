@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Rocket } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { CheckCircle2, Rocket, Sparkles } from "lucide-react";
 import { api } from "../../lib/api";
+import { useWorkspace } from "../../context/WorkspaceContext";
 import type { Issue, Release } from "../../types";
 import { IssueTypeIcon } from "../issues/IssueTypeIcon";
 import { Button } from "../ui/Button";
 import { DateField } from "../ui/DateField";
 import { Input } from "../ui/Input";
+import { Textarea } from "../ui/Textarea";
 import { Modal } from "../ui/Modal";
 import { SelectBox } from "../ui/SelectBox";
 import { useToast } from "../ui/Toast";
@@ -28,6 +31,14 @@ export function ReleaseBoardModal({
   onReleased,
 }: ReleaseBoardModalProps) {
   const { toast } = useToast();
+  const { currentWorkspace } = useWorkspace();
+  const workspaceId = currentWorkspace?.id;
+  const aiBotStatus = useQuery({
+    queryKey: ["workspace-ai-bot-status", workspaceId],
+    queryFn: () => api.aiBot.status(workspaceId!),
+    enabled: isOpen && Boolean(workspaceId && api.aiBot?.status),
+  });
+  const [draftingNotes, setDraftingNotes] = useState(false);
   const unreleasedVersions = useMemo(
     () => releases.filter((r) => r.status.toLowerCase() !== "released"),
     [releases],
@@ -60,6 +71,24 @@ export function ReleaseBoardModal({
 
   const canSubmit =
     !busy && (mode === "new" ? Boolean(name.trim()) : Boolean(selectedReleaseId));
+
+  async function handleDraftNotesWithAi() {
+    if (!workspaceId || selectedIds.length === 0 || draftingNotes) return;
+    setDraftingNotes(true);
+    try {
+      const res = await api.aiBot.draftReleaseNotes(workspaceId, {
+        project_id: projectId,
+        release_name: name.trim() || undefined,
+        issue_ids: selectedIds,
+      });
+      setDescription(res.content);
+      toast(`Drafted release notes with ${res.bot_name}`, "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not draft release notes", "error");
+    } finally {
+      setDraftingNotes(false);
+    }
+  }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -161,13 +190,33 @@ export function ReleaseBoardModal({
                 onChange={setReleaseDate}
               />
             </div>
-            <Input
-              label="Description (optional)"
-              placeholder="Summary of what ships in this version"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              maxLength={240}
-            />
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-foreground">
+                  Release notes / description (optional)
+                </span>
+                {aiBotStatus.data?.enabled && selectedIds.length > 0 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    isLoading={draftingNotes}
+                    disabled={busy}
+                    onClick={() => void handleDraftNotesWithAi()}
+                    className="h-7 gap-1 px-2 text-[11px]"
+                  >
+                    <Sparkles className="h-3 w-3 text-primary" aria-hidden="true" />
+                    Draft with AI
+                  </Button>
+                )}
+              </div>
+              <Textarea
+                placeholder="Summary of what ships in this version"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={4}
+              />
+            </div>
           </div>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">

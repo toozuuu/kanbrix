@@ -311,6 +311,36 @@ export type PublicSharedDoc = {
   versions: PublicDocVersionSummary[];
 };
 
+export type ProjectRoadmapSettings = {
+  project_id: string;
+  roadmap_enabled: boolean;
+  roadmap_slug?: string | null;
+  roadmap_title?: string | null;
+  roadmap_description?: string | null;
+};
+
+export type PublicRoadmapIssue = {
+  id: string;
+  identifier: string;
+  title: string;
+  issue_type: string;
+  priority: string;
+  status_name: string;
+  status_category: string;
+  vote_count: number;
+  voted_by_me: boolean;
+  updated_at: string;
+};
+
+export type PublicRoadmapResponse = {
+  project_name: string;
+  slug: string;
+  title: string;
+  description?: string | null;
+  intake_form_slug?: string | null;
+  issues: PublicRoadmapIssue[];
+};
+
 export type ProjectDocVersion = {
   id: string;
   doc_id: string;
