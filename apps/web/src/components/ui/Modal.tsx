@@ -46,7 +46,8 @@ export function Modal({
   return (
     <DialogTransition
       isOpen={isOpen}
-      aria-labelledby={titleId}
+      aria-label={headerContent ? title : undefined}
+      aria-labelledby={headerContent ? undefined : titleId}
       onKeyDown={onKeyDown}
       onCancel={(event) => {
         event.preventDefault();
@@ -77,7 +78,7 @@ export function Modal({
           )}
         >
           {headerContent ? (
-            <div id={titleId} className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1">
               {headerContent}
             </div>
           ) : (

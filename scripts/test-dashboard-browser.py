@@ -315,8 +315,10 @@ with sync_playwright() as playwright:
         chart.get_by_role("button", name=key).click()
         dialog = page.get_by_role("dialog")
         dialog.get_by_role("button", name="Edit issue").click()
-        select = dialog.get_by_label("Assignee", exact=False)
-        select.select_option(person["id"])
+        assignee_input = dialog.get_by_role("combobox", name="Assignees")
+        assignee_input.click()
+        assignee_input.fill(person["name"])
+        dialog.get_by_role("option", name=person["name"], exact=False).first.click()
         with page.expect_response(lambda r: r.request.method == "PATCH" and "/issues/" in r.url) as update:
             issue_edit_action(dialog, "Save").click()
         assert update.value.ok
@@ -352,7 +354,7 @@ with sync_playwright() as playwright:
     card.click()
     board_issue = page.get_by_role("dialog", name="PILOT-2", exact=True)
     expect(board_issue.get_by_role("heading", name="Prepare notes")).to_be_visible()
-    expect(board_issue.get_by_text("Assignee", exact=True).locator("..").locator("dd")).to_contain_text("Ada")
+    expect(board_issue.get_by_text("Assignees", exact=True).locator("..").locator("dd")).to_contain_text("Ada")
     expect(board_issue.get_by_role("combobox")).to_have_count(0)
     expect(board_issue.get_by_role("textbox")).to_have_count(0)
     expect(board_issue.get_by_role("button", name="Delete issue")).to_have_count(0)
