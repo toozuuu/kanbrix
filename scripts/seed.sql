@@ -25,12 +25,6 @@ VALUES
     ('c0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Core Platform', 'CORE', 'Main infrastructure and API services', 3)
 ON CONFLICT (workspace_id, project_key) DO NOTHING;
 
-INSERT INTO project_boards (project_id, name, position, filter_params, is_default, created_by)
-SELECT 'c0000000-0000-0000-0000-000000000001', 'Board', 1000.0, '{}'::jsonb, true, 'a0000000-0000-0000-0000-000000000001'
-WHERE NOT EXISTS (
-    SELECT 1 FROM project_boards WHERE project_id = 'c0000000-0000-0000-0000-000000000001'
-);
-
 INSERT INTO issue_statuses (id, project_id, name, category, position)
 VALUES
     ('d0000000-0000-0000-0000-000000000001', 'c0000000-0000-0000-0000-000000000001', 'Backlog', 'Backlog', 1000.0),
