@@ -228,7 +228,12 @@ pub async fn list_project_issues(
               SELECT il.label_id FROM issue_labels il WHERE il.issue_id = i.id
           ))
           AND (NOT $17::boolean OR workflow_category_bucket(i.project_id, s.category) <> 'Done')
-          AND ($18::uuid IS NULL OR i.board_id = $18)
+          AND ($18::uuid IS NULL OR i.board_id = $18 OR (
+              i.board_id IS NULL AND EXISTS (
+                  SELECT 1 FROM project_boards pb
+                  WHERE pb.id = $18 AND pb.project_id = i.project_id AND pb.is_default = TRUE
+              )
+          ))
           AND ($19::boolean IS NULL OR i.flagged = $19)
         ORDER BY i.position, i.created_at, i.id
         LIMIT $13 OFFSET $14
