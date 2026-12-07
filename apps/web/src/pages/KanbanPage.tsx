@@ -6,7 +6,7 @@ import {useLiveBoard} from "../context/useLiveBoard";
 import { useIssueForm } from "../context/useIssueForm";
 import { useConfiguration } from "../context/useConfiguration";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCalendar } from "./PersonalSettings";
 import { useAuth } from "../context/AuthContext";
@@ -60,8 +60,9 @@ function subscribeToViewport(onChange: () => void) {
 }
 
 export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }: KanbanPageProps) {
-    const { currentProject, currentWorkspace } = useWorkspace();
+  const { currentProject, currentWorkspace } = useWorkspace();
   const { user } = useAuth();
+  const location = useLocation();
   const [params, setParams] = useSearchParams();
   const search = params.get("q") ?? "";
   const priority = params.get("priority") ?? undefined;
@@ -220,7 +221,8 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
   );
 
   useEffect(() => {
-    if (!activeBoard || boardsQuery.isFetching) return;
+    if (location.pathname !== "/kanban" || window.location.pathname !== "/kanban") return;
+    if (!activeBoard || activeBoard.project_id !== projectId || boardsQuery.isFetching) return;
     if (boardParam === activeBoard.id) return;
     setParams((prev) => {
       // Preserve explicit deep-link filter params (e.g. from Dashboard cards) when no board was specified yet.
@@ -232,7 +234,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
       }
       return applyBoardToSearchParams(activeBoard, prev);
     }, { replace: true });
-  }, [activeBoard, boardParam, boardsQuery.isFetching, setParams]);
+  }, [activeBoard, boardParam, boardsQuery.isFetching, location.pathname, projectId, setParams]);
 
   async function refreshWorkflowQueries() {
     await Promise.all([
