@@ -14,9 +14,9 @@ import { useToast } from "../components/ui/Toast";
 import { useCalendar } from "./PersonalSettings";
 import { ConfirmModal } from "../components/ui/ConfirmModal";
 import { ManageBoardsModal } from "../components/kanban/ManageBoardsModal";
-import { Plus, Layers, ArrowRight, Pencil, Trash2, Workflow, LayoutGrid, Compass, Copy, ExternalLink, Lock } from "lucide-react";
+import { Plus, Layers, ArrowRight, Pencil, Trash2, Workflow, LayoutGrid, Compass, Copy, ExternalLink, Lock, Users } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import type { Project, ProjectRoadmapSettings } from "../types";
+import type { Project, ProjectRoadmapSettings, WorkspaceMember } from "../types";
 import { copyTextToClipboard } from "../lib/utils";
 
 const minimumProjectKeyLength = 2;
@@ -51,6 +51,57 @@ export function ProjectsPage() {
   const [roadmapSlug, setRoadmapSlug] = useState("");
   const [roadmapTitle, setRoadmapTitle] = useState("");
   const [roadmapDesc, setRoadmapDesc] = useState("");
+  const [membersProject, setMembersProject] = useState<Project | null>(null);
+  const [projectMembers, setProjectMembers] = useState<
+    Array<{ user_id: string; name: string; email: string; role: string }>
+  >([]);
+  const [workspaceMembers, setWorkspaceMembers] = useState<WorkspaceMember[]>([]);
+  const [membersLoading, setMembersLoading] = useState(false);
+  const [membersBusyId, setMembersBusyId] = useState<string | null>(null);
+
+  const openMembersModal = async (proj: Project) => {
+    if (!currentWorkspace) return;
+    setMembersProject(proj);
+    setMembersLoading(true);
+    try {
+      const [pm, wm] = await Promise.all([
+        api.projects.members.list(proj.id),
+        api.workspaces.members(currentWorkspace.id),
+      ]);
+      setProjectMembers(pm);
+      setWorkspaceMembers(wm);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not load project members", "error");
+      setMembersProject(null);
+    } finally {
+      setMembersLoading(false);
+    }
+  };
+
+  const handleToggleProjectMember = async (
+    userId: string,
+    currentlyAdded: boolean,
+    role: "Admin" | "Member" = "Member",
+  ) => {
+    if (!membersProject || membersBusyId) return;
+    setMembersBusyId(userId);
+    try {
+      if (currentlyAdded) {
+        await api.projects.members.remove(membersProject.id, userId);
+        setProjectMembers((prev) => prev.filter((m) => m.user_id !== userId));
+      } else {
+        const added = await api.projects.members.upsert(membersProject.id, { user_id: userId, role });
+        setProjectMembers((prev) => [
+          ...prev.filter((m) => m.user_id !== userId),
+          { user_id: added.user_id, name: added.name, email: added.email, role: added.role },
+        ]);
+      }
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not update project member", "error");
+    } finally {
+      setMembersBusyId(null);
+    }
+  };
 
   const openRoadmapModal = async (proj: Project) => {
     setRoadmapProject(proj);
@@ -283,6 +334,15 @@ export function ProjectsPage() {
                     <div className="relative z-10 flex items-center gap-1">
                       <button
                         type="button"
+                        aria-label={`Manage members for ${proj.name}`}
+                        title="Project members"
+                        onClick={() => void openMembersModal(proj)}
+                        className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+                      >
+                        <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
                         aria-label={`Manage public roadmap for ${proj.name}`}
                         title="Public roadmap & voting"
                         onClick={() => void openRoadmapModal(proj)}
@@ -481,6 +541,91 @@ export function ProjectsPage() {
         confirmText="Delete Project"
         isLoading={isLoading}
       />
+
+      {membersProject && (
+        <Modal
+          isOpen={true}
+          onClose={() => !membersBusyId && setMembersProject(null)}
+          title={`Project Members · ${membersProject.name}`}
+          description={
+            membersProject.is_private
+              ? "Private project: only workspace Owners/Admins and the members enabled below can view this project."
+              : "Grant explicit project Admin or Member access for this project."
+          }
+          maxWidth="md"
+        >
+          {membersLoading ? (
+            <ProjectSpinner size="sm" message="Loading members…" />
+          ) : (
+            <div className="space-y-2.5">
+              {workspaceMembers.map((wm) => {
+                const existing = projectMembers.find((pm) => pm.user_id === wm.user_id);
+                const isWsAdmin = wm.role === "Owner" || wm.role === "Admin";
+                return (
+                  <div
+                    key={wm.user_id}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-card px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-foreground">{wm.name}</p>
+                      <p className="truncate text-[11px] text-muted-foreground">
+                        {wm.email} · Workspace {wm.role}
+                      </p>
+                    </div>
+                    {isWsAdmin ? (
+                      <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                        Full access
+                      </span>
+                    ) : existing ? (
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <SelectBox
+                          aria-label={`Project role for ${wm.name}`}
+                          value={existing.role}
+                          disabled={membersBusyId === wm.user_id}
+                          onChange={(e) =>
+                            void handleToggleProjectMember(
+                              wm.user_id,
+                              false,
+                              e.target.value as "Admin" | "Member",
+                            )
+                          }
+                        >
+                          <option value="Member">Member</option>
+                          <option value="Admin">Project Admin</option>
+                        </SelectBox>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          isLoading={membersBusyId === wm.user_id}
+                          onClick={() => void handleToggleProjectMember(wm.user_id, true)}
+                        >
+                          Remove
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        isLoading={membersBusyId === wm.user_id}
+                        onClick={() => void handleToggleProjectMember(wm.user_id, false, "Member")}
+                      >
+                        Add
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
+              <div className="flex justify-end pt-2">
+                <Button type="button" size="sm" onClick={() => setMembersProject(null)}>
+                  Done
+                </Button>
+              </div>
+            </div>
+          )}
+        </Modal>
+      )}
 
       {roadmapProject && (
         <Modal

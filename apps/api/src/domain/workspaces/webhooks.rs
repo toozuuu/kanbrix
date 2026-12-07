@@ -74,7 +74,10 @@ fn format_payload_for_destination(dest_url: &str, payload: &Value) -> Value {
     let is_slack = host == "hooks.slack.com" || host == "hooks.gov.slack.com";
     let is_discord =
         (host == "discord.com" || host == "discordapp.com") && path.starts_with("/api/webhooks/");
-    if !is_slack && !is_discord {
+    let is_teams = host.ends_with(".webhook.office.com")
+        || host.ends_with(".logic.azure.com")
+        || host.ends_with(".api.powerplatform.com");
+    if !is_slack && !is_discord && !is_teams {
         return payload.clone();
     }
 
@@ -121,6 +124,42 @@ fn format_payload_for_destination(dest_url: &str, payload: &Value) -> Value {
                     "text": {
                         "type": "mrkdwn",
                         "text": format!("*{headline}*\n{}", details.join("  •  "))
+                    }
+                }
+            ]
+        });
+    }
+
+    if is_teams {
+        let mut facts = vec![serde_json::json!({ "title": "Event", "value": event })];
+        if let Some(s) = status {
+            facts.push(serde_json::json!({ "title": "Status", "value": s }));
+        }
+        if let Some(p) = priority {
+            facts.push(serde_json::json!({ "title": "Priority", "value": p }));
+        }
+        return serde_json::json!({
+            "type": "message",
+            "attachments": [
+                {
+                    "contentType": "application/vnd.microsoft.card.adaptive",
+                    "contentUrl": Value::Null,
+                    "content": {
+                        "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                        "type": "AdaptiveCard",
+                        "version": "1.4",
+                        "body": [
+                            {
+                                "type": "TextBlock",
+                                "size": "Medium",
+                                "weight": "Bolder",
+                                "text": format!("Kanbrix · {headline}")
+                            },
+                            {
+                                "type": "FactSet",
+                                "facts": facts
+                            }
+                        ]
                     }
                 }
             ]
@@ -506,6 +545,16 @@ mod format_tests {
         );
         assert_eq!(discord["username"], "Kanbrix");
         assert_eq!(discord["embeds"][0]["title"], "[CP-12] Fix OAuth redirect");
+
+        let teams = format_payload_for_destination(
+            "https://contoso.webhook.office.com/webhookb2/abc/IncomingWebhook/def/ghi",
+            &raw,
+        );
+        assert_eq!(teams["type"], "message");
+        assert_eq!(
+            teams["attachments"][0]["contentType"],
+            "application/vnd.microsoft.card.adaptive"
+        );
 
         let generic = format_payload_for_destination("https://example.com/hook", &raw);
         assert_eq!(generic, raw);

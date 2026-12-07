@@ -76,6 +76,33 @@ export const api = {
           body: JSON.stringify(body),
         }),
     },
+    members: {
+      list: (projectId: string) =>
+        request<
+          Array<{
+            user_id: string;
+            name: string;
+            email: string;
+            avatar_url?: string | null;
+            role: string;
+          }>
+        >(`/projects/${projectId}/members`),
+      upsert: (projectId: string, body: { user_id: string; role?: "Admin" | "Member" }) =>
+        request<{
+          user_id: string;
+          name: string;
+          email: string;
+          avatar_url?: string | null;
+          role: string;
+        }>(`/projects/${projectId}/members`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      remove: (projectId: string, userId: string) =>
+        request<void>(`/projects/${projectId}/members/${userId}`, {
+          method: "DELETE",
+        }),
+    },
     filters: {
       list: (projectId: string) =>
         request<import("../types").SavedFilter[]>(`/projects/${projectId}/filters`),

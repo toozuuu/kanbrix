@@ -20,8 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Public Customer Roadmap & Feature Voting Portal**: Enable an opt-in public roadmap per project (`/roadmap/:slug`) grouped into **Planned**, **In Progress**, and **Shipped** with one-click feature upvoting and automatic linking to public intake forms.
 - **AI Breakdown → One-Click Subtasks & AI Release Notes**: Added a **Break down** action in ticket AI Bot with a one-click **Create N subtasks** button, plus a **Draft with AI** release notes generator inside the board Release modal.
 - **Inline Quick-Edit in List View**: Edit ticket **Priority**, **Due Date**, and **Status** directly inline on List view rows without opening the detail modal.
-- **Native Slack & Discord Webhooks**: Outgoing webhooks to `hooks.slack.com` and `discord.com/api/webhooks` automatically format as rich Slack Block Kit cards and Discord Embeds.
-- **Private Projects (`is_private`)**: Restrict sensitive projects to workspace Owners/Admins and explicit project members.
+- **Native Slack, Discord & Microsoft Teams Webhooks**: Outgoing webhooks to `hooks.slack.com`, `discord.com/api/webhooks`, and Microsoft Teams (`*.webhook.office.com` / `*.logic.azure.com`) automatically format as rich Slack Block Kit cards, Discord Embeds, and Teams Adaptive Cards.
+- **Private Projects (`is_private`) & Project Members Manager**: Restrict sensitive projects to workspace Owners/Admins and explicit project members, with a per-project Members picker modal.
 - **Prebuilt Multi-Arch GHCR Compose Overlay**: Added `docker-compose.prebuilt.yml` and automatic `:main` multi-arch image publishing in `.github/workflows/publish.yml` for ~15-second production deployments without compiling on the server.
 
 ### Changed

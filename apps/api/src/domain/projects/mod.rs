@@ -80,6 +80,14 @@ pub fn routes() -> Router<AppState> {
             get(roadmap::get_settings).patch(roadmap::update_settings),
         )
         .route(
+            "/{project_id}/members",
+            get(handlers::list_project_members).post(handlers::upsert_project_member),
+        )
+        .route(
+            "/{project_id}/members/{user_id}",
+            axum::routing::delete(handlers::remove_project_member),
+        )
+        .route(
             "/{project_id}/templates",
             get(templates::list_templates).post(templates::create_template),
         )

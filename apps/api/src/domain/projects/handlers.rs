@@ -756,3 +756,169 @@ fn builtin_template(name: &str) -> Option<crate::domain::workspaces::configurati
         form: FormOverrides::default(),
     })
 }
+
+#[derive(Debug, serde::Serialize, sqlx::FromRow)]
+pub struct ProjectMemberItem {
+    pub user_id: Uuid,
+    pub name: String,
+    pub email: String,
+    pub avatar_url: Option<String>,
+    pub role: String,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct UpsertProjectMemberRequest {
+    pub user_id: Uuid,
+    pub role: Option<String>,
+}
+
+pub async fn list_project_members(
+    auth_user: AuthenticatedUser,
+    Path(project_id): Path<Uuid>,
+    State(state): State<AppState>,
+) -> Result<Json<Vec<ProjectMemberItem>>, AppError> {
+    let access: Option<String> = sqlx::query_scalar(
+        "SELECT wm.role
+         FROM projects p
+         JOIN workspace_members wm ON wm.workspace_id = p.workspace_id AND wm.user_id = $2
+         WHERE p.id = $1",
+    )
+    .bind(project_id)
+    .bind(auth_user.id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    if access.is_none() {
+        return Err(AppError::NotFound("Project not found".into()));
+    }
+
+    let members = sqlx::query_as::<_, ProjectMemberItem>(
+        "SELECT pm.user_id, u.name, u.email, u.avatar_url, pm.role
+         FROM project_members pm
+         JOIN users u ON u.id = pm.user_id
+         WHERE pm.project_id = $1
+         ORDER BY u.name ASC",
+    )
+    .bind(project_id)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    Ok(Json(members))
+}
+
+pub async fn upsert_project_member(
+    auth_user: AuthenticatedUser,
+    Path(project_id): Path<Uuid>,
+    State(state): State<AppState>,
+    Json(payload): Json<UpsertProjectMemberRequest>,
+) -> Result<Json<ProjectMemberItem>, AppError> {
+    let row: Option<(Uuid, String)> = sqlx::query_as(
+        "SELECT p.workspace_id, wm.role
+         FROM projects p
+         JOIN workspace_members wm ON wm.workspace_id = p.workspace_id AND wm.user_id = $2
+         WHERE p.id = $1",
+    )
+    .bind(project_id)
+    .bind(auth_user.id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    let Some((workspace_id, caller_role)) = row else {
+        return Err(AppError::NotFound("Project not found".into()));
+    };
+    if !matches!(caller_role.as_str(), "Owner" | "Admin") {
+        return Err(AppError::Forbidden(
+            "Only workspace owners and admins can manage project members".into(),
+        ));
+    }
+
+    let role = match payload.role.as_deref().unwrap_or("Member").trim() {
+        "Admin" | "admin" => "Admin",
+        "Member" | "member" => "Member",
+        _ => {
+            return Err(AppError::ValidationError(
+                "Project member role must be Admin or Member".into(),
+            ));
+        }
+    };
+
+    let in_workspace: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id = $1 AND user_id = $2)",
+    )
+    .bind(workspace_id)
+    .bind(payload.user_id)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    if !in_workspace {
+        return Err(AppError::BadRequest(
+            "User must be a member of this workspace first".into(),
+        ));
+    }
+
+    sqlx::query(
+        "INSERT INTO project_members (project_id, user_id, role)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (project_id, user_id) DO UPDATE SET role = EXCLUDED.role",
+    )
+    .bind(project_id)
+    .bind(payload.user_id)
+    .bind(role)
+    .execute(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    let item = sqlx::query_as::<_, ProjectMemberItem>(
+        "SELECT pm.user_id, u.name, u.email, u.avatar_url, pm.role
+         FROM project_members pm
+         JOIN users u ON u.id = pm.user_id
+         WHERE pm.project_id = $1 AND pm.user_id = $2",
+    )
+    .bind(project_id)
+    .bind(payload.user_id)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    Ok(Json(item))
+}
+
+pub async fn remove_project_member(
+    auth_user: AuthenticatedUser,
+    Path((project_id, user_id)): Path<(Uuid, Uuid)>,
+    State(state): State<AppState>,
+) -> Result<StatusCode, AppError> {
+    let caller_role: Option<String> = sqlx::query_scalar(
+        "SELECT wm.role
+         FROM projects p
+         JOIN workspace_members wm ON wm.workspace_id = p.workspace_id AND wm.user_id = $2
+         WHERE p.id = $1",
+    )
+    .bind(project_id)
+    .bind(auth_user.id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    let Some(caller_role) = caller_role else {
+        return Err(AppError::NotFound("Project not found".into()));
+    };
+    if !matches!(caller_role.as_str(), "Owner" | "Admin") {
+        return Err(AppError::Forbidden(
+            "Only workspace owners and admins can manage project members".into(),
+        ));
+    }
+
+    sqlx::query("DELETE FROM project_members WHERE project_id = $1 AND user_id = $2")
+        .bind(project_id)
+        .bind(user_id)
+        .execute(&state.pool)
+        .await
+        .map_err(AppError::DatabaseError)?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
