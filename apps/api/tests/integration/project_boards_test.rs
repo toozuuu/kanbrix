@@ -63,14 +63,20 @@ async fn project_boards_crud_default_and_last_board_guard() {
         &boards_url,
         json!({
             "name": "Bugs",
+            "description": "High priority bugs",
             "filter_params": { "type": "Bug" }
         }),
         StatusCode::CREATED,
     )
     .await;
     assert_eq!(created["name"], json!("Bugs"));
+    assert_eq!(created["description"], json!("High priority bugs"));
     assert_eq!(created["filter_params"]["type"], json!("Bug"));
     assert_eq!(created["is_default"], json!(false));
+    assert!(
+        created["position"].as_f64().unwrap() > listed[0]["position"].as_f64().unwrap(),
+        "new board should be positioned after existing boards"
+    );
     let bugs_id = created["id"].as_str().unwrap().to_string();
 
     let promoted = json_request(
@@ -78,12 +84,14 @@ async fn project_boards_crud_default_and_last_board_guard() {
         &owner.token,
         Method::PATCH,
         &format!("{boards_url}/{bugs_id}"),
-        json!({ "is_default": true, "name": "Bug board" }),
+        json!({ "is_default": true, "name": "Bug board", "description": null, "position": 500.0 }),
         StatusCode::OK,
     )
     .await;
     assert_eq!(promoted["is_default"], json!(true));
     assert_eq!(promoted["name"], json!("Bug board"));
+    assert_eq!(promoted["description"], Value::Null);
+    assert_eq!(promoted["position"], json!(500.0));
 
     let after_default = json_request(
         &app,

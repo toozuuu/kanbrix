@@ -164,4 +164,107 @@ describe("issue detail editors", () => {
     expect((await screen.findByText("Mentioned comment")).closest("article")).toHaveClass("border-primary/60");
     expect(screen.getByText("Older comment").closest("article")).not.toHaveClass("border-primary/60");
   });
+
+  it("allows adding a flag with an optional reason and removing the flag", async () => {
+    const update = vi.spyOn(api.issues, "update").mockResolvedValue({
+      ...issue,
+      flagged: true,
+      flag_reason: "Waiting on API key",
+    });
+    const onIssueUpdated = vi.fn();
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <IssueDetailModal
+            isOpen
+            issue={issue}
+            statuses={[]}
+            onClose={vi.fn()}
+            onIssueUpdated={onIssueUpdated}
+            onIssueDeleted={vi.fn()}
+          />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add flag" }));
+    fireEvent.change(screen.getByLabelText("Flag reason (optional)"), {
+      target: { value: "Waiting on API key" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Flag issue" }));
+
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith(issue.id, {
+        flagged: true,
+        flag_reason: "Waiting on API key",
+      }),
+    );
+
+    update.mockResolvedValue({ ...issue, flagged: false, flag_reason: null });
+    rerender(
+      <MemoryRouter>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <IssueDetailModal
+            isOpen
+            issue={{ ...issue, flagged: true, flag_reason: "Waiting on API key" }}
+            statuses={[]}
+            onClose={vi.fn()}
+            onIssueUpdated={onIssueUpdated}
+            onIssueDeleted={vi.fn()}
+          />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText(/Waiting on API key/)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove flag" })[0]);
+
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith(issue.id, {
+        flagged: false,
+        flag_reason: null,
+      }),
+    );
+  });
+
+  it("renders the compact breadcrumb header with parent issue and header actions", async () => {
+    vi.spyOn(api.issues, "get").mockResolvedValue({
+      ...issue,
+      id: "epic-18",
+      identifier: "KBX-18",
+      type: "Epic",
+      title: "Parent epic",
+    });
+    vi.spyOn(api.issues, "interactions").mockResolvedValue({
+      watching: true,
+      watcher_count: 1,
+      watchers: [],
+      voted: false,
+      vote_count: 0,
+    });
+
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <IssueDetailModal
+            isOpen
+            issue={{ ...issue, parent_issue_id: "epic-18" }}
+            statuses={[]}
+            onClose={vi.fn()}
+            onIssueUpdated={vi.fn()}
+            onIssueDeleted={vi.fn()}
+          />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+
+    const breadcrumb = screen.getByRole("navigation", { name: "Issue breadcrumb" });
+    expect(await within(breadcrumb).findByRole("link", { name: "KBX-18" })).toHaveAttribute("href", "/issues/epic-18");
+    expect(within(breadcrumb).getByText("KBX-1")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Stop watching issue" })).toHaveTextContent("1");
+    expect(screen.getByRole("button", { name: "Copy issue link" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "More actions" })).toBeInTheDocument();
+  });
 });

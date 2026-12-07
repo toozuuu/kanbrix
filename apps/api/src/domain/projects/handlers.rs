@@ -476,6 +476,44 @@ pub async fn create_filter(
     ))
 }
 
+pub async fn update_filter(
+    auth_user: AuthenticatedUser,
+    Path((project_id, filter_id)): Path<(Uuid, Uuid)>,
+    State(state): State<AppState>,
+    Json(req): Json<CreateSavedFilterRequest>,
+) -> Result<Json<SavedFilterResponse>, AppError> {
+    let name = req.name.trim();
+    if name.is_empty() || name.len() > 80 {
+        return Err(AppError::BadRequest(
+            "Filter name must be between 1 and 80 characters".into(),
+        ));
+    }
+
+    let updated = sqlx::query_as::<_, (Uuid, String, serde_json::Value)>(
+        r#"
+        UPDATE project_saved_filters
+        SET name = $4, query_params = $5
+        WHERE id = $1 AND project_id = $2 AND user_id = $3
+        RETURNING id, name, query_params
+        "#,
+    )
+    .bind(filter_id)
+    .bind(project_id)
+    .bind(auth_user.id)
+    .bind(name)
+    .bind(&req.query_params)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?
+    .ok_or_else(|| AppError::NotFound("Saved filter not found".into()))?;
+
+    Ok(Json(SavedFilterResponse {
+        id: updated.0,
+        name: updated.1,
+        query_params: updated.2,
+    }))
+}
+
 pub async fn delete_filter(
     auth_user: AuthenticatedUser,
     Path((project_id, filter_id)): Path<(Uuid, Uuid)>,

@@ -43,7 +43,7 @@ pub fn routes() -> Router<AppState> {
         )
         .route(
             "/{project_id}/filters/{filter_id}",
-            delete(handlers::delete_filter),
+            axum::routing::patch(handlers::update_filter).delete(handlers::delete_filter),
         )
         .route(
             "/{project_id}/boards",

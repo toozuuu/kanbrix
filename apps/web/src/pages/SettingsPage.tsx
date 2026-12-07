@@ -19,7 +19,8 @@ import { useToast } from "../components/ui/Toast";
 import { ConfirmModal } from "../components/ui/ConfirmModal";
 import { Modal } from "../components/ui/Modal";
 import { AvatarCropModal } from "../components/ui/AvatarCropModal";
-import { Building2, SlidersHorizontal, Workflow, Cable, UserRound, Info, Trash2, Pencil } from "lucide-react";
+import { ManageBoardsModal } from "../components/kanban/ManageBoardsModal";
+import { Building2, SlidersHorizontal, Workflow, Cable, UserRound, Info, Trash2, Pencil, LayoutGrid } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { Project, Workspace } from "../types";
 import { Avatar } from "../components/ui/Avatar";
@@ -77,6 +78,7 @@ export function SettingsPage({ onOpenMcpConnect }: { onOpenMcpConnect: () => voi
   const themePresets = ["#216bca", "#0f766e", "#7c3aed", "#c2410c", "#be123c", "#334155"];
   const [deletingProj, setDeletingProj] = useState<Project | null>(null);
   const [deletingProjBusy, setDeletingProjBusy] = useState(false);
+  const [managingBoardsProj, setManagingBoardsProj] = useState<Project | null>(null);
   const { toast } = useToast();
 
   const handleUpdateTargetProject = async (e: React.FormEvent) => {
@@ -497,6 +499,17 @@ export function SettingsPage({ onOpenMcpConnect }: { onOpenMcpConnect: () => voi
                                   type="button"
                                   size="xs"
                                   variant="secondary"
+                                  aria-label={`Boards for project ${proj.name}`}
+                                  onClick={() => setManagingBoardsProj(proj)}
+                                  className="gap-1"
+                                >
+                                  <LayoutGrid className="h-3 w-3" aria-hidden="true" />
+                                  Boards
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant="secondary"
                                   aria-label={`Workflow for project ${proj.name}`}
                                   onClick={() => {
                                     setCurrentProject(proj);
@@ -685,6 +698,19 @@ export function SettingsPage({ onOpenMcpConnect }: { onOpenMcpConnect: () => voi
             confirmText="Delete Project"
             isLoading={deletingProjBusy}
           />
+          {managingBoardsProj && (
+            <ManageBoardsModal
+              isOpen={true}
+              onClose={() => setManagingBoardsProj(null)}
+              projectId={managingBoardsProj.id}
+              projectName={managingBoardsProj.name}
+              workspaceId={currentWorkspace?.id}
+              onSelectBoard={(board) => {
+                setCurrentProject(managingBoardsProj);
+                navigate(`/kanban?board=${encodeURIComponent(board.id)}`);
+              }}
+            />
+          )}
 
           <div hidden={active !== "organization"}>
             <OrganizationSettings />

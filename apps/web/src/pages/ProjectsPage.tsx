@@ -13,7 +13,8 @@ import { Textarea } from "../components/ui/Textarea";
 import { useToast } from "../components/ui/Toast";
 import { useCalendar } from "./PersonalSettings";
 import { ConfirmModal } from "../components/ui/ConfirmModal";
-import { Plus, Layers, ArrowRight, Pencil, Trash2, Workflow } from "lucide-react";
+import { ManageBoardsModal } from "../components/kanban/ManageBoardsModal";
+import { Plus, Layers, ArrowRight, Pencil, Trash2, Workflow, LayoutGrid } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import type { Project } from "../types";
 
@@ -51,6 +52,7 @@ export function ProjectsPage() {
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [deletingProject, setDeletingProject] = useState<Project | null>(null);
+  const [managingBoardsProject, setManagingBoardsProject] = useState<Project | null>(null);
   const {display:formatDate}=useCalendar();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -223,6 +225,15 @@ export function ProjectsPage() {
                     <div className="relative z-10 flex items-center gap-1">
                       <button
                         type="button"
+                        aria-label={`Manage boards for ${proj.name}`}
+                        title="Manage boards"
+                        onClick={() => setManagingBoardsProject(proj)}
+                        className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+                      >
+                        <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
                         aria-label={`Manage workflow for ${proj.name}`}
                         title="Manage workflow"
                         onClick={() => {
@@ -376,6 +387,20 @@ export function ProjectsPage() {
         confirmText="Delete Project"
         isLoading={isLoading}
       />
+
+      {managingBoardsProject && (
+        <ManageBoardsModal
+          isOpen={true}
+          onClose={() => setManagingBoardsProject(null)}
+          projectId={managingBoardsProject.id}
+          projectName={managingBoardsProject.name}
+          workspaceId={currentWorkspace?.id}
+          onSelectBoard={(board) => {
+            setCurrentProject(managingBoardsProject);
+            navigate(`/kanban?board=${encodeURIComponent(board.id)}`);
+          }}
+        />
+      )}
 
       {canCreate && (
         <ProjectTemplateGallery

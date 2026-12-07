@@ -6,12 +6,12 @@ Self-hosted issue tracking for software teams. Kanban and Scrum boards, sprints,
 
 ## Features
 
-- **Boards & sprints** — Drag-and-drop Kanban, List, Timeline, Calendar, and Summary views, backlog planning, sprint lifecycle, Epic progress rollups, JQL-style filters (`OR`, lists, `points:>=5`), CSV/JSON export, and live board refresh
-- **Issues** — Tasks, bugs, stories, and epics with priorities, due dates, labels, comments, attachments, Markdown/dark-mode Mermaid, hover copy-key, undo move toasts, and one-click **Copy for AI**
+- **Boards & sprints** — Multiple boards per project with dedicated tickets and per-board Dashboards, drag-and-drop Kanban, List, Timeline, Calendar, Summary, and Releases views, one-click board Release modal, backlog planning, sprint lifecycle, Epic progress rollups, JQL-style filters (`OR`, lists, `points:>=5`), custom quick filters, CSV/JSON export, and live board refresh
+- **Issues** — Tasks, bugs, stories, and epics with multiple assignees, impediment flags, priorities, due dates, labels, linked issue autocomplete, comments, attachments, Markdown/dark-mode Mermaid, hover copy-key, undo move toasts, and one-click **Copy for AI**
 - **Docs & My Work** — Project docs in the same workspace; one view of your open assignments
 - **Organization** — Roles, invitations, custom issue forms, workflow templates, and draft → publish settings
 - **Integrations** — Import from Jira, GitHub, Linear, or CSV/JSON; Git PR auto-linking; webhooks and simple automation rules
-- **AI / MCP** — Built-in OAuth 2.1 + DCR and stdio connector with tools, `kanbrix://` resources, and workflow prompts for ChatGPT, Claude, Cursor, Copilot, and Claude Code ([MCP guide](docs/MCP.md) · [Remote HTTPS OAuth](docs/MCP-OAUTH-HTTPS.md))
+- **AI Bot & MCP** — Built-in workspace **AI Bot** (OpenAI, Grok/xAI, OpenRouter, or custom OpenAI-compatible endpoints) for ticket Summarize/Triage/Ask and `@bot` comment auto-replies, plus OAuth 2.1 + DCR and stdio MCP connector with tools, `kanbrix://` resources, and workflow prompts for ChatGPT, Claude, Cursor, Copilot, and Claude Code ([MCP guide](docs/MCP.md) · [Remote HTTPS OAuth](docs/MCP-OAUTH-HTTPS.md))
 - **Auth** — Sessions, 2FA, personal access tokens, OAuth 2.1 connected apps, password reset, optional OIDC SSO
 - **Self-hosting** — Docker Compose, optional Caddy TLS, local or S3-compatible attachment storage
 
@@ -93,13 +93,13 @@ Prebuilt multi-arch images and full VPS/backup/upgrade steps: [Deployment guide]
 | --- | --- |
 | Create issue | Press **C** |
 | Command palette | Press **.** or **/** |
-| Switch board views | Press **1**–**5** (Board, List, Timeline, Calendar, Summary) |
+| Switch board views | Press **1**–**5** (Board, List, Timeline, Calendar, Summary) or open **Releases** |
 | Assign yourself | While editing, press **L**, then Save |
 | Attachments | Drop files on an issue (up to 100 MiB each) |
-| Share / AI context | **Copy issue link** or **Copy for AI** in issue details |
-| Export issues | **CSV** / **JSON** in the project view toolbar |
+| Share / AI context | **Copy issue link**, **Ask AI Bot**, or **Copy for AI** in the ticket header |
+| Export issues | **CSV** / **JSON** in the board Display menu |
 | Invite teammates | Settings → Team Members |
-| Import / sync | Settings → Integrations |
+| Import / AI Bot / sync | Settings → Integrations |
 | MCP for coding agents | [docs/MCP.md](docs/MCP.md) |
 
 Boards refresh when teammates change issues. Dashboard reports cover up to 90 days of workflow history (lead time from creation, cycle time from first In Progress). The UI is English-only.
@@ -107,6 +107,7 @@ Boards refresh when teammates change issues. Dashboard reports cover up to 90 da
 ## Configuration highlights
 
 - **Organization settings** — Draft branding, calendars, issue forms, roles, and templates; publish revisions; export/import history
+- **Built-in AI Bot** — Configure OpenAI, Grok (xAI), OpenRouter, or custom OpenAI-compatible endpoints under Settings → Integrations for ticket assistance and `@bot` auto-replies
 - **Webhooks & automation** — Manage destinations and rules under Settings → Integrations (env-based destinations still supported)
 - **Email** — Configure SMTP/provider under Settings for invitations and password reset
 - **OIDC SSO** — Set `OIDC_ISSUER` and `OIDC_CLIENT_ID` (see `.env.example`)

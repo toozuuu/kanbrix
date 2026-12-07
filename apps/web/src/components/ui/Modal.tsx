@@ -12,6 +12,7 @@ export interface ModalProps {
   children: React.ReactNode;
   maxWidth?: "sm" | "md" | "lg" | "xl" | "2xl" | "issue";
   variant?: "modal" | "drawer";
+  headerContent?: React.ReactNode;
   headerActions?: React.ReactNode;
 }
 
@@ -28,6 +29,7 @@ export function Modal({
   children,
   maxWidth = "md",
   variant = "modal",
+  headerContent,
   headerActions,
 }: ModalProps) {
   const titleId = useId();
@@ -68,22 +70,38 @@ export function Modal({
       )}
     >
       <div className="p-5 sm:p-7">
-        <div className="flex items-start justify-between gap-2 border-b border-border/70 pb-4">
-          <div>
-            <h2 id={titleId} className="text-lg font-semibold tracking-tight text-foreground">
-              {title}
-            </h2>
-            {description && (
-              <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
-            )}
-          </div>
-          <div className="flex items-center gap-1.5">
+        <div
+          className={cn(
+            "flex justify-between gap-2 border-b border-border/70",
+            headerContent ? "items-center pb-3.5" : "items-start pb-4",
+          )}
+        >
+          {headerContent ? (
+            <div id={titleId} className="min-w-0 flex-1">
+              {headerContent}
+            </div>
+          ) : (
+            <div>
+              <h2 id={titleId} className="text-lg font-semibold tracking-tight text-foreground">
+                {title}
+              </h2>
+              {description && (
+                <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
+              )}
+            </div>
+          )}
+          <div className="flex shrink-0 items-center gap-1.5">
             {headerActions}
             <button
               type="button"
               aria-label="Close dialog"
               onClick={onClose}
-              className="rounded-full bg-secondary p-2 text-muted-foreground transition-all duration-200 hover:scale-105 hover:bg-accent hover:text-foreground"
+              className={cn(
+                "grid shrink-0 place-items-center transition-colors",
+                headerContent
+                  ? "h-8 w-8 rounded-lg border border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground"
+                  : "rounded-full bg-secondary p-2 text-muted-foreground transition-all duration-200 hover:scale-105 hover:bg-accent hover:text-foreground",
+              )}
             >
               <X className="h-4 w-4" />
             </button>

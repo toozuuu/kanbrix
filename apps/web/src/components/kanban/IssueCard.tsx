@@ -4,10 +4,11 @@ import { CSS } from "@dnd-kit/utilities";
 import { Issue, IssueStatus } from "../../types";
 import { Avatar } from "../ui/Avatar";
 import { LabelBadge } from "../ui/LabelBadge";
+import { issueAssignees } from "../issues/AssigneePicker";
 import { SelectBox } from "../ui/SelectBox";
 import { cn, copyTextToClipboard, formatDate, getPriorityColor } from "../../lib/utils";
 import { IssueTypeBadge } from "../issues/IssueTypeIcon";
-import { Calendar, Check, CheckCircle2, Clock, Copy, GripVertical, ListChecks, UserRound } from "lucide-react";
+import { Calendar, Check, CheckCircle2, Clock, Copy, Flag, GripVertical, ListChecks, UserRound } from "lucide-react";
 
 export type BoardDensity = "comfortable" | "compact";
 
@@ -134,6 +135,7 @@ export function IssueCard({
         "board-card group relative flex flex-col",
         compact ? "gap-1.5 p-2" : "gap-2 p-3",
         priorityAccent,
+        issue.flagged && "border-amber-500/60 bg-amber-500/[0.06] ring-1 ring-amber-500/25",
         canDrag && "cursor-grab active:cursor-grabbing",
         selected && "border-primary ring-2 ring-primary/30 bg-primary/[0.03]",
         dimmed && !isOverlay && "opacity-30 transition-opacity",
@@ -229,6 +231,16 @@ export function IssueCard({
 
       <div className={cn("flex flex-wrap items-center gap-1.5 text-xs", compact ? "pt-0.5" : "border-t border-border/40 pt-2")}>
         <IssueTypeBadge type={issue.type} className="py-0" />
+        {issue.flagged && (
+          <span
+            className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300"
+            title={issue.flag_reason ? `Flagged: ${issue.flag_reason}` : "Flagged"}
+            aria-label={issue.flag_reason ? `Flagged: ${issue.flag_reason}` : "Flagged"}
+          >
+            <Flag size={11} className="fill-current" aria-hidden="true" />
+            Flagged
+          </span>
+        )}
         {issue.resolution && (
           <span
             className="inline-flex items-center gap-1 rounded bg-emerald-500/12 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400"
@@ -274,13 +286,38 @@ export function IssueCard({
             </span>
           )}
           <span className={cn("rounded border px-1.5 font-medium", priorityStyle)}>{issue.priority}</span>
-          {issue.assignee_name ? (
-            <Avatar name={issue.assignee_name} src={issue.assignee_avatar_url} size="sm" className="h-5 w-5 text-xs" />
-          ) : (
-            <span className="grid h-5 w-5 place-items-center rounded-full bg-secondary text-muted-foreground" title="Unassigned">
-              <UserRound size={12} aria-label="Unassigned" />
-            </span>
-          )}
+          {(() => {
+            const assignees = issueAssignees(issue);
+            if (assignees.length === 0) {
+              return (
+                <span className="grid h-5 w-5 place-items-center rounded-full bg-secondary text-muted-foreground" title="Unassigned">
+                  <UserRound size={12} aria-label="Unassigned" />
+                </span>
+              );
+            }
+            return (
+              <div
+                className="flex items-center -space-x-1.5"
+                title={assignees.map((a) => a.name).join(", ")}
+                aria-label={`Assigned to ${assignees.map((a) => a.name).join(", ")}`}
+              >
+                {assignees.slice(0, 3).map((assignee) => (
+                  <Avatar
+                    key={assignee.user_id}
+                    name={assignee.name}
+                    src={assignee.avatar_url}
+                    size="sm"
+                    className="h-5 w-5 text-[9px] ring-2 ring-card"
+                  />
+                ))}
+                {assignees.length > 3 && (
+                  <span className="grid h-5 min-w-5 place-items-center rounded-full bg-secondary px-1 text-[10px] font-semibold text-foreground ring-2 ring-card">
+                    +{assignees.length - 3}
+                  </span>
+                )}
+              </div>
+            );
+          })()}
         </div>
       </div>
       {!compact && onMove && statuses && !isOverlay && (

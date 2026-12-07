@@ -115,10 +115,10 @@ Fetches project details, statuses, and sprint summaries.
 ## Issues
 
 ### GET /api/v1/projects/{project_id}/issues
-Fetches issues for a project with optional filters (`status_id`, `assignee_id`, `type`, `priority`, `sprint_id`, `search`).
+Fetches issues for a project with optional filters (`board_id`, `status_id`, `assignee_id`, `type`, `priority`, `sprint_id`, `flagged`, `search`).
 
 ### POST /api/v1/projects/{project_id}/issues
-Creates a new issue. Atomically generates an issue number (e.g. `CP-1`).
+Creates a new issue. Atomically generates an issue number (e.g. `CP-1`). Supports `board_id`, multiple assignees via `assignee_ids`, `release_id`, `flagged`, and `flag_reason`.
 
 **Request Body:**
 ```json
@@ -128,7 +128,8 @@ Creates a new issue. Atomically generates an issue number (e.g. `CP-1`).
   "type": "Story",
   "priority": "High",
   "status_id": "...",
-  "assignee_id": null,
+  "board_id": null,
+  "assignee_ids": [],
   "sprint_id": null,
   "due_date": "2026-12-01T00:00:00Z"
 }
@@ -138,7 +139,10 @@ Creates a new issue. Atomically generates an issue number (e.g. `CP-1`).
 Fetches detailed issue information, comments, and activity timeline.
 
 ### PATCH /api/v1/issues/{issue_id}
-Updates issue properties (title, description, status, position, priority, assignee, sprint).
+Updates issue properties (title, description, status, board, position, priority, `assignee_ids`, sprint, release, `flagged`, `flag_reason`).
+
+### PATCH /api/v1/projects/{project_id}/issues/bulk
+Bulk-updates selected issues (`status_id`, `priority`, `assignee_id`, `assignee_ids`, `board_id`, `sprint_id`, `release_id`, or `archive`).
 
 ### POST /api/v1/issues/{issue_id}/reorder
 Reorders issue on Kanban board by updating `status_id` and float `position`.
@@ -194,3 +198,44 @@ Starts a planned sprint.
 
 ### POST /api/v1/sprints/{sprint_id}/complete
 Completes an active sprint and moves unfinished issues to the backlog or next sprint.
+
+---
+
+## Project Boards, Quick Filters & Releases
+
+### GET/POST /api/v1/projects/{project_id}/boards
+Lists or creates project boards (`name`, `filter_params`, `is_default`).
+
+### PATCH/DELETE /api/v1/projects/{project_id}/boards/{board_id}
+Updates or deletes a project board.
+
+### GET/POST /api/v1/projects/{project_id}/filters
+Lists or creates saved custom quick filters for a project.
+
+### PATCH/DELETE /api/v1/projects/{project_id}/filters/{filter_id}
+Updates or deletes a saved custom quick filter.
+
+### GET/POST /api/v1/projects/{project_id}/releases
+Lists or creates version releases for a project.
+
+### PATCH/DELETE /api/v1/projects/{project_id}/releases/{release_id}
+Updates release metadata/status (`unreleased`, `released`, `archived`) or deletes a release.
+
+### GET /api/v1/projects/{project_id}/releases/{release_id}/notes
+Generates Markdown release notes for all non-archived issues assigned to the release.
+
+---
+
+## Built-in AI Bot
+
+### GET/PUT /api/v1/workspaces/{workspace_id}/ai-bot
+Reads or updates workspace AI Bot settings (`provider`: `openai` | `grok` | `openrouter` | `custom`, `bot_name`, `bot_handle`, `api_base_url`, `model`, `api_key`, `system_prompt`, `auto_reply_mentions`). Admin/Owner only; API keys are stored server-side and never returned.
+
+### POST /api/v1/workspaces/{workspace_id}/ai-bot/test
+Verifies the configured provider, model, and API key with a test chat completion (Admin/Owner only).
+
+### GET /api/v1/workspaces/{workspace_id}/ai-bot/status
+Returns public bot availability (`enabled`, `bot_name`, `bot_handle`, `provider`, `model`, `auto_reply_mentions`) for workspace members.
+
+### POST /api/v1/workspaces/{workspace_id}/ai-bot/issues/{issue_id}/assist
+Runs an AI Bot action (`summarize`, `triage`, `suggest_reply`, or `ask`) against a ticket's context and optionally posts the response as a comment (`post_comment: true`).

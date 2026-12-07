@@ -448,7 +448,7 @@ export default function RichText({
                 <button key={member.user_id} type="button" aria-label={`Mention ${member.name}`} disabled={disabled}
                   onMouseDown={event => event.preventDefault()} onClick={() => insertMention(member, mention ?? undefined)}
                   className="inline-flex min-h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-foreground hover:bg-accent">
-                  <Avatar name={member.name} src={member.avatar_url} size="xs" className="h-4 w-4" />
+                  <Avatar name={member.name} src={member.avatar_url} size="xs" className="h-4 w-4 text-[8px]" />
                   <span className="max-w-[10rem] truncate">+ {member.name}</span>
                 </button>
               ))}

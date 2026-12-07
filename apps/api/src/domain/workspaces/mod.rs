@@ -1,3 +1,4 @@
+pub mod ai_bot;
 pub mod automations;
 pub mod avatar;
 pub mod configuration;
@@ -96,6 +97,16 @@ pub fn routes() -> Router<AppState> {
         .route("/{workspace_id}/sync/seed-demo", post(sync::seed_demo))
         .route("/{workspace_id}/email", get(email::read).put(email::save))
         .route("/{workspace_id}/email/test", post(email::send_test))
+        .route(
+            "/{workspace_id}/ai-bot",
+            get(ai_bot::read).put(ai_bot::save),
+        )
+        .route("/{workspace_id}/ai-bot/status", get(ai_bot::status))
+        .route("/{workspace_id}/ai-bot/test", post(ai_bot::test_connection))
+        .route(
+            "/{workspace_id}/ai-bot/issues/{issue_id}/assist",
+            post(ai_bot::assist_issue),
+        )
         .route(
             "/{workspace_id}/configuration/preview",
             post(configuration::preview),

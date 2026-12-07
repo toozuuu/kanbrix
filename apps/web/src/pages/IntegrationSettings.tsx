@@ -1,3 +1,4 @@
+import { AiBotSettingsPanel } from "../components/AiBotSettingsPanel";
 import { EmailSettingsPanel } from "../components/EmailSettingsPanel";
 import { ExternalSyncPanel } from "../components/ExternalSyncPanel";
 import { WebhookAutomationPanel } from "../components/WebhookAutomationPanel";
@@ -58,6 +59,7 @@ export function IntegrationSettings({ focusJiraImport = false }: { focusJiraImpo
   if (!q.data) return <ProjectSpinner size="sm" message="Loading integrations."/>;
   return (
     <div className="space-y-6">
+      <AiBotSettingsPanel workspaceId={ws!} />
       <EmailSettingsPanel workspaceId={ws!} />
       {currentProject && <GitTransitions key={`git-${currentProject.id}`} base={`/workspaces/${ws}/projects/${currentProject.id}/git-transitions`} statuses={workflow.data?.columns ?? currentProject.statuses ?? []} />}
       <ExternalSyncPanel key={`sync-${ws}`} workspaceId={ws!} />

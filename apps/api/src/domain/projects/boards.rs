@@ -34,10 +34,20 @@ pub struct CreateBoardRequest {
     pub is_default: Option<bool>,
 }
 
+fn deserialize_optional_nullable_string<'de, D>(
+    deserializer: D,
+) -> Result<Option<Option<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Some(Option::<String>::deserialize(deserializer)?))
+}
+
 #[derive(Debug, Deserialize)]
 pub struct UpdateBoardRequest {
     pub name: Option<String>,
-    pub description: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_optional_nullable_string")]
+    pub description: Option<Option<String>>,
     pub filter_params: Option<serde_json::Value>,
     pub position: Option<f64>,
     pub is_default: Option<bool>,
@@ -106,6 +116,15 @@ fn normalize_filter_params(
     }
 }
 
+fn validate_position(position: f64) -> Result<f64, AppError> {
+    if !position.is_finite() {
+        return Err(AppError::BadRequest(
+            "Board position must be a finite number".into(),
+        ));
+    }
+    Ok(position)
+}
+
 pub async fn list_boards(
     auth_user: AuthenticatedUser,
     Path(project_id): Path<Uuid>,
@@ -113,7 +132,7 @@ pub async fn list_boards(
 ) -> Result<Json<Vec<BoardResponse>>, AppError> {
     project_workspace(&state.pool, project_id, auth_user.id).await?;
 
-    let boards = sqlx::query_as::<_, BoardResponse>(
+    let mut boards = sqlx::query_as::<_, BoardResponse>(
         r#"
         SELECT id, project_id, name, description, position, filter_params, is_default, created_at, updated_at
         FROM project_boards
@@ -125,6 +144,47 @@ pub async fn list_boards(
     .fetch_all(&state.pool)
     .await
     .map_err(AppError::DatabaseError)?;
+
+    // Self-heal projects that were seeded or imported without a default board row.
+    if boards.is_empty() {
+        let mut tx = state.pool.begin().await.map_err(AppError::DatabaseError)?;
+        sqlx::query("SELECT id FROM projects WHERE id = $1 FOR UPDATE")
+            .bind(project_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(AppError::DatabaseError)?;
+
+        boards = sqlx::query_as::<_, BoardResponse>(
+            r#"
+            SELECT id, project_id, name, description, position, filter_params, is_default, created_at, updated_at
+            FROM project_boards
+            WHERE project_id = $1
+            ORDER BY position ASC, created_at ASC
+            "#,
+        )
+        .bind(project_id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(AppError::DatabaseError)?;
+
+        if boards.is_empty() {
+            let default_board = sqlx::query_as::<_, BoardResponse>(
+                r#"
+                INSERT INTO project_boards (project_id, name, position, filter_params, is_default, created_by)
+                VALUES ($1, 'Board', 1000, '{}'::jsonb, true, $2)
+                RETURNING id, project_id, name, description, position, filter_params, is_default, created_at, updated_at
+                "#,
+            )
+            .bind(project_id)
+            .bind(auth_user.id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(AppError::DatabaseError)?;
+            boards.push(default_board);
+        }
+
+        tx.commit().await.map_err(AppError::DatabaseError)?;
+    }
 
     Ok(Json(boards))
 }
@@ -144,8 +204,7 @@ pub async fn create_board(
 
     let name = validate_name(&req.name)?.to_string();
     let filter_params = normalize_filter_params(req.filter_params)?;
-    let make_default = req.is_default.unwrap_or(false);
-    let position = req.position.unwrap_or(1000.0);
+    let requested_position = req.position.map(validate_position).transpose()?;
     let description = req
         .description
         .as_deref()
@@ -159,6 +218,18 @@ pub async fn create_board(
         .execute(&mut *tx)
         .await
         .map_err(AppError::DatabaseError)?;
+
+    let (existing_count, max_position): (i64, f64) = sqlx::query_as(
+        "SELECT COUNT(*), COALESCE(MAX(position), 0.0)::double precision FROM project_boards WHERE project_id = $1",
+    )
+    .bind(project_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    let make_default = req.is_default.unwrap_or(false) || existing_count == 0;
+    let position = requested_position.unwrap_or(max_position + 1000.0);
+
     if make_default {
         sqlx::query("UPDATE project_boards SET is_default = false WHERE project_id = $1")
             .bind(project_id)
@@ -202,6 +273,20 @@ pub async fn update_board(
         ));
     }
 
+    let requested_name = req.name.as_deref().map(validate_name).transpose()?.map(str::to_string);
+    let requested_filter_params = match req.filter_params {
+        Some(value) => Some(normalize_filter_params(Some(value))?),
+        None => None,
+    };
+    let requested_position = req.position.map(validate_position).transpose()?;
+
+    let mut tx = state.pool.begin().await.map_err(AppError::DatabaseError)?;
+    sqlx::query("SELECT id FROM projects WHERE id = $1 FOR UPDATE")
+        .bind(project_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(AppError::DatabaseError)?;
+
     let existing = sqlx::query_as::<_, BoardResponse>(
         r#"
         SELECT id, project_id, name, description, position, filter_params, is_default, created_at, updated_at
@@ -211,17 +296,14 @@ pub async fn update_board(
     )
     .bind(board_id)
     .bind(project_id)
-    .fetch_optional(&state.pool)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(AppError::DatabaseError)?
     .ok_or_else(|| AppError::NotFound("Board not found".into()))?;
 
-    let name = match req.name.as_deref() {
-        Some(value) => validate_name(value)?.to_string(),
-        None => existing.name.clone(),
-    };
+    let name = requested_name.unwrap_or_else(|| existing.name.clone());
     let description = match &req.description {
-        Some(value) => {
+        Some(Some(value)) => {
             let trimmed = value.trim();
             if trimmed.is_empty() {
                 None
@@ -229,13 +311,11 @@ pub async fn update_board(
                 Some(trimmed.to_string())
             }
         }
+        Some(None) => None,
         None => existing.description.clone(),
     };
-    let filter_params = match req.filter_params {
-        Some(value) => normalize_filter_params(Some(value))?,
-        None => existing.filter_params.clone(),
-    };
-    let position = req.position.unwrap_or(existing.position);
+    let filter_params = requested_filter_params.unwrap_or_else(|| existing.filter_params.clone());
+    let position = requested_position.unwrap_or(existing.position);
     let make_default = req.is_default.unwrap_or(existing.is_default);
     if existing.is_default && req.is_default == Some(false) {
         return Err(AppError::BadRequest(
@@ -243,12 +323,6 @@ pub async fn update_board(
         ));
     }
 
-    let mut tx = state.pool.begin().await.map_err(AppError::DatabaseError)?;
-    sqlx::query("SELECT id FROM projects WHERE id = $1 FOR UPDATE")
-        .bind(project_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(AppError::DatabaseError)?;
     if make_default && !existing.is_default {
         sqlx::query("UPDATE project_boards SET is_default = false WHERE project_id = $1")
             .bind(project_id)
@@ -331,6 +405,30 @@ pub async fn delete_board(
         ));
     }
 
+    let replacement_board_id: Uuid = sqlx::query_scalar(
+        r#"
+        SELECT id FROM project_boards
+        WHERE project_id = $1 AND id <> $2
+        ORDER BY is_default DESC, position ASC, created_at ASC
+        LIMIT 1
+        "#,
+    )
+    .bind(project_id)
+    .bind(board_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    sqlx::query(
+        "UPDATE issues SET board_id = $1, updated_at = NOW() WHERE project_id = $2 AND board_id = $3",
+    )
+    .bind(replacement_board_id)
+    .bind(project_id)
+    .bind(board_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
     sqlx::query("DELETE FROM project_boards WHERE id = $1 AND project_id = $2")
         .bind(board_id)
         .bind(project_id)
@@ -340,18 +438,9 @@ pub async fn delete_board(
 
     if existing.is_default {
         sqlx::query(
-            r#"
-            UPDATE project_boards
-            SET is_default = true, updated_at = NOW()
-            WHERE id = (
-                SELECT id FROM project_boards
-                WHERE project_id = $1
-                ORDER BY position ASC, created_at ASC
-                LIMIT 1
-            )
-            "#,
+            "UPDATE project_boards SET is_default = true, updated_at = NOW() WHERE id = $1",
         )
-        .bind(project_id)
+        .bind(replacement_board_id)
         .execute(&mut *tx)
         .await
         .map_err(AppError::DatabaseError)?;
@@ -382,4 +471,41 @@ where
     .await
     .map_err(AppError::DatabaseError)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn update_board_request_distinguishes_omitted_vs_null_description() {
+        let omitted: UpdateBoardRequest = serde_json::from_str(r#"{"name":"Sprint"}"#).unwrap();
+        assert!(omitted.description.is_none());
+
+        let cleared: UpdateBoardRequest =
+            serde_json::from_str(r#"{"description":null}"#).unwrap();
+        assert_eq!(cleared.description, Some(None));
+
+        let updated: UpdateBoardRequest =
+            serde_json::from_str(r#"{"description":"Triage queue"}"#).unwrap();
+        assert_eq!(updated.description, Some(Some("Triage queue".into())));
+    }
+
+    #[test]
+    fn validate_position_rejects_non_finite_values() {
+        assert!(validate_position(1000.0).is_ok());
+        assert!(validate_position(f64::NAN).is_err());
+        assert!(validate_position(f64::INFINITY).is_err());
+    }
+
+    #[test]
+    fn normalize_filter_params_strips_empty_and_null_entries() {
+        let normalized = normalize_filter_params(Some(serde_json::json!({
+            "type": "Bug",
+            "priority": "",
+            "sprint": null,
+        })))
+        .unwrap();
+        assert_eq!(normalized, serde_json::json!({ "type": "Bug" }));
+    }
 }

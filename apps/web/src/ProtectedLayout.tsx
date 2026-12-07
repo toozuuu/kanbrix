@@ -327,6 +327,7 @@ export default function ProtectedLayout() {
               onClose={() => setIsCreateIssueOpen(false)}
               statuses={statuses}
               initialStatusId={initialStatusId}
+              initialBoardId={search.get("board") ?? undefined}
               onSuccess={refreshIssueViews}
             />
           </Suspense>

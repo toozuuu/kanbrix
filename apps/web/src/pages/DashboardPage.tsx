@@ -16,15 +16,18 @@ import {
   SlidersHorizontal,
   UserCheck,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { api } from "../lib/api";
+import { sortProjectBoards } from "../lib/boardFilters";
 import { cn, formatRelativeTime, getTypeBadge } from "../lib/utils";
+import { issueAssigneeIds, issueAssignees } from "../components/issues/AssigneePicker";
 import { IssueTypeIcon } from "../components/issues/IssueTypeIcon";
 import type { Issue } from "../types";
 import { Avatar } from "../components/ui/Avatar";
 import { Button } from "../components/ui/Button";
+import { SelectBox } from "../components/ui/SelectBox";
 import { LabelBadge } from "../components/ui/LabelBadge";
 import { ProjectEmptyState } from "../components/ui/ProjectEmptyState";
 import { ProjectSpinner } from "../components/ui/ProjectSpinner";
@@ -88,9 +91,11 @@ function loadWidgetVisibility(): WidgetVisibility {
 export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPageProps) {
   const { currentWorkspace, currentProject } = useWorkspace();
   const { user } = useAuth();
+  const [params, setParams] = useSearchParams();
   const projectId = currentProject?.id;
   const workspaceId = currentWorkspace?.id;
   const userId = user?.id;
+  const boardId = params.get("board") ?? "";
   const [onlyMine, setOnlyMine] = useState(false);
   const [assignedFilter, setAssignedFilter] = useState<"all" | "urgent" | "active">("all");
   const [activityScope, setActivityScope] = useState<"all" | "mine">("all");
@@ -113,23 +118,94 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
     });
   };
 
+  const boardsQuery = useQuery({
+    queryKey: ["project-boards", projectId],
+    queryFn: () => api.projects.boards.list(projectId!),
+    enabled: Boolean(projectId && api.projects?.boards?.list),
+  });
+  const boards = useMemo(() => sortProjectBoards(boardsQuery.data ?? []), [boardsQuery.data]);
+  const activeBoard = useMemo(
+    () => (boardId ? boards.find((b) => b.id === boardId) ?? null : null),
+    [boards, boardId],
+  );
+  const selectedBoardId = boardId || undefined;
+
+  const setSelectedBoard = (nextBoardId: string) => {
+    const next = new URLSearchParams(params);
+    if (nextBoardId) next.set("board", nextBoardId);
+    else next.delete("board");
+    setParams(next, { replace: true });
+  };
+
   const issueQuery = useQuery({
     refetchOnMount: "always",
-    queryKey: ["dashboard-issues", userId, projectId],
+    queryKey: ["dashboard-issues", userId, projectId, selectedBoardId ?? "all"],
     enabled: !!projectId && !!userId,
     queryFn: async () => {
+      if (selectedBoardId) {
+        const boardIssues = await api.issues.list(projectId!, {
+          board_id: selectedBoardId,
+          limit: 101,
+        });
+        const assignedToMe = boardIssues.filter((item) =>
+          issueAssigneeIds(item).includes(userId!),
+        );
+        const inProgress = boardIssues.filter((item) => {
+          const cat = (item.status_category ?? "").toLowerCase();
+          return cat === "active" || cat === "in_progress";
+        }).length;
+        const completed = boardIssues.filter(
+          (item) => (item.status_category ?? "").toLowerCase() === "done",
+        ).length;
+        const workloadMap = new Map<
+          string,
+          { id: string | null; name: string; count: number; points: number; unestimated: number }
+        >();
+        for (const item of boardIssues) {
+          if ((item.status_category ?? "").toLowerCase() === "done") continue;
+          const assignees = issueAssignees(item);
+          const targets =
+            assignees.length > 0
+              ? assignees.map((a) => ({ id: a.user_id, name: a.name }))
+              : [{ id: null, name: "Unassigned" }];
+          for (const target of targets) {
+            const key = target.id ?? "__unassigned__";
+            const row = workloadMap.get(key) ?? {
+              id: target.id,
+              name: target.name,
+              count: 0,
+              points: 0,
+              unestimated: 0,
+            };
+            row.count += 1;
+            if (typeof item.story_points === "number") row.points += item.story_points;
+            else row.unestimated += 1;
+            workloadMap.set(key, row);
+          }
+        }
+        const workload = Array.from(workloadMap.values()).sort((a, b) => b.count - a.count);
+        return {
+          total: boardIssues.length,
+          assigned: assignedToMe.length,
+          in_progress: inProgress,
+          completed,
+          workload,
+          assignedToMe: assignedToMe.slice(0, 20),
+          boardIssues,
+        };
+      }
       const [counts, assignedToMe] = await Promise.all([
         api.issues.counts(projectId!),
         api.issues.list(projectId!, { assignee_id: userId, limit: 20 }),
       ]);
-      return { ...counts, assignedToMe };
+      return { ...counts, assignedToMe, boardIssues: undefined as Issue[] | undefined };
     },
   });
 
   const deadlineQuery = useQuery({
     refetchOnMount: "always",
     queryKey: ["dashboard-issues", "deadlines", userId, projectId, today, onlyMine],
-    enabled: !!projectId && !!userId,
+    enabled: !!projectId && !!userId && !selectedBoardId,
     queryFn: () => api.issues.deadlines(projectId!, today, onlyMine),
   });
 
@@ -139,11 +215,33 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
     enabled: !!workspaceId && !!projectId,
   });
 
-  const { total = 0, assigned = 0, in_progress: inProgress = 0, completed = 0, assignedToMe = [] } =
+  const { total = 0, assigned = 0, in_progress: inProgress = 0, completed = 0, assignedToMe = [], boardIssues } =
     issueQuery.data ?? {};
   const completionPct = total ? Math.round((completed * 100) / total) : 0;
-  const { items: deadlines = [], overdue_count: overdueCount = 0 } = deadlineQuery.data ?? {};
-  const isRefreshing = issueQuery.isFetching || deadlineQuery.isFetching || activityQuery.isFetching;
+  const boardDeadlines = useMemo(() => {
+    if (!selectedBoardId || !boardIssues) return null;
+    const withDue = boardIssues
+      .filter((item) => {
+        if (!item.due_date) return false;
+        if ((item.status_category ?? "").toLowerCase() === "done") return false;
+        if (onlyMine && userId && !issueAssigneeIds(item).includes(userId)) return false;
+        return true;
+      })
+      .sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? ""));
+    const overdueCount = withDue.filter((item) => (item.due_date ?? "").slice(0, 10) < today).length;
+    return {
+      overdue_count: overdueCount,
+      items: withDue.slice(0, 20).map((item) => ({
+        id: item.id,
+        identifier: item.identifier,
+        title: item.title,
+        due_date: item.due_date!,
+      })),
+    };
+  }, [selectedBoardId, boardIssues, onlyMine, userId, today]);
+  const { items: deadlines = [], overdue_count: overdueCount = 0 } =
+    (selectedBoardId ? boardDeadlines : deadlineQuery.data) ?? {};
+  const isRefreshing = issueQuery.isFetching || (!selectedBoardId && deadlineQuery.isFetching) || activityQuery.isFetching;
 
   const filteredAssigned = useMemo(() => {
     if (assignedFilter === "urgent") {
@@ -176,11 +274,17 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
     ]);
   };
 
+  const boardParam = selectedBoardId ? `board=${encodeURIComponent(selectedBoardId)}` : "";
+  const boardLink = (extra?: string) => {
+    const query = [boardParam, extra].filter(Boolean).join("&");
+    return query ? `/kanban?${query}` : "/kanban";
+  };
+
   const metrics = [
-    { label: "Total Issues", value: total, icon: Kanban, to: "/kanban" },
-    { label: "Assigned to You", value: assigned, icon: UserCheck, to: "/kanban?assignment=mine" },
-    { label: "In Progress", value: inProgress, icon: Clock, to: "/kanban?q=status%3Aactive" },
-    { label: "Completed", value: completed, icon: CheckCircle2, to: "/kanban?q=status%3Adone" },
+    { label: "Total Issues", value: total, icon: Kanban, to: boardLink() },
+    { label: "Assigned to You", value: assigned, icon: UserCheck, to: boardLink("assignment=mine") },
+    { label: "In Progress", value: inProgress, icon: Clock, to: boardLink("q=status%3Aactive") },
+    { label: "Completed", value: completed, icon: CheckCircle2, to: boardLink("q=status%3Adone") },
   ];
 
   return (
@@ -190,18 +294,40 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
           {currentProject && currentWorkspace && (
             <p className="mb-1 break-words text-sm text-muted-foreground">{currentWorkspace.name}</p>
           )}
-          <h1 className="break-words font-serif text-3xl leading-tight tracking-tight text-foreground sm:text-4xl">
-            {currentProject?.name ?? "Dashboard"}
-          </h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="page-heading text-foreground">
+              {currentProject?.name ?? "Dashboard"}
+            </h1>
+            {activeBoard && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
+                <Kanban className="h-3.5 w-3.5" aria-hidden="true" />
+                {activeBoard.name}
+              </span>
+            )}
+          </div>
         </div>
         {currentProject && (
           <div className="flex flex-wrap items-center gap-2">
+            {boards.length > 0 && (
+              <SelectBox
+                aria-label="Dashboard board"
+                value={boardId}
+                onChange={(event) => setSelectedBoard(event.target.value)}
+              >
+                <option value="">All boards</option>
+                {boards.map((board) => (
+                  <option key={board.id} value={board.id}>
+                    {board.name}{board.is_default ? " (default)" : ""}
+                  </option>
+                ))}
+              </SelectBox>
+            )}
             <Link
-              to="/kanban"
+              to={boardLink()}
               className="inline-flex h-9 items-center gap-2 rounded-[var(--button-radius)] border border-border bg-card px-3 text-sm font-medium transition-colors hover:bg-accent"
             >
               <Kanban className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-              Open Board
+              {activeBoard ? `Open ${activeBoard.name}` : "Open Board"}
             </Link>
             <Link
               to="/backlog"
@@ -361,7 +487,7 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
                     </div>
                   )}
                 </div>
-                <Link to="/kanban?assignment=mine" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+                <Link to={boardLink("assignment=mine")} className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
                   View board <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </Link>
               </div>
@@ -417,7 +543,7 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
                 <div>
                   <h2 id="dashboard-deadlines" className={panelTitle}>
                     <CalendarClock className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                    Project deadlines
+                    {activeBoard ? `${activeBoard.name} deadlines` : "Project deadlines"}
                   </h2>
                   <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                     <span>Next 7 days</span>
@@ -429,8 +555,10 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
                   Only my issues
                 </label>
               </div>
-              {deadlineQuery.isPending && <ProjectSpinner size="sm" message="Loading deadlines." className="p-4" />}
-              {deadlineQuery.isError && (
+              {(selectedBoardId ? issueQuery.isPending : deadlineQuery.isPending) && (
+                <ProjectSpinner size="sm" message="Loading deadlines." className="p-4" />
+              )}
+              {!selectedBoardId && deadlineQuery.isError && (
                 <p role="alert" className={panelEmpty}>
                   Could not load deadlines.{" "}
                   <button type="button" className="text-primary underline" onClick={() => void deadlineQuery.refetch()}>Retry</button>
@@ -466,7 +594,7 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
                     </li>
                   })}
                 </ul>
-              ) : deadlineQuery.isSuccess && <p className={panelEmpty}>No open issues due in this period.</p>}
+              ) : (selectedBoardId ? issueQuery.isSuccess : deadlineQuery.isSuccess) && <p className={panelEmpty}>No open issues due in this period.</p>}
             </section>
           </div>
 

@@ -61,6 +61,12 @@ export type Label = {
 
 export type LabelResponse = Label;
 
+export type IssueAssignee = {
+  user_id: string;
+  name: string;
+  avatar_url?: string | null;
+};
+
 export type Issue = {
   custom_values?: import('./configuration').Values;
   id: string;
@@ -75,9 +81,11 @@ export type Issue = {
   status_id: string;
   status_name: string;
   status_category: string;
+  board_id?: string | null;
   assignee_id?: string | null;
   assignee_name?: string | null;
   assignee_avatar_url?: string | null;
+  assignees?: IssueAssignee[];
   reporter_id: string;
   reporter_name: string;
   reporter_avatar_url?: string | null;
@@ -88,6 +96,8 @@ export type Issue = {
   resolution?: string | null;
   start_date?: string | null;
   security_level?: 'workspace' | 'members' | 'admins';
+  flagged?: boolean;
+  flag_reason?: string | null;
   story_points?: number | null;
   subtask_count?: number;
   subtask_done_count?: number;
@@ -347,4 +357,40 @@ export type MfaSetup = {
 export type MfaConfirmResult = {
   enabled: boolean;
   recovery_codes: string[];
+};
+
+export type AiBotProvider = "openai" | "grok" | "openrouter" | "custom";
+
+export type AiBotSettings = {
+  enabled: boolean;
+  provider: AiBotProvider;
+  bot_name: string;
+  bot_handle: string;
+  api_base_url: string;
+  model: string;
+  has_api_key: boolean;
+  system_prompt?: string | null;
+  auto_reply_mentions: boolean;
+};
+
+export type AiBotStatus = {
+  enabled: boolean;
+  provider: AiBotProvider;
+  bot_name: string;
+  bot_handle: string;
+  model: string;
+  auto_reply_mentions: boolean;
+};
+
+export type AiBotTestResult = {
+  ok: boolean;
+  reply: string;
+  model: string;
+};
+
+export type AiBotAssistResponse = {
+  bot_name: string;
+  model: string;
+  content: string;
+  comment_id?: string | null;
 };

@@ -103,10 +103,10 @@ export function Sidebar({ collapsed, onCollapsedChange }: {
         <nav aria-label="Main navigation" className="workspace-nav min-h-0 flex-1 overflow-y-auto px-2 py-4">
           {groups.map((group,index) => <section key={group.label} aria-label={group.label}
             className={cn("space-y-1", index > 0 && "mt-5 border-t border-border pt-5")}>
-            {!collapsed && <h2 className="mb-2 px-3 text-xs font-semibold uppercase tracking-widest text-muted-foreground">{group.label}</h2>}
+            {!collapsed && <h2 className="mb-2 px-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{group.label}</h2>}
             {group.items.filter(item=>item.href!=="/backlog" || workflow.data?.sprints!==false).map(({ label, href, icon: Icon }) => <NavLink key={href} to={href} aria-label={label} title={collapsed ? label : undefined}
               onClick={closeMobileNavigation}
-              className={({isActive}) => cn("relative flex min-h-10 items-center gap-3 rounded-xl text-sm transition-all duration-150",
+              className={({isActive}) => cn("relative flex min-h-9 items-center gap-3 rounded-lg text-sm font-medium transition-all duration-150",
                 collapsed ? "justify-center" : "px-3",
                 isActive
                   ? "bg-primary/10 font-semibold text-primary shadow-sm before:absolute before:bottom-2 before:left-0 before:top-2 before:w-1 before:rounded-r-full before:bg-primary"

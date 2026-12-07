@@ -53,6 +53,32 @@ vi.mock("../lib/api", () => ({
           },
       ]),
     },
+    projects: {
+      boards: {
+        list: vi.fn().mockResolvedValue([
+          {
+            id: "board-default",
+            project_id: "proj-1",
+            name: "Board",
+            position: 1000,
+            filter_params: {},
+            is_default: true,
+            created_at: "2026-01-01T00:00:00Z",
+            updated_at: "2026-01-01T00:00:00Z",
+          },
+          {
+            id: "board-rvlbo",
+            project_id: "proj-1",
+            name: "RVLBO",
+            position: 2000,
+            filter_params: {},
+            is_default: false,
+            created_at: "2026-01-02T00:00:00Z",
+            updated_at: "2026-01-02T00:00:00Z",
+          },
+        ]),
+      },
+    },
     workspaces: {
       activity: vi.fn().mockResolvedValue([
         {
@@ -111,4 +137,75 @@ it("renders the project overview, overdue deadlines, assigned issues, and trigge
   expect(screen.getByRole("progressbar", { name: "Completion progress" })).toBeInTheDocument();
   await waitFor(() => expect(api.issues.deadlines).toHaveBeenCalledWith("proj-1", "2026-11-25", true));
   expect(api.issues.counts).toHaveBeenCalledOnce();
+});
+
+it("scopes metrics, deadlines, and board links to the selected board when ?board= is present", async () => {
+  vi.mocked(api.issues.list).mockResolvedValueOnce([
+    {
+      id: "iss-b1",
+      project_id: "proj-1",
+      project_key: "CORE",
+      issue_number: 101,
+      identifier: "CORE-101",
+      title: "RVLBO launch checklist",
+      priority: "High",
+      type: "Task",
+      status_id: "st-done",
+      status_name: "Done",
+      status_category: "Done",
+      board_id: "board-rvlbo",
+      assignee_id: "user-1",
+      reporter_id: "user-1",
+      reporter_name: "Ada Lovelace",
+      position: 1000,
+      created_at: "2026-11-01T00:00:00Z",
+      updated_at: "2026-11-01T00:00:00Z",
+      labels: [],
+    },
+    {
+      id: "iss-b2",
+      project_id: "proj-1",
+      project_key: "CORE",
+      issue_number: 102,
+      identifier: "CORE-102",
+      title: "RVLBO QA signoff",
+      priority: "Urgent",
+      type: "Bug",
+      status_id: "st-active",
+      status_name: "In Progress",
+      status_category: "Active",
+      board_id: "board-rvlbo",
+      assignee_id: "user-1",
+      reporter_id: "user-1",
+      reporter_name: "Ada Lovelace",
+      due_date: "2026-11-20T00:00:00Z",
+      position: 2000,
+      created_at: "2026-11-01T00:00:00Z",
+      updated_at: "2026-11-01T00:00:00Z",
+      labels: [],
+    },
+  ]);
+
+  render(
+    <MemoryRouter initialEntries={["/dashboard?board=board-rvlbo"]}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <DashboardPage onOpenCreateIssue={vi.fn()} onSelectIssue={vi.fn()} />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByRole("link", { name: "Open RVLBO" })).toHaveAttribute(
+    "href",
+    "/kanban?board=board-rvlbo",
+  );
+  expect(api.issues.list).toHaveBeenCalledWith("proj-1", {
+    board_id: "board-rvlbo",
+    limit: 101,
+  });
+  expect(await screen.findByText("RVLBO deadlines")).toBeInTheDocument();
+  expect(screen.getByText("1 overdue")).toBeInTheDocument();
+  expect(screen.getByRole("progressbar", { name: "Completion progress" })).toHaveAttribute(
+    "aria-valuenow",
+    "50",
+  );
 });

@@ -74,6 +74,7 @@ function IssueComposer({ issue, groupBy, onClose, onCreated }: {
         type,
         priority,
         status_id: issue.status_id,
+        board_id: issue.board_id ?? undefined,
         assignee_id: groupBy === "assignee" ? issue.assignee_id : undefined,
         before_issue_id: issue.id,
         custom_values: Object.fromEntries(fields.map(field => [field.id, values[field.id]])),

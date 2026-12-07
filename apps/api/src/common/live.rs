@@ -29,6 +29,17 @@ pub struct PresenceRegistry {
 }
 
 impl PresenceRegistry {
+    fn sorted_users(members: &RoomMembers) -> Vec<PresenceUser> {
+        let mut list: Vec<PresenceUser> = members.values().map(|(u, _)| u.clone()).collect();
+        list.sort_by(|a, b| {
+            a.name
+                .to_lowercase()
+                .cmp(&b.name.to_lowercase())
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        list
+    }
+
     pub fn join(&self, room: Uuid, user: PresenceUser) -> Vec<PresenceUser> {
         let mut rooms = self.rooms.lock().unwrap_or_else(|e| e.into_inner());
         let members = rooms.entry(room).or_default();
@@ -39,7 +50,7 @@ impl PresenceRegistry {
                 *count += 1;
             })
             .or_insert((user, 1));
-        members.values().map(|(u, _)| u.clone()).collect()
+        Self::sorted_users(members)
     }
 
     pub fn leave(&self, room: Uuid, user_id: Uuid) -> Vec<PresenceUser> {
@@ -51,7 +62,7 @@ impl PresenceRegistry {
                     members.remove(&user_id);
                 }
             }
-            let remaining: Vec<PresenceUser> = members.values().map(|(u, _)| u.clone()).collect();
+            let remaining = Self::sorted_users(members);
             if members.is_empty() {
                 rooms.remove(&room);
             }
@@ -64,7 +75,7 @@ impl PresenceRegistry {
         let rooms = self.rooms.lock().unwrap_or_else(|e| e.into_inner());
         rooms
             .get(&room)
-            .map(|m| m.values().map(|(u, _)| u.clone()).collect())
+            .map(Self::sorted_users)
             .unwrap_or_default()
     }
 }

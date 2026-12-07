@@ -67,6 +67,15 @@ export const api = {
           method: "POST",
           body: JSON.stringify(body),
         }),
+      update: (
+        projectId: string,
+        filterId: string,
+        body: { name: string; query_params: Record<string, string> },
+      ) =>
+        request<import("../types").SavedFilter>(`/projects/${projectId}/filters/${filterId}`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
       delete: (projectId: string, filterId: string) =>
         request<void>(`/projects/${projectId}/filters/${filterId}`, {
           method: "DELETE",
@@ -178,6 +187,7 @@ export const api = {
       projectId: string,
       filters: {
         status_id?: string;
+        board_id?: string;
         assignee_id?: string;
         type?: string;
         priority?: string;
@@ -190,6 +200,7 @@ export const api = {
         due_before?: string;
         unassigned?: boolean;
         open_only?: boolean;
+        flagged?: boolean;
         label_id?: string;
         label_ids?: string[];
       } = {}
@@ -215,7 +226,9 @@ export const api = {
         type?: string;
         priority?: string;
         status_id: string;
+        board_id?: string | null;
         assignee_id?: string | null;
+        assignee_ids?: string[];
         parent_issue_id?: string | null;
         sprint_id?: string | null;
         release_id?: string | null;
@@ -223,6 +236,8 @@ export const api = {
         resolution?: string | null;
         start_date?: string | null;
         security_level?: "workspace" | "members" | "admins";
+        flagged?: boolean;
+        flag_reason?: string | null;
         story_points?: number | null;
         custom_values?: Values;
         before_issue_id?: string;
@@ -253,7 +268,9 @@ export const api = {
         type?: string;
         priority?: string;
         status_id?: string;
+        board_id?: string | null;
         assignee_id?: string | null;
+        assignee_ids?: string[];
         parent_issue_id?: string | null;
         sprint_id?: string | null;
         release_id?: string | null;
@@ -261,6 +278,8 @@ export const api = {
         resolution?: string | null;
         start_date?: string | null;
         security_level?: "workspace" | "members" | "admins";
+        flagged?: boolean;
+        flag_reason?: string | null;
         story_points?: number | null;
         custom_values?: Values;
         due_date?: string | null;
@@ -321,6 +340,7 @@ export const api = {
         assignee_id?: string | null;
         sprint_id?: string | null;
         release_id?: string | null;
+        board_id?: string | null;
         add_label_ids?: string[];
         remove_label_ids?: string[];
         archive?: boolean;
@@ -562,6 +582,53 @@ export const api = {
         method: "POST",
         body: JSON.stringify(labelIds),
       }),
+  },
+
+  // AI Bot
+  aiBot: {
+    get: (workspaceId: string) =>
+      request<import("../types").AiBotSettings>(`/workspaces/${workspaceId}/ai-bot`),
+    status: (workspaceId: string) =>
+      request<import("../types").AiBotStatus>(`/workspaces/${workspaceId}/ai-bot/status`),
+    save: (
+      workspaceId: string,
+      body: {
+        enabled: boolean;
+        provider: import("../types").AiBotProvider;
+        bot_name: string;
+        bot_handle: string;
+        api_base_url: string;
+        model: string;
+        api_key?: string;
+        clear_api_key?: boolean;
+        system_prompt?: string;
+        auto_reply_mentions: boolean;
+      },
+    ) =>
+      request<import("../types").AiBotSettings>(`/workspaces/${workspaceId}/ai-bot`, {
+        method: "PUT",
+        body: JSON.stringify(body),
+      }),
+    test: (workspaceId: string) =>
+      request<import("../types").AiBotTestResult>(`/workspaces/${workspaceId}/ai-bot/test`, {
+        method: "POST",
+      }),
+    assistIssue: (
+      workspaceId: string,
+      issueId: string,
+      body: {
+        action: "summarize" | "triage" | "suggest_reply" | "ask";
+        prompt?: string;
+        post_comment?: boolean;
+      },
+    ) =>
+      request<import("../types").AiBotAssistResponse>(
+        `/workspaces/${workspaceId}/ai-bot/issues/${issueId}/assist`,
+        {
+          method: "POST",
+          body: JSON.stringify(body),
+        },
+      ),
   },
 
   systemBackups: systemBackupsApi,

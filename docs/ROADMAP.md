@@ -6,11 +6,11 @@ Kanbrix uses the documented behavior of Jira Cloud company-managed software proj
 
 | Area | Kanbrix coverage | Remaining compatibility work |
 | --- | --- | --- |
-| Board filters | Project saved filters, current assignee, rolling 24-hour update filter, and JQL-style query tokens (`OR`, multi-value lists, `points`, `resolution`, relative dates) | Full server-side JQL (`WAS`, `CHANGED`, `ORDER BY`) and filter email subscriptions |
-| Board configuration | Workflow columns, issue ordering, swimlanes, WIP limits, card density, Calendar/Timeline/List/Summary views, and multiple same-project boards | Multi-project board UI and custom card layout field picker |
-| Planning | Backlog, sprint lifecycle, releases, and Epic/parent progress rollups | Cross-project releases and advanced epic roadmap planning |
+| Board filters | Project saved/editable custom quick filters, multi-assignee & flag filters, rolling 24-hour update filter, and JQL-style query tokens (`OR`, multi-value lists, `points`, `resolution`, relative dates) | Full server-side JQL (`WAS`, `CHANGED`, `ORDER BY`) and filter email subscriptions |
+| Board configuration | Workflow columns, issue ordering, swimlanes, WIP limits, card density, Calendar/Timeline/List/Summary/Releases views, multiple same-project boards with dedicated tickets, and per-board Dashboards | Multi-project board UI and custom card layout field picker |
+| Planning | Backlog, sprint lifecycle, Jira-style board Releases modal & view, and Epic/parent progress rollups | Cross-project releases and advanced epic roadmap planning |
 | Administration | Workspace roles, configurable issue fields, and project workflows | Shared schemes, granular project permissions, workflow conditions, validators, and post-functions |
-| Reporting and integrations | CFD, burndown, velocity, lead/cycle time, Control Chart, CSV/JSON export, API, Jira/GitHub/Linear import, MCP tools/resources/prompts, and Git webhook transitions | Sprint commitment/scope-change report and GitHub/GitLab OAuth |
+| Reporting and integrations | CFD, burndown, velocity, lead/cycle time, Control Chart, CSV/JSON export, API, Jira/GitHub/Linear import, built-in AI Bot (OpenAI/Grok/OpenRouter/custom), MCP tools/resources/prompts, and Git webhook transitions | Sprint commitment/scope-change report and GitHub/GitLab OAuth |
 
 Board filter acceptance checks cover a project with issues assigned to different users, timestamps on both sides of the rolling 24-hour cutoff, and enough issues to span multiple pages. The update filter must apply before pagination and work together with the existing assignee filter.
 
@@ -59,4 +59,7 @@ Board filter acceptance checks cover a project with issues assigned to different
 - [x] Sprint burndown, lead time and cycle time
 - [x] Historical sprint velocity comparison
 - [x] Custom workflow automation triggers
-- [x] Swimlanes, WIP limits, bulk issue actions, releases, issue templates, and TOTP MFA
+- [x] Swimlanes, WIP limits, bulk issue actions, Jira-style board releases, issue templates, and TOTP MFA
+- [x] Multi-board support with dedicated tickets and per-board Dashboards
+- [x] Multiple assignees, ticket impediment flags, and linked issue autocomplete
+- [x] Built-in AI Bot (OpenAI, Grok/xAI, OpenRouter, custom OpenAI-compatible) with ticket assistance and `@bot` auto-replies

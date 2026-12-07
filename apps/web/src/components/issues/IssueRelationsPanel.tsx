@@ -12,6 +12,7 @@ import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { SelectBox } from "../ui/SelectBox";
 import { useToast } from "../ui/Toast";
+import { IssueSuggestInput } from "./IssueSuggestInput";
 
 export function IssueRelationsPanel({
   issue,
@@ -88,7 +89,7 @@ export function IssueRelationsPanel({
   }
 
   async function handleAddLink() {
-    const target = linkTarget.trim();
+    const target = linkTarget.trim().toUpperCase();
     if (readOnly || addingLink || !target) return;
     setAddingLink(true);
     try {
@@ -284,15 +285,14 @@ export function IssueRelationsPanel({
             <option value="is_blocked_by">is blocked by</option>
             <option value="duplicates">duplicates</option>
           </SelectBox>
-          <div className="min-w-[7rem] flex-1">
-            <Input
-              aria-label="Target issue key"
-              placeholder="e.g. CORE-12"
-              value={linkTarget}
-              onChange={(e) => setLinkTarget(e.target.value.toUpperCase())}
-              className="font-mono"
-            />
-          </div>
+          <IssueSuggestInput
+            projectId={issue.project_id}
+            value={linkTarget}
+            onChange={setLinkTarget}
+            excludeIdentifiers={[issue.identifier, ...links.map((lk) => lk.identifier)]}
+            placeholder="Search by key or title (e.g. CORE-12)"
+            disabled={addingLink}
+          />
           <Button type="button" size="sm" variant="secondary" className="shrink-0" isLoading={addingLink} disabled={!linkTarget.trim()} onClick={() => void handleAddLink()}>
             Link
           </Button>

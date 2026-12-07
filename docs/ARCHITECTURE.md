@@ -7,12 +7,12 @@ Kanbrix is architected as a modular monolith balancing high developer velocity, 
 1. **Modular Monolith over Microservices**: Single deployable binary for the backend, eliminating distributed transaction overhead, network latency, and operational sprawl.
 2. **Explicit Domain Boundaries**: Code is grouped into cohesive domain modules:
    - `auth`: Registration, session lifecycle, password reset, Argon2id security.
-   - `workspaces`: Multi-tenant boundary, organization lifecycle, workspace settings.
+   - `workspaces`: Multi-tenant boundary, organization lifecycle, workspace settings, webhooks, automations, and built-in AI Bot configuration (`ai_bot`).
    - `members`: Workspace roles (Owner, Admin, Member, Viewer), invitations.
-   - `projects`: Project spaces, project keys (e.g. `PROJ`), issue counter sequencing.
+   - `projects`: Project spaces, project keys (e.g. `PROJ`), multi-board management (`project_boards`), saved quick filters, version releases (`project_releases`), and issue counter sequencing.
    - `workflows`: Issue status categories (Backlog, Todo, InProgress, InReview, Done) and transitions.
-   - `issues`: Issue CRUD, types (Task, Bug, Story, Epic), priorities, assignments, parent-child links.
-   - `comments`: Discussion threads on issues.
+   - `issues`: Issue CRUD, types (Task, Bug, Story, Epic), priorities, multiple assignees (`issue_assignees`), board scoping (`board_id`), impediment flags, and parent-child links.
+   - `comments`: Discussion threads on issues, `@mentions`, and optional `@bot` AI auto-replies.
    - `labels`: Workspace-scoped tags with custom colors.
    - `sprints`: Agile planning, backlog organization, sprint lifecycle.
    - `notifications`: In-app notification triggers and unread counters.
@@ -37,9 +37,13 @@ erDiagram
     WORKSPACES ||--o{ WORKSPACE_MEMBERS : contains
     WORKSPACES ||--o{ PROJECTS : contains
     WORKSPACES ||--o{ LABELS : defines
+    WORKSPACES ||--o| WORKSPACE_AI_BOT_SETTINGS : configures
+    PROJECTS ||--o{ PROJECT_BOARDS : organizes
+    PROJECTS ||--o{ PROJECT_RELEASES : ships
     PROJECTS ||--o{ ISSUE_STATUSES : configures
     PROJECTS ||--o{ SPRINTS : plans
     PROJECTS ||--o{ ISSUES : tracks
+    ISSUES ||--o{ ISSUE_ASSIGNEES : assigned_to
     ISSUES ||--o{ COMMENTS : has
     ISSUES ||--o{ ISSUE_LABELS : tagged_with
     LABELS ||--o{ ISSUE_LABELS : tags

@@ -9,18 +9,19 @@ export interface AvatarProps {
 }
 
 function useDisplaySrc(src?: string | null) {
+  const normalizedSrc = src?.trim() || null;
   const [displaySrc, setDisplaySrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     setFailed(false);
-    if (!src) {
+    if (!normalizedSrc) {
       setDisplaySrc(null);
       return;
     }
 
-    if (!src.startsWith("/api/")) {
-      setDisplaySrc(src);
+    if (!normalizedSrc.startsWith("/api/")) {
+      setDisplaySrc(normalizedSrc);
       return;
     }
 
@@ -28,10 +29,14 @@ function useDisplaySrc(src?: string | null) {
     let created: string | null = null;
     setDisplaySrc(null);
 
-    fetch(src, { credentials: "include" })
+    fetch(normalizedSrc, { credentials: "include" })
       .then(async response => {
-        if (!response.ok) throw new Error("avatar unavailable");
+        const contentType = response.headers.get("content-type") ?? "";
+        if (!response.ok || (contentType && !contentType.startsWith("image/"))) {
+          throw new Error("avatar unavailable");
+        }
         const blob = await response.blob();
+        if (blob.size === 0) throw new Error("avatar empty");
         created = URL.createObjectURL(blob);
         if (!cancelled) setDisplaySrc(created);
       })
@@ -46,7 +51,7 @@ function useDisplaySrc(src?: string | null) {
       cancelled = true;
       if (created) URL.revokeObjectURL(created);
     };
-  }, [src]);
+  }, [normalizedSrc]);
 
   return { displaySrc, failed, setFailed };
 }
@@ -54,8 +59,8 @@ function useDisplaySrc(src?: string | null) {
 export function Avatar({ name, src, size = "md", className }: AvatarProps) {
   const { displaySrc, failed, setFailed } = useDisplaySrc(src);
   const sizes = {
-    xs: "h-6 w-6 text-xs",
-    sm: "h-6 w-6 text-xs",
+    xs: "h-5 w-5 text-[9px]",
+    sm: "h-6 w-6 text-[10px]",
     md: "h-8 w-8 text-xs",
     lg: "h-10 w-10 text-sm",
   };
@@ -65,9 +70,10 @@ export function Avatar({ name, src, size = "md", className }: AvatarProps) {
       <img
         src={displaySrc}
         alt={name}
+        title={name}
         onError={() => setFailed(true)}
         className={cn(
-          "shrink-0 rounded-full object-cover border border-border transition-all duration-200",
+          "block aspect-square shrink-0 overflow-hidden rounded-full bg-card object-cover border border-border transition-all duration-200",
           sizes[size],
           className,
         )}
@@ -78,7 +84,7 @@ export function Avatar({ name, src, size = "md", className }: AvatarProps) {
   return (
     <div
       className={cn(
-        "flex items-center justify-center rounded-full bg-primary/10 text-primary font-semibold border border-border select-none",
+        "flex aspect-square shrink-0 items-center justify-center overflow-hidden rounded-full bg-card bg-[linear-gradient(hsl(var(--primary)/0.14),hsl(var(--primary)/0.14))] text-primary font-semibold leading-none tracking-tight border border-border select-none",
         "transition-all duration-200",
         sizes[size],
         className,

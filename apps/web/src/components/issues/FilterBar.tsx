@@ -20,20 +20,24 @@ interface FilterBarProps {
   onRecentlyUpdatedChange: () => void;
   overdue: boolean;
   onOverdueChange: () => void;
+  flagged?: boolean;
+  onFlaggedChange?: () => void;
   selectedLabels: string[];
   onSelectedLabelsChange: (labelIds: string[]) => void;
   additionalFilters: ReactNode;
   additionalActiveFilters: number;
   memberFilter?: ReactNode;
   hasMemberFilters?: boolean;
+  manageFiltersAction?: ReactNode;
+  saveAction?: ReactNode;
   onClear: () => void;
 }
 
 export function FilterBar({
   search, onSearchChange, priority, onPriorityChange, type, onTypeChange,
   assignment, onAssignmentChange, recentlyUpdated, onRecentlyUpdatedChange,
-  overdue, onOverdueChange, selectedLabels, onSelectedLabelsChange,
-  additionalFilters, additionalActiveFilters, memberFilter, hasMemberFilters, onClear,
+  overdue, onOverdueChange, flagged, onFlaggedChange, selectedLabels, onSelectedLabelsChange,
+  additionalFilters, additionalActiveFilters, memberFilter, hasMemberFilters, manageFiltersAction, saveAction, onClear,
 }: FilterBarProps) {
   const [showMore, setShowMore] = useState(false);
   const advancedId = useId();
@@ -45,23 +49,33 @@ export function FilterBar({
     queryFn: () => api.labels.list(currentWorkspace!.id, currentProject!.id),
     enabled: !!currentWorkspace && !!currentProject,
   });
-  const advancedCount = [priority, type, overdue, recentlyUpdated, selectedLabels.length > 0].filter(Boolean).length + additionalActiveFilters;
+  const advancedCount = [priority, type, overdue, recentlyUpdated, flagged, selectedLabels.length > 0].filter(Boolean).length + additionalActiveFilters;
   const hasFilters = Boolean(search || assignment || hasMemberFilters || advancedCount);
 
   return (
     <div className="rounded-xl border border-border/75 bg-card px-3 py-2.5">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full min-w-0 sm:max-w-sm sm:min-w-40 sm:flex-1">
-          <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+        <div className="relative w-full min-w-0 sm:min-w-60 sm:max-w-md sm:flex-1">
+          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input
             type="search"
             aria-label="Filter issues by text"
-            placeholder="Filter… e.g. assignee:me priority:high status:!done"
+            placeholder="Search issues… e.g. priority:high"
             title="Supports structured tokens: assignee:me, priority:high, type:bug, status:!done, label:backend, updated:>24h"
             value={search}
             onChange={event => onSearchChange(event.target.value)}
-            className="w-full rounded-md border border-input bg-background pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground"
+            className="w-full rounded-md border border-input bg-background pl-9 pr-8 text-sm text-foreground placeholder:text-muted-foreground"
           />
+          {search && (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => onSearchChange("")}
+              className="absolute right-2 top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
         </div>
         <SelectBox aria-label="Filter by assignment" data-filter-active={Boolean(assignment)} value={assignment} onChange={event => onAssignmentChange(event.target.value)}>
           <option value="">All assignees</option>
@@ -74,6 +88,8 @@ export function FilterBar({
           <SlidersHorizontal size={14} aria-hidden="true" />
           More filters{advancedCount ? ` (${advancedCount})` : ""}
         </button>
+        {manageFiltersAction}
+        {hasFilters && saveAction}
         {hasFilters && (
           <button type="button" onClick={onClear}
             className="inline-flex min-h-[var(--control-height)] items-center gap-1 rounded-md px-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
@@ -108,6 +124,12 @@ export function FilterBar({
             className="min-h-[var(--control-height)] rounded-md border border-input px-2.5 text-sm hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary/10">
             Overdue
           </button>
+          {onFlaggedChange && (
+            <button type="button" aria-pressed={Boolean(flagged)} onClick={onFlaggedChange}
+              className="min-h-[var(--control-height)] rounded-md border border-input px-2.5 text-sm hover:bg-accent aria-pressed:border-amber-500 aria-pressed:bg-amber-500/10 aria-pressed:text-amber-700 dark:aria-pressed:text-amber-300">
+              Flagged
+            </button>
+          )}
           {additionalFilters}
         </div>
         {labels.data && labels.data.length > 0 && (

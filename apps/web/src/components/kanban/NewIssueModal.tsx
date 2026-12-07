@@ -1,4 +1,7 @@
 import { ProjectLabelPicker } from "../issues/ProjectLabelPicker";
+import { AssigneePicker } from "../issues/AssigneePicker";
+import { IssueSuggestInput } from "../issues/IssueSuggestInput";
+import { useAuth } from "../../context/AuthContext";
 import { SelectBox } from "../ui/SelectBox";
 import { useIssueForm } from "../../context/useIssueForm";
 import { useConfiguration } from "../../context/useConfiguration";
@@ -45,6 +48,7 @@ interface NewIssueModalProps {
   onClose: () => void;
   statuses: IssueStatus[];
   initialStatusId?: string;
+  initialBoardId?: string;
   onSuccess: () => void;
 }
 
@@ -53,18 +57,21 @@ export function NewIssueModal({
   onClose,
   statuses: suppliedStatuses,
   initialStatusId,
+  initialBoardId,
   onSuccess,
 }: NewIssueModalProps) {
     const cfg=useIssueForm();
   const configuration = useConfiguration();
   const [values,setValues]=useState<Values>({});
   const { currentProject } = useWorkspace();
+  const { user } = useAuth();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [type, setType] = useState<string>("Task");
   const [priority, setPriority] = useState<IssuePriority>("Medium");
   const [storyPoints, setStoryPoints] = useState("");
   const [selectedLabels, setSelectedLabels] = useState<string[]>([]);
+  const [selectedAssigneeIds, setSelectedAssigneeIds] = useState<string[]>([]);
   const [subtasks, setSubtasks] = useState<DraftSubtask[]>([]);
   const [links, setLinks] = useState<DraftLink[]>([]);
   const [draftSubtaskTitle, setDraftSubtaskTitle] = useState("");
@@ -99,6 +106,16 @@ export function NewIssueModal({
     queryFn: () => api.projects.docs.list(currentProject!.id),
     enabled: isOpen && !!currentProject,
   });
+  const boardsQuery = useQuery({
+    queryKey: ["project-boards", currentProject?.id],
+    queryFn: () => api.projects.boards.list(currentProject!.id),
+    enabled: isOpen && !!currentProject,
+  });
+  const boards = boardsQuery.data ?? [];
+  const [chosenBoardId, setChosenBoardId] = useState("");
+  const defaultBoardId = boards.find(board => board.is_default)?.id ?? boards[0]?.id ?? "";
+  const boardId = [chosenBoardId, initialBoardId, defaultBoardId]
+    .find(id => id && boards.some(board => board.id === id)) ?? initialBoardId ?? "";
   const statuses = suppliedStatuses.length ? suppliedStatuses : workflow.data?.statuses ?? [];
   const [chosenStatus, setStatusId] = useState("");
   const statusId = [chosenStatus, initialStatusId, statuses[0]?.id]
@@ -159,6 +176,7 @@ export function NewIssueModal({
     setValues({});
     setStatusId("");
     setSelectedLabels([]);
+    setSelectedAssigneeIds([]);
     setSubtasks([]);
     setLinks([]);
     setDraftSubtaskTitle("");
@@ -235,6 +253,7 @@ export function NewIssueModal({
     setDueDate("");
     setStoryPoints("");
     setSelectedLabels([]);
+    setSelectedAssigneeIds([]);
     setSubtasks([]);
     setLinks([]);
     setDraftSubtaskTitle("");
@@ -301,6 +320,8 @@ export function NewIssueModal({
           cfg.fields.some(field => field.id === id && (!field.issue_type || field.issue_type === issueType)),
         )),
         status_id: statusId,
+        board_id: boardId || undefined,
+        assignee_ids: selectedAssigneeIds.length > 0 ? selectedAssigneeIds : undefined,
         story_points: storyPoints ? Number(storyPoints) : undefined,
         due_date: dueDate ? new Date(dueDate).toISOString() : undefined,
         labels: selectedLabels.length > 0 ? selectedLabels : undefined,
@@ -512,6 +533,27 @@ export function NewIssueModal({
             </SelectBox>
           </div>
 
+          {boards.length > 1 && (
+            <div className="space-y-1.5">
+              <label htmlFor="new-issue-boardId" className="block text-xs font-semibold text-foreground/80 tracking-wide">
+                {"Board"}
+              </label>
+              <SelectBox
+                fullWidth
+                id="new-issue-boardId"
+                value={boardId}
+                onChange={(e) => setChosenBoardId(e.target.value)}
+              >
+                {boards.map((board) => (
+                  <option key={board.id} value={board.id}>
+                    {board.name}
+                    {board.is_default ? " (default)" : ""}
+                  </option>
+                ))}
+              </SelectBox>
+            </div>
+          )}
+
           <DateField
             label="Due date (optional)"
             value={dueDate}
@@ -528,6 +570,20 @@ export function NewIssueModal({
           value={storyPoints}
           onChange={(e) => setStoryPoints(e.target.value)}
         />
+
+        <div className="space-y-2">
+          <span className="text-xs font-semibold text-foreground tracking-wide block">
+            Assignees
+          </span>
+          <AssigneePicker
+            members={members.data ?? []}
+            selectedIds={selectedAssigneeIds}
+            onChange={setSelectedAssigneeIds}
+            disabled={isLoading}
+            loading={members.isPending}
+            currentUserId={user?.id}
+          />
+        </div>
 
         <div className="space-y-2">
           <label className="text-xs font-semibold text-foreground tracking-wide block">
@@ -659,15 +715,14 @@ export function NewIssueModal({
                   <option key={option.value} value={option.value}>{option.label}</option>
                 ))}
               </SelectBox>
-              <div className="min-w-[7rem] flex-1">
-                <Input
-                  aria-label="Target issue key"
-                  placeholder="e.g. CORE-12"
-                  value={draftLinkTarget}
-                  onChange={event => setDraftLinkTarget(event.target.value.toUpperCase())}
-                  className="font-mono"
-                />
-              </div>
+              <IssueSuggestInput
+                projectId={currentProject?.id ?? ""}
+                value={draftLinkTarget}
+                onChange={setDraftLinkTarget}
+                excludeIdentifiers={links.map((lk) => lk.target_identifier)}
+                placeholder="Search by key or title (e.g. CORE-12)"
+                disabled={isLoading}
+              />
               <Button type="button" size="sm" variant="secondary" className="shrink-0" disabled={!canQueueLink} onClick={queueLink}>
                 Link
               </Button>

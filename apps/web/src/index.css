@@ -13,10 +13,10 @@
     --font-code: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     --focus-width: 2px;
     --focus-offset: 2px;
-    --font-display: Georgia, Cambria, "Times New Roman", Times, serif;
+    --font-display: var(--font-ui);
     --type-caption: .75rem;
     --type-body: .875rem;
-    --type-title: clamp(1.375rem, 1.05rem + 1.1vw, 1.875rem);
+    --type-title: 1.5rem;
     --space-1: .25rem;
     --space-2: .5rem;
     --space-3: .75rem;
@@ -83,6 +83,12 @@
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    font-family: var(--font-ui);
+    font-size: var(--type-body);
+    line-height: 1.43;
   }
 
   dialog {
@@ -217,6 +223,7 @@ input[type="search"] {
   appearance: none;
 }
 input[type="search"]::-webkit-search-decoration,
+input[type="search"]::-webkit-search-cancel-button,
 input[type="search"]::-webkit-search-results-button,
 input[type="search"]::-webkit-search-results-decoration {
   -webkit-appearance: none;
@@ -400,6 +407,7 @@ hr {
 }
 
 .select-box > select {
+  grid-area: 1 / 1;
   -webkit-appearance: none;
   -moz-appearance: none;
   appearance: none;
@@ -464,10 +472,9 @@ hr {
 .select-box > select.select-box-has-overlay { color: transparent; }
 .select-box > select.sidebar-project-control option,
 .select-box > select.select-box-has-overlay option { color: hsl(var(--foreground)); }
-.sidebar-project-value,
-.select-box-value {
+.sidebar-project-value {
   position: absolute;
-  inset-inline: calc(.75rem + 1px) calc(2.25rem + 1px);
+  inset-inline: calc(.8rem + 1px) calc(2.35rem + 1px);
   top: 50%;
   transform: translateY(-50%);
   pointer-events: none;
@@ -477,7 +484,18 @@ hr {
   font-size: var(--type-body);
   line-height: 1.4;
 }
-.sidebar-project-value { inset-inline: calc(.8rem + 1px) calc(2.35rem + 1px); }
+.select-box-value {
+  grid-area: 1 / 1;
+  align-self: center;
+  min-width: 0;
+  padding-inline: calc(.75rem + 1px) calc(2.25rem + 1px);
+  pointer-events: none;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--type-body);
+  line-height: 1.4;
+}
 .select-box > select[data-filter-active="true"] ~ .select-box-value { color: hsl(var(--primary)); }
 .select-box > select:disabled ~ .select-box-value { color: hsl(var(--muted-foreground)); opacity: .6; }
 .select-checklist {
@@ -532,6 +550,7 @@ hr {
       white-space: normal;
       overflow-wrap: anywhere;
     }
+    .select-box > select option + option { margin-top: .25rem; }
     .select-box > select option:checked { background: hsl(var(--primary) / .1); font-weight: 600; }
     .select-box > select option:enabled:hover, .select-box > select option:focus-visible {
       background: hsl(var(--accent));
@@ -567,9 +586,9 @@ hr {
 .page-heading {
   font-family: var(--font-display);
   font-size: var(--type-title);
-  line-height: 1.15;
-  letter-spacing: -.035em;
-  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 .page-header {

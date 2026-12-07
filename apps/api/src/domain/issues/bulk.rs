@@ -29,6 +29,8 @@ pub struct BulkUpdateIssuesRequest {
     pub sprint_id: Option<Option<Uuid>>,
     #[serde(default, deserialize_with = "explicit_nullable")]
     pub release_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "explicit_nullable")]
+    pub board_id: Option<Option<Uuid>>,
     #[serde(default)]
     pub add_label_ids: Vec<Uuid>,
     #[serde(default)]
@@ -162,6 +164,22 @@ pub async fn bulk_update_issues(
         }
     }
 
+    if let Some(Some(board_id)) = req.board_id {
+        let valid: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM project_boards WHERE id = $1 AND project_id = $2)",
+        )
+        .bind(board_id)
+        .bind(project_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(AppError::DatabaseError)?;
+        if !valid {
+            return Err(AppError::BadRequest(
+                "Invalid board for this project".into(),
+            ));
+        }
+    }
+
     let affected_ids: Vec<Uuid> = sqlx::query_scalar(
         r#"
         UPDATE issues
@@ -171,6 +189,7 @@ pub async fn bulk_update_issues(
             sprint_id = CASE WHEN $7 THEN $8 ELSE sprint_id END,
             release_id = CASE WHEN $9 THEN $10 ELSE release_id END,
             archived_at = CASE WHEN $11 THEN NOW() ELSE archived_at END,
+            board_id = CASE WHEN $12 THEN $13 ELSE board_id END,
             updated_at = NOW()
         WHERE project_id = $1
           AND id = ANY($2)
@@ -189,9 +208,34 @@ pub async fn bulk_update_issues(
     .bind(req.release_id.is_some())
     .bind(req.release_id.flatten())
     .bind(req.archive)
+    .bind(req.board_id.is_some())
+    .bind(req.board_id.flatten())
     .fetch_all(&mut *tx)
     .await
     .map_err(AppError::DatabaseError)?;
+
+    if !affected_ids.is_empty() && req.assignee_id.is_some() {
+        sqlx::query("DELETE FROM issue_assignees WHERE issue_id = ANY($1)")
+            .bind(&affected_ids)
+            .execute(&mut *tx)
+            .await
+            .map_err(AppError::DatabaseError)?;
+        if let Some(assignee_id) = req.assignee_id.flatten() {
+            sqlx::query(
+                r#"
+                INSERT INTO issue_assignees (issue_id, user_id, position)
+                SELECT i_id, $2, 0
+                FROM UNNEST($1::uuid[]) AS i_id
+                ON CONFLICT DO NOTHING
+                "#,
+            )
+            .bind(&affected_ids)
+            .bind(assignee_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(AppError::DatabaseError)?;
+        }
+    }
 
     if !affected_ids.is_empty() && !req.add_label_ids.is_empty() {
         sqlx::query(

@@ -167,15 +167,20 @@ function matchesSingleValue(
 
   switch (key) {
     case "assignee": {
+      const assignees = issue.assignees?.length
+        ? issue.assignees
+        : issue.assignee_id
+          ? [{ user_id: issue.assignee_id, name: issue.assignee_name ?? "" }]
+          : [];
       if (val === "me") {
-        return Boolean(currentUserId && issue.assignee_id === currentUserId);
+        return Boolean(currentUserId && assignees.some((a) => a.user_id === currentUserId));
       }
       if (val === "unassigned" || val === "none") {
-        return !issue.assignee_id;
+        return assignees.length === 0;
       }
-      const name = (issue.assignee_name ?? "").toLowerCase();
-      const id = (issue.assignee_id ?? "").toLowerCase();
-      return name.includes(val) || id === val;
+      return assignees.some(
+        (a) => a.name.toLowerCase().includes(val) || a.user_id.toLowerCase() === val,
+      );
     }
     case "priority":
       return (issue.priority ?? "").toLowerCase() === val;

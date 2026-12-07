@@ -59,6 +59,7 @@ use crate::{
             issues::dto::CreateIssueRequest,
             issues::dto::UpdateIssueRequest,
             issues::dto::ReorderIssueRequest,
+            issues::dto::IssueAssignee,
             issues::dto::IssueResponse,
             comments::dto::CreateCommentRequest,
             comments::dto::UpdateCommentRequest,

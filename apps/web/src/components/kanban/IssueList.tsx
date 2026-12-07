@@ -55,7 +55,7 @@ function IssueRow({
         <span className={cn("rounded border px-1.5 py-0.5 font-medium", getPriorityColor(issue.priority))}>{issue.priority}</span>
         <span className="inline-flex max-w-full items-center gap-1.5 truncate text-muted-foreground">
           {issue.assignee_name ? (
-            <Avatar name={issue.assignee_name} src={issue.assignee_avatar_url} size="xs" className="h-4 w-4 text-[10px]" />
+            <Avatar name={issue.assignee_name} src={issue.assignee_avatar_url} size="xs" className="h-4 w-4 text-[8px]" />
           ) : null}
           {issue.assignee_name ?? "Unassigned"}
         </span>

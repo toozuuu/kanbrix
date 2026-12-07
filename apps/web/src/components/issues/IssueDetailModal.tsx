@@ -1,6 +1,7 @@
 import { ProjectLabelPicker } from "./ProjectLabelPicker";
 import { IssueActivitySection } from "./IssueActivitySection";
 import { MoveIssueModal } from "./MoveIssueModal";
+import { AssigneePicker, issueAssigneeIds, issueAssignees } from "./AssigneePicker";
 import { IssueTypeIcon } from "./IssueTypeIcon";
 import { IssueRelationsPanel } from "./IssueRelationsPanel";
 import { IssueAutomation, IssueDevelopment } from "./IssueTools";
@@ -29,7 +30,9 @@ import { formatIssueForAgent } from "../../lib/agentContext";
 import { issuePath } from "../../lib/issueLinks";
 import { useToast } from "../ui/Toast";
 import { cn, formatDate, formatRelativeTime } from "../../lib/utils";
-import { ArrowRightLeft, Copy, Eye, Link2, Lock, Maximize2, PanelRight, Pencil, Sparkles, ThumbsUp, Trash2, UserRound } from "lucide-react";
+import { Link } from "react-router-dom";
+import { useDropdownDisclosure } from "../ui/useDropdownDisclosure";
+import { ArrowRightLeft, Bot, Copy, Eye, Flag, Lock, Maximize2, Minimize2, MoreHorizontal, Pencil, Share2, Sparkles, ThumbsUp, Trash2 } from "lucide-react";
 
 const RESOLUTION_OPTIONS = ["Fixed", "Won't Do", "Duplicate", "Cannot Reproduce", "Done"] as const;
 const SECURITY_LEVELS: Array<{ value: "workspace" | "members" | "admins"; label: string }> = [
@@ -44,7 +47,8 @@ type IssueDraft = {
   type: string;
   priority: string;
   status_id: string;
-  assignee_id: string | null;
+  board_id: string | null;
+  assignee_ids: string[];
   sprint_id: string | null;
   release_id: string | null;
   component_id: string | null;
@@ -64,7 +68,8 @@ function createDraft(issue: Issue): IssueDraft {
     type: issue.type,
     priority: issue.priority,
     status_id: issue.status_id,
-    assignee_id: issue.assignee_id ?? null,
+    board_id: issue.board_id ?? null,
+    assignee_ids: issueAssigneeIds(issue),
     sprint_id: issue.sprint_id ?? null,
     release_id: issue.release_id ?? null,
     component_id: issue.component_id ?? null,
@@ -171,7 +176,26 @@ export function IssueDetailModal({
     queryFn: () => api.issues.interactions(issue!.id),
     enabled: isOpen && Boolean(issue?.id && api.issues?.interactions),
   });
+  const parentIssue = useQuery({
+    queryKey: ["issue-parent", issue?.parent_issue_id],
+    queryFn: () => api.issues.get(issue!.parent_issue_id!),
+    enabled: isOpen && Boolean(issue?.parent_issue_id && api.issues?.get),
+  });
+  const aiBotStatus = useQuery({
+    queryKey: ["workspace-ai-bot-status", workspaceId],
+    queryFn: () => api.aiBot.status(workspaceId!),
+    enabled: isOpen && Boolean(workspaceId && api.aiBot?.status),
+  });
+  const [aiBotOpen, setAiBotOpen] = useState(false);
+  const [aiBotPrompt, setAiBotPrompt] = useState("");
+  const [aiBotBusy, setAiBotBusy] = useState(false);
+  const [aiBotResult, setAiBotResult] = useState<{ bot_name: string; model: string; content: string } | null>(null);
+  const [moreActionsOpen, setMoreActionsOpen] = useState(false);
+  const moreActionsMenu = useDropdownDisclosure(moreActionsOpen, setMoreActionsOpen);
   const [interactionBusy, setInteractionBusy] = useState(false);
+  const [flagBusy, setFlagBusy] = useState(false);
+  const [flagPromptOpen, setFlagPromptOpen] = useState(false);
+  const [flagReasonDraft, setFlagReasonDraft] = useState("");
   const [cloneBusy, setCloneBusy] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [targetProjectId, setTargetProjectId] = useState("");
@@ -181,6 +205,11 @@ export function IssueDetailModal({
     queryKey: ["workspace-projects", workspaceId],
     queryFn: () => api.projects.list(workspaceId!),
     enabled: isOpen && moveOpen && Boolean(workspaceId && api.projects?.list),
+  });
+  const projectBoards = useQuery({
+    queryKey: ["project-boards", issue?.project_id],
+    queryFn: () => api.projects.boards.list(issue!.project_id),
+    enabled: isOpen && Boolean(issue?.project_id && api.projects?.boards?.list),
   });
   const targetProjectDetail = useQuery({
     queryKey: ["project-workflow", targetProjectId],
@@ -278,6 +307,8 @@ export function IssueDetailModal({
     setEditingCommentId(null);
     setEditingCommentBody("");
     setDeletingCommentId(null);
+    setFlagPromptOpen(false);
+    setFlagReasonDraft("");
     setActivityView("comments");
     if (!isOpen || !issueId) return;
     let active = true;
@@ -295,6 +326,9 @@ export function IssueDetailModal({
     ?? issue.status_name;
   const sprintName = sprints.data?.find(sprint => sprint.id === (draft?.sprint_id ?? issue.sprint_id))?.name
     ?? (issue.sprint_id ? "Current sprint" : "No sprint");
+  const boardName = projectBoards.data?.find(board => board.id === (draft?.board_id ?? issue.board_id))?.name
+    ?? projectBoards.data?.find(board => board.is_default)?.name
+    ?? "Board";
   const componentName = components.data?.find(c => c.id === (draft?.component_id ?? issue.component_id))?.name
     ?? (issue.component_id ? "Assigned component" : "None");
   const releaseName = releases.data?.find(r => r.id === (draft?.release_id ?? issue.release_id))?.name
@@ -337,6 +371,45 @@ export function IssueDetailModal({
       toast(error instanceof Error ? error.message : "Could not update vote", "error");
     } finally {
       setInteractionBusy(false);
+    }
+  };
+
+  const handleAddFlag = async () => {
+    if (!canEditIssues || flagBusy) return;
+    setFlagBusy(true);
+    try {
+      const reason = flagReasonDraft.trim();
+      const updated = await api.issues.update(issue.id, {
+        flagged: true,
+        flag_reason: reason || null,
+      });
+      onIssueUpdated(updated);
+      setFlagPromptOpen(false);
+      setFlagReasonDraft("");
+      toast("Flag added to issue", "success");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not flag issue", "error");
+    } finally {
+      setFlagBusy(false);
+    }
+  };
+
+  const handleRemoveFlag = async () => {
+    if (!canEditIssues || flagBusy) return;
+    setFlagBusy(true);
+    try {
+      const updated = await api.issues.update(issue.id, {
+        flagged: false,
+        flag_reason: null,
+      });
+      onIssueUpdated(updated);
+      setFlagPromptOpen(false);
+      setFlagReasonDraft("");
+      toast("Flag removed from issue", "success");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not remove flag", "error");
+    } finally {
+      setFlagBusy(false);
     }
   };
 
@@ -518,11 +591,66 @@ export function IssueDetailModal({
     }
   };
 
+  const headerIconButtonClass =
+    "inline-flex h-8 min-w-8 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-50";
+
+  const handleCopyIssueLink = async () => {
+    try {
+      await navigator.clipboard.writeText(new URL(issuePath(issue.id), window.location.origin).href);
+      toast("Issue link copied", "success");
+    } catch {
+      toast("Could not copy issue link", "error");
+    }
+  };
+
+  const handleAiBotAssist = async (
+    action: "summarize" | "triage" | "suggest_reply" | "ask",
+    postComment = false,
+  ) => {
+    if (!workspaceId || aiBotBusy) return;
+    if (action === "ask" && !aiBotPrompt.trim()) return;
+    setAiBotBusy(true);
+    try {
+      const res = await api.aiBot.assistIssue(workspaceId, issue.id, {
+        action,
+        prompt: action === "ask" ? aiBotPrompt.trim() : undefined,
+        post_comment: postComment,
+      });
+      setAiBotResult({ bot_name: res.bot_name, model: res.model, content: res.content });
+      if (action === "ask") setAiBotPrompt("");
+      if (postComment) {
+        const refreshed = await api.comments.list(issue.id);
+        setComments(refreshed);
+        toast(`${res.bot_name} posted a comment`, "success");
+      }
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "AI Bot request failed", "error");
+    } finally {
+      setAiBotBusy(false);
+    }
+  };
+
+  const handlePostAiResultAsComment = async () => {
+    if (!aiBotResult || aiBotBusy || !canComment) return;
+    setAiBotBusy(true);
+    try {
+      const body = `🤖 **${aiBotResult.bot_name}**\n\n${aiBotResult.content}`;
+      const created = await api.comments.create(issue.id, { body });
+      setComments((prev) => [...prev, created]);
+      toast("Posted AI reply as comment", "success");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not post comment", "error");
+    } finally {
+      setAiBotBusy(false);
+    }
+  };
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={() => {
         if (isUpdating) return;
+        setMoreActionsOpen(false);
         if (draft) cancelEditing();
         else if (descriptionDraft !== null) cancelDescriptionEdit();
         else onClose();
@@ -551,23 +679,224 @@ export function IssueDetailModal({
         }
         if (draft && user && event.key === "l") {
           event.preventDefault();
-          changeDraft({ assignee_id: user.id });
+          if (!draft.assignee_ids.includes(user.id)) {
+            changeDraft({ assignee_ids: [...draft.assignee_ids, user.id] });
+          }
         }
       }}
       title={issue.identifier}
       description={issue.project_key}
+      headerContent={
+        <nav aria-label="Issue breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-muted-foreground">
+          {issue.parent_issue_id && parentIssue.data ? (
+            <>
+              <Link
+                to={issuePath(parentIssue.data.id)}
+                className="inline-flex min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                title={parentIssue.data.title}
+              >
+                <IssueTypeIcon type={parentIssue.data.type} className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate font-mono text-xs">{parentIssue.data.identifier}</span>
+              </Link>
+              <span className="select-none text-muted-foreground/50" aria-hidden="true">/</span>
+            </>
+          ) : issue.project_key ? (
+            <>
+              <span className="truncate px-0.5 font-mono text-xs text-muted-foreground">
+                {issue.project_key}
+              </span>
+              <span className="select-none text-muted-foreground/50" aria-hidden="true">/</span>
+            </>
+          ) : null}
+          <span className="inline-flex min-w-0 items-center gap-1.5 px-0.5 text-foreground">
+            <IssueTypeIcon type={draft?.type ?? issue.type} className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate font-mono text-xs font-semibold tracking-tight">{issue.identifier}</span>
+          </span>
+        </nav>
+      }
       maxWidth="issue"
       variant={layoutMode}
       headerActions={
-        <button
-          type="button"
-          onClick={toggleLayoutMode}
-          aria-label={layoutMode === "drawer" ? "Switch to centered modal" : "Switch to side drawer"}
-          title={layoutMode === "drawer" ? "Switch to centered modal" : "Switch to side drawer"}
-          className="rounded-full bg-secondary p-2 text-muted-foreground transition-all duration-200 hover:bg-accent hover:text-foreground"
-        >
-          {layoutMode === "drawer" ? <Maximize2 className="h-4 w-4" aria-hidden="true" /> : <PanelRight className="h-4 w-4" aria-hidden="true" />}
-        </button>
+        <>
+          {interactions.data && (
+            <button
+              type="button"
+              disabled={interactionBusy}
+              aria-pressed={interactions.data.watching}
+              aria-label={interactions.data.watching ? "Stop watching issue" : "Watch issue"}
+              title={interactions.data.watching ? "Stop watching" : "Watch issue"}
+              onClick={() => void handleToggleWatch()}
+              className={cn(
+                headerIconButtonClass,
+                "gap-1.5 px-2.5 text-xs font-medium",
+                interactions.data.watching && "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
+              )}
+            >
+              <Eye className="h-4 w-4" aria-hidden="true" />
+              <span className="tabular-nums">{interactions.data.watcher_count}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void handleCopyIssueLink()}
+            aria-label="Copy issue link"
+            title="Copy issue link"
+            className={headerIconButtonClass}
+          >
+            <Share2 className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <div className="relative" {...moreActionsMenu.container}>
+            <button
+              type="button"
+              {...moreActionsMenu.trigger}
+              aria-haspopup="menu"
+              aria-label="More actions"
+              title="More actions"
+              onClick={() => setMoreActionsOpen((open) => !open)}
+              className={cn(headerIconButtonClass, moreActionsOpen && "bg-accent text-foreground")}
+            >
+              <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+            </button>
+            {moreActionsOpen && (
+              <div
+                {...moreActionsMenu.panel}
+                role="menu"
+                aria-label="Issue actions"
+                className="absolute right-0 top-full z-40 mt-1.5 w-52 rounded-xl border border-border bg-popover p-1.5 text-sm shadow-lg"
+              >
+                {canEditIssues && (
+                  issue.flagged ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={flagBusy}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setMoreActionsOpen(false);
+                        void handleRemoveFlag();
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-amber-700 transition-colors hover:bg-amber-500/10 disabled:opacity-50 dark:text-amber-300"
+                    >
+                      <Flag className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                      <span>Remove flag</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={flagBusy}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setMoreActionsOpen(false);
+                        setFlagReasonDraft("");
+                        setFlagPromptOpen(true);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50"
+                    >
+                      <Flag className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                      <span>Add flag</span>
+                    </button>
+                  )
+                )}
+                {interactions.data && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={interactionBusy}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setMoreActionsOpen(false);
+                      void handleToggleVote();
+                    }}
+                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <ThumbsUp
+                        className={cn("h-3.5 w-3.5", interactions.data.voted ? "text-primary" : "text-muted-foreground")}
+                        aria-hidden="true"
+                      />
+                      <span>{interactions.data.voted ? "Remove vote" : "Vote for issue"}</span>
+                    </span>
+                    <span className="rounded bg-secondary px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">
+                      {interactions.data.vote_count}
+                    </span>
+                  </button>
+                )}
+                {aiBotStatus.data?.enabled && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setMoreActionsOpen(false);
+                      setAiBotOpen((open) => !open);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-primary transition-colors hover:bg-primary/10"
+                  >
+                    <Bot className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Ask {aiBotStatus.data.bot_name}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setMoreActionsOpen(false);
+                    void handleCopyAgentContext();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                  <span>Copy for AI</span>
+                </button>
+                {canEditIssues && (
+                  <>
+                    <div className="my-1 border-t border-border/60" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={cloneBusy}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setMoreActionsOpen(false);
+                        void handleClone();
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50"
+                    >
+                      <Copy className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                      <span>Clone issue</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setMoreActionsOpen(false);
+                        setTargetProjectId("");
+                        setTargetStatusId("");
+                        setMoveOpen(true);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                    >
+                      <ArrowRightLeft className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                      <span>Move to project</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={toggleLayoutMode}
+            aria-label={layoutMode === "drawer" ? "Switch to centered modal" : "Switch to side drawer"}
+            title={layoutMode === "drawer" ? "Switch to centered modal" : "Switch to side drawer"}
+            className={headerIconButtonClass}
+          >
+            {layoutMode === "drawer" ? <Maximize2 className="h-4 w-4" aria-hidden="true" /> : <Minimize2 className="h-4 w-4" aria-hidden="true" />}
+          </button>
+        </>
       }
     >
       <form className="space-y-5" onSubmit={handleSave}>
@@ -605,6 +934,15 @@ export function IssueDetailModal({
                   {(draft?.resolution ?? issue.resolution) && (
                     <MetaChip>{draft?.resolution ?? issue.resolution}</MetaChip>
                   )}
+                  {issue.flagged && (
+                    <span
+                      className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300"
+                      title={issue.flag_reason || "Flagged impediment"}
+                    >
+                      <Flag className="h-3 w-3 fill-current" aria-hidden="true" />
+                      Flagged
+                    </span>
+                  )}
                   {(draft?.security_level ?? issue.security_level) && (draft?.security_level ?? issue.security_level) !== "workspace" && (
                     <MetaChip>
                       <span className="inline-flex items-center gap-1">
@@ -622,38 +960,6 @@ export function IssueDetailModal({
               </div>
 
               <div className={cn("flex flex-wrap items-center gap-1.5", layoutMode === "drawer" ? "justify-start" : "justify-end")}>
-                {interactions.data && (
-                  <>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={interactions.data.watching ? "secondary" : "outline"}
-                      disabled={interactionBusy}
-                      aria-pressed={interactions.data.watching}
-                      aria-label={interactions.data.watching ? "Stop watching issue" : "Watch issue"}
-                      title={interactions.data.watching ? "Stop watching" : "Watch issue"}
-                      onClick={() => void handleToggleWatch()}
-                      className="gap-1.5"
-                    >
-                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span className="tabular-nums">{interactions.data.watcher_count}</span>
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={interactions.data.voted ? "secondary" : "outline"}
-                      disabled={interactionBusy}
-                      aria-pressed={interactions.data.voted}
-                      aria-label={interactions.data.voted ? "Remove vote" : "Vote for issue"}
-                      title={interactions.data.voted ? "Remove vote" : "Vote for issue"}
-                      onClick={() => void handleToggleVote()}
-                      className="gap-1.5"
-                    >
-                      <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span className="tabular-nums">{interactions.data.vote_count}</span>
-                    </Button>
-                  </>
-                )}
                 {draft ? (
                   <React.Fragment key="editing-actions">
                     <Button key="save-issue" type="submit" size="sm" isLoading={isUpdating}>
@@ -680,18 +986,6 @@ export function IssueDetailModal({
                 ) : (
                   <React.Fragment key="viewing-actions">
                     <Button
-                      key="copy-agent-context"
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void handleCopyAgentContext()}
-                      className="gap-1.5"
-                      title="Copy Markdown context for AI coding agents"
-                    >
-                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Copy for AI</span>
-                    </Button>
-                    <Button
                       key="edit-issue"
                       type="button"
                       size="sm"
@@ -703,59 +997,200 @@ export function IssueDetailModal({
                       <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                       {"Edit issue"}
                     </Button>
-                    {canEditIssues && (
-                      <>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={cloneBusy}
-                          isLoading={cloneBusy}
-                          onClick={() => void handleClone()}
-                          className="gap-1.5"
-                          title="Clone issue"
-                        >
-                          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Clone</span>
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setTargetProjectId("");
-                            setTargetStatusId("");
-                            setMoveOpen(true);
-                          }}
-                          className="gap-1.5"
-                          title="Move issue to another project"
-                        >
-                          <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Move</span>
-                        </Button>
-                      </>
-                    )}
                   </React.Fragment>
                 )}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="gap-1.5"
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(new URL(issuePath(issue.id), window.location.origin).href);
-                      toast("Issue link copied", "success");
-                    } catch {
-                      toast("Could not copy issue link", "error");
-                    }
-                  }}
-                >
-                  <Link2 className="h-4 w-4" aria-hidden="true" />
-                  {"Copy issue link"}
-                </Button>
               </div>
             </div>
+            {aiBotOpen && aiBotStatus.data?.enabled && (
+              <div className="space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-3.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-semibold text-foreground">
+                    <Bot className="h-4 w-4 text-primary" aria-hidden="true" />
+                    <span>{aiBotStatus.data.bot_name}</span>
+                    <span className="rounded bg-card px-1.5 py-0.5 font-mono text-[10px] font-normal text-muted-foreground">
+                      {aiBotStatus.data.model}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={aiBotBusy}
+                      onClick={() => void handleAiBotAssist("summarize")}
+                    >
+                      Summarize
+                    </Button>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={aiBotBusy}
+                      onClick={() => void handleAiBotAssist("triage")}
+                    >
+                      Triage
+                    </Button>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={aiBotBusy}
+                      onClick={() => void handleAiBotAssist("suggest_reply")}
+                    >
+                      Suggest reply
+                    </Button>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      disabled={aiBotBusy}
+                      onClick={() => setAiBotOpen(false)}
+                    >
+                      Close
+                    </Button>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    aria-label={`Ask ${aiBotStatus.data.bot_name}`}
+                    placeholder={`Ask ${aiBotStatus.data.bot_name} anything about this ticket…`}
+                    value={aiBotPrompt}
+                    disabled={aiBotBusy}
+                    onChange={(e) => setAiBotPrompt(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void handleAiBotAssist("ask");
+                      }
+                    }}
+                    className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-xs text-foreground"
+                  />
+                  <Button
+                    type="button"
+                    size="xs"
+                    isLoading={aiBotBusy}
+                    disabled={!aiBotPrompt.trim()}
+                    onClick={() => void handleAiBotAssist("ask")}
+                  >
+                    Ask
+                  </Button>
+                </div>
+                {aiBotStatus.data.auto_reply_mentions && (
+                  <p className="text-[11px] text-muted-foreground">
+                    Tip: mention <code className="rounded bg-card px-1 py-0.5 font-mono">@{aiBotStatus.data.bot_handle}</code> in any comment for an automatic reply.
+                  </p>
+                )}
+                {aiBotResult && (
+                  <div className="space-y-2 rounded-lg border border-border bg-card p-3">
+                    <div className="prose prose-sm max-w-none dark:prose-invert">
+                      <Markdown text={aiBotResult.content} />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-border/60 pt-2">
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(aiBotResult.content);
+                            toast("Copied AI response", "success");
+                          } catch {
+                            toast("Could not copy response", "error");
+                          }
+                        }}
+                      >
+                        Copy
+                      </Button>
+                      {canComment && (
+                        <Button
+                          type="button"
+                          size="xs"
+                          isLoading={aiBotBusy}
+                          onClick={() => void handlePostAiResultAsComment()}
+                        >
+                          Post as comment
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+            {issue.flagged && (
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <Flag className="h-3.5 w-3.5 shrink-0 fill-current text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                  <span className="font-semibold">Flagged</span>
+                  {issue.flag_reason && (
+                    <span className="min-w-0 break-words text-amber-900/90 dark:text-amber-100/90">
+                      — {issue.flag_reason}
+                    </span>
+                  )}
+                </div>
+                {canEditIssues && (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    isLoading={flagBusy}
+                    onClick={() => void handleRemoveFlag()}
+                    className="text-amber-800 hover:bg-amber-500/20 dark:text-amber-200"
+                  >
+                    Remove flag
+                  </Button>
+                )}
+              </div>
+            )}
+            {canEditIssues && !issue.flagged && flagPromptOpen && (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/35 bg-amber-500/5 px-3 py-2 text-xs">
+                <Flag className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                <input
+                  type="text"
+                  aria-label="Flag reason (optional)"
+                  placeholder="Optional reason (e.g. Waiting on dependency)…"
+                  maxLength={240}
+                  value={flagReasonDraft}
+                  onChange={(event) => setFlagReasonDraft(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      void handleAddFlag();
+                    } else if (event.key === "Escape") {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setFlagPromptOpen(false);
+                    }
+                  }}
+                  className="h-8 min-w-[12rem] flex-1 rounded-md border border-input bg-background px-2.5 text-xs text-foreground"
+                />
+                <Button
+                  type="button"
+                  size="xs"
+                  isLoading={flagBusy}
+                  onClick={() => void handleAddFlag()}
+                  className="gap-1 bg-amber-600 text-white hover:bg-amber-700"
+                >
+                  <Flag className="h-3 w-3" aria-hidden="true" />
+                  Flag issue
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  disabled={flagBusy}
+                  onClick={() => {
+                    setFlagPromptOpen(false);
+                    setFlagReasonDraft("");
+                  }}
+                >
+                  Cancel
+                </Button>
+              </div>
+            )}
             {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
           </header>
 
@@ -934,46 +1369,40 @@ export function IssueDetailModal({
                   ) : issue.type}
                 </PropertyRow>
 
-                <PropertyRow label="Assignee">
+                <PropertyRow label="Assignees">
                   {draft ? (
                     <div className="space-y-1.5">
-                      <SelectBox
-                        fullWidth
-                        aria-label="Assignee"
-                        value={draft.assignee_id ?? ""}
-                        unavailableLabel={issue.assignee_name ?? "Current assignee"}
-                        disabled={isUpdating || members.isPending || members.isError}
-                        onChange={event => changeDraft({ assignee_id: event.target.value || null })}
-                      >
-                        <option value="">{members.isPending ? "Loading assignees…" : "Unassigned"}</option>
-                        {members.data?.map(member => (
-                          <option key={member.user_id} value={member.user_id}>{member.name}</option>
-                        ))}
-                      </SelectBox>
-                      {user && draft.assignee_id !== user.id && (
-                        <button
-                          type="button"
-                          disabled={isUpdating}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                          onClick={() => changeDraft({ assignee_id: user.id })}
-                        >
-                          <UserRound className="h-3 w-3" aria-hidden="true" />
-                          Assign to me
-                          <kbd className="rounded border border-border/70 bg-background px-1 text-[0.65rem] text-muted-foreground">L</kbd>
-                        </button>
-                      )}
+                      <AssigneePicker
+                        members={members.data ?? []}
+                        selectedIds={draft.assignee_ids}
+                        onChange={assignee_ids => changeDraft({ assignee_ids })}
+                        disabled={isUpdating || members.isError}
+                        loading={members.isPending}
+                        currentUserId={user?.id}
+                      />
                       {members.isError && (
                         <button type="button" className="block text-xs text-primary underline" onClick={() => void members.refetch()}>
                           Retry assignees
                         </button>
                       )}
                     </div>
-                  ) : (
-                    <span className="inline-flex items-center gap-2">
-                      {issue.assignee_name ? <Avatar name={issue.assignee_name} src={issue.assignee_avatar_url} size="sm" /> : null}
-                      {issue.assignee_name ?? "Unassigned"}
-                    </span>
-                  )}
+                  ) : (() => {
+                    const list = issueAssignees(issue);
+                    if (list.length === 0) return <span className="text-muted-foreground">Unassigned</span>;
+                    return (
+                      <div className="flex flex-wrap gap-1.5">
+                        {list.map((assignee) => (
+                          <span
+                            key={assignee.user_id}
+                            className="inline-flex items-center gap-1.5 rounded-full bg-secondary/70 py-0.5 pl-1 pr-2 text-xs"
+                          >
+                            <Avatar name={assignee.name} src={assignee.avatar_url} size="sm" className="h-5 w-5 text-[10px]" />
+                            <span>{assignee.name}</span>
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </PropertyRow>
 
                 <PropertyRow label="Sprint">
@@ -1002,6 +1431,28 @@ export function IssueDetailModal({
                     </div>
                   ) : sprintName}
                 </PropertyRow>
+
+                {(projectBoards.data?.length ?? 0) > 1 && (
+                  <PropertyRow label="Board">
+                    {draft ? (
+                      <SelectBox
+                        fullWidth
+                        aria-label="Board"
+                        value={draft.board_id ?? ""}
+                        unavailableLabel={boardName}
+                        disabled={isUpdating || projectBoards.isPending}
+                        onChange={event => changeDraft({ board_id: event.target.value || null })}
+                      >
+                        {projectBoards.data?.map(board => (
+                          <option key={board.id} value={board.id}>
+                            {board.name}
+                            {board.is_default ? " (default)" : ""}
+                          </option>
+                        ))}
+                      </SelectBox>
+                    ) : boardName}
+                  </PropertyRow>
+                )}
 
                 <PropertyRow label="Resolution">
                   {draft ? (

@@ -118,7 +118,7 @@ export function DateField({
           type="button"
           aria-label="Close dialog"
           onClick={() => setOpen(false)}
-          className="rounded-full bg-secondary p-2 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          className="grid shrink-0 place-items-center rounded-full bg-secondary p-2 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           <X className="h-4 w-4" />
         </button>

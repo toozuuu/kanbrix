@@ -64,4 +64,52 @@ describe("IssueRelationsPanel", () => {
     expect(screen.queryByRole("button", { name: "Remove subtask KBX-2" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remove link to KBX-3" })).not.toBeInTheDocument();
   });
+
+  it("suggests existing project tickets when typing in the Link issue input", async () => {
+    vi.spyOn(api.issues, "list").mockResolvedValue([
+      issue,
+      {
+        ...issue,
+        id: "issue-3",
+        issue_number: 3,
+        identifier: "KBX-3",
+        title: "Related ticket",
+      },
+      {
+        ...issue,
+        id: "issue-9",
+        issue_number: 9,
+        identifier: "KBX-9",
+        title: "Login OAuth callback timeout",
+        status_name: "In Progress",
+      },
+    ]);
+    const addLink = vi.spyOn(api.issues, "addLink").mockResolvedValue(undefined);
+
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <IssueRelationsPanel issue={issue} statuses={[]} config={undefined} onChanged={vi.fn()} readOnly={false} />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: /Link issue/i }));
+    const input = screen.getByRole("combobox", { name: "Target issue key" });
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "oauth" } });
+
+    const option = await screen.findByRole("button", { name: /KBX-9.*Login OAuth callback timeout/i });
+    fireEvent.mouseDown(option);
+
+    expect(input).toHaveValue("KBX-9");
+    fireEvent.click(screen.getByRole("button", { name: "Link" }));
+
+    await waitFor(() => {
+      expect(addLink).toHaveBeenCalledWith("issue-1", {
+        target_identifier: "KBX-9",
+        link_type: "relates_to",
+      });
+    });
+  });
 });

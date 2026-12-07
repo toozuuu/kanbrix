@@ -6,6 +6,13 @@ use validator::Validate;
 
 use crate::domain::labels::dto::Label;
 
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow, ToSchema)]
+pub struct IssueAssignee {
+    pub user_id: Uuid,
+    pub name: String,
+    pub avatar_url: Option<String>,
+}
+
 #[derive(Debug, Default, Deserialize, Validate, ToSchema)]
 pub struct CreateIssueRequest {
     pub custom_values: Option<serde_json::Value>,
@@ -19,7 +26,9 @@ pub struct CreateIssueRequest {
     pub r#type: Option<String>,   // Task, Bug, Story, Epic
     pub priority: Option<String>, // Lowest, Low, Medium, High, Urgent
     pub status_id: Uuid,
+    pub board_id: Option<Uuid>,
     pub assignee_id: Option<Uuid>,
+    pub assignee_ids: Option<Vec<Uuid>>,
     pub parent_issue_id: Option<Uuid>,
     pub sprint_id: Option<Uuid>,
     pub release_id: Option<Uuid>,
@@ -30,6 +39,8 @@ pub struct CreateIssueRequest {
     pub due_date: Option<DateTime<Utc>>,
     pub resolution: Option<String>,
     pub security_level: Option<String>,
+    pub flagged: Option<bool>,
+    pub flag_reason: Option<String>,
     pub labels: Option<Vec<Uuid>>,
     #[serde(default)]
     #[validate(nested)]
@@ -62,7 +73,10 @@ pub struct UpdateIssueRequest {
     pub priority: Option<String>,
     pub status_id: Option<Uuid>,
     #[serde(default, deserialize_with = "explicit_nullable")]
+    pub board_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "explicit_nullable")]
     pub assignee_id: Option<Option<Uuid>>,
+    pub assignee_ids: Option<Vec<Uuid>>,
     #[serde(default, deserialize_with = "explicit_nullable")]
     pub sprint_id: Option<Option<Uuid>>,
     #[serde(default, deserialize_with = "explicit_nullable")]
@@ -77,6 +91,9 @@ pub struct UpdateIssueRequest {
     #[serde(default, deserialize_with = "explicit_nullable")]
     pub resolution: Option<Option<String>>,
     pub security_level: Option<String>,
+    pub flagged: Option<bool>,
+    #[serde(default, deserialize_with = "explicit_nullable")]
+    pub flag_reason: Option<Option<String>>,
     #[serde(default, deserialize_with = "explicit_nullable")]
     pub story_points: Option<Option<i32>>,
     pub labels: Option<Vec<Uuid>>,
@@ -138,6 +155,7 @@ pub struct IssueFilterQuery {
     pub field_id: Option<String>,
     pub field_value: Option<String>,
     pub status_id: Option<Uuid>,
+    pub board_id: Option<Uuid>,
     pub assignee_id: Option<Uuid>,
     pub r#type: Option<String>,
     pub priority: Option<String>,
@@ -150,6 +168,7 @@ pub struct IssueFilterQuery {
     pub offset: Option<i64>,
     pub unassigned: Option<bool>,
     pub open_only: Option<bool>,
+    pub flagged: Option<bool>,
     pub recently_updated: Option<bool>,
     pub due_before: Option<DateTime<Utc>>,
 }
@@ -169,9 +188,11 @@ pub struct IssueResponse {
     pub status_id: Uuid,
     pub status_name: String,
     pub status_category: String,
+    pub board_id: Option<Uuid>,
     pub assignee_id: Option<Uuid>,
     pub assignee_name: Option<String>,
     pub assignee_avatar_url: Option<String>,
+    pub assignees: Vec<IssueAssignee>,
     pub reporter_id: Uuid,
     pub reporter_name: String,
     pub reporter_avatar_url: Option<String>,
@@ -181,6 +202,8 @@ pub struct IssueResponse {
     pub component_id: Option<Uuid>,
     pub resolution: Option<String>,
     pub security_level: String,
+    pub flagged: bool,
+    pub flag_reason: Option<String>,
     pub story_points: Option<i32>,
     pub position: f64,
     pub start_date: Option<DateTime<Utc>>,

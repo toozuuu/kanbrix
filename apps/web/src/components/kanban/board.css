@@ -18,9 +18,11 @@
 }
 
 .board-column-title {
-  font-size: var(--type-body);
-  font-weight: 650;
-  letter-spacing: -0.01em;
+  font-size: var(--type-caption);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: hsl(var(--muted-foreground));
 }
 
 .board-status-dot {
@@ -49,15 +51,15 @@
 
 .board-card-key {
   font-family: var(--font-code);
-  font-size: 0.7rem;
-  font-weight: 500;
+  font-size: var(--type-caption);
+  font-weight: 600;
   letter-spacing: 0.01em;
   color: hsl(var(--muted-foreground));
 }
 
 .board-card-title {
   font-size: var(--type-body);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.4;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.005em;
 }

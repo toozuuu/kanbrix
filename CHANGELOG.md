@@ -5,6 +5,22 @@ All notable changes to Kanbrix will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-07
+
+### Added
+
+- **Multi-Board Support & Per-Board Dashboards**: Manage multiple boards per project with dedicated tickets (`board_id`), saved board filters, bulk "Move to board", and per-board Dashboard scoping (`/dashboard?board=<id>`).
+- **Multiple Assignees**: Assign multiple teammates to a ticket (`issue_assignees`) with an autocomplete multi-select picker, stacked avatars, and multi-assignee search/filtering.
+- **Built-in AI Bot**: Native workspace AI Bot supporting **OpenAI**, **Grok (xAI)**, **OpenRouter**, and custom OpenAI-compatible endpoints with ticket Summarize/Triage/Suggest reply/Ask actions and automatic `@bot` comment replies.
+- **Jira-Style Board Releases**: One-click **Release** modal on the board to bundle completed Done issues into a version, a dedicated **Releases** view tab, and a board Release filter.
+- **Ticket Flags & Custom Quick Filters**: Add/remove impediment flags with optional reasons on tickets and manage custom quick filters per project.
+- **Linked Issue Autocomplete**: Live ticket suggestions when linking related issues.
+
+### Changed
+
+- Promoted all packages (`kanbrix-api`, `kanbrix-web`, `kanbrix-mcp-server`, `@kanbrix/api-contract`) and the landing page stable version to `1.2.0`.
+- Redesigned the ticket modal header to a compact Jira-style breadcrumb and action bar, aligned typography across the app with Jira's Atlassian Design System scale, and improved board search debouncing, avatar sizing, mobile close buttons, and dropdown spacing.
+
 ## [1.1.0] - 2026-12-03
 
 ### Added

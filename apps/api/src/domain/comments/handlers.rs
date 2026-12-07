@@ -228,6 +228,14 @@ pub async fn create_comment(
     .await?;
     tx.commit().await?;
 
+    crate::domain::workspaces::ai_bot::maybe_spawn_mention_reply(
+        state.pool.clone(),
+        workspace_id,
+        issue_id,
+        auth_user.id,
+        row.body.clone(),
+    );
+
     Ok((
         StatusCode::CREATED,
         Json(CommentResponse {

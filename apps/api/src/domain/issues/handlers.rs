@@ -11,7 +11,7 @@ use validator::Validate;
 use crate::{
     common::{auth::AuthenticatedUser, error::AppError, state::AppState},
     domain::issues::dto::{
-        CreateIssueRequest, IssueFilterQuery, IssueResponse, ReorderIssueRequest,
+        CreateIssueRequest, IssueAssignee, IssueFilterQuery, IssueResponse, ReorderIssueRequest,
         UpdateIssueRequest,
     },
     domain::labels::dto::Label,
@@ -38,7 +38,80 @@ async fn fetch_issue_labels<'e>(
     .map_err(AppError::DatabaseError)
 }
 
-#[utoipa::path(get,path="/api/v1/projects/{project_id}/issues",params(("project_id"=Uuid,Path,description="project id"),("field_id"=Option<String>,Query,description="field id"),("field_value"=Option<String>,Query,description="field value"),("status_id"=Option<Uuid>,Query,description="status id"),("assignee_id"=Option<Uuid>,Query,description="assignee id"),("type"=Option<String>,Query,description="type"),("priority"=Option<String>,Query,description="priority"),("sprint_id"=Option<Uuid>,Query,description="sprint id"),("label_id"=Option<Uuid>,Query,description="filter by label id"),("label_ids"=Option<String>,Query,description="comma-separated label ids (issues having ALL specified labels)"),("search"=Option<String>,Query,description="search"),("limit"=Option<i64>,Query,description="limit"),("offset"=Option<i64>,Query,description="offset"),("unassigned"=Option<bool>,Query,description="unassigned"),("open_only"=Option<bool>,Query,description="Exclude completed issues"),("recently_updated"=Option<bool>,Query,description="Updated within the last 24 hours"),("due_before"=Option<String>,Query,description="due before")),responses((status=200,body=[IssueResponse])))]
+fn dedupe_uuids(ids: &[Uuid]) -> Vec<Uuid> {
+    let mut out = Vec::with_capacity(ids.len());
+    for &id in ids {
+        if !out.contains(&id) {
+            out.push(id);
+        }
+    }
+    out
+}
+
+async fn fetch_issue_assignees<'e>(
+    issue_id: Uuid,
+    executor: impl sqlx::PgExecutor<'e>,
+) -> Result<Vec<IssueAssignee>, AppError> {
+    sqlx::query_as::<_, IssueAssignee>(
+        r#"
+        SELECT u.id AS user_id, u.name, u.avatar_url
+        FROM issue_assignees ia
+        JOIN users u ON u.id = ia.user_id
+        WHERE ia.issue_id = $1
+        ORDER BY ia.position ASC, ia.assigned_at ASC
+        "#,
+    )
+    .bind(issue_id)
+    .fetch_all(executor)
+    .await
+    .map_err(AppError::DatabaseError)
+}
+
+async fn replace_issue_assignees(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    issue_id: Uuid,
+    workspace_id: Uuid,
+    user_ids: &[Uuid],
+) -> Result<Vec<Uuid>, AppError> {
+    let deduped = dedupe_uuids(user_ids);
+    if !deduped.is_empty() {
+        let member_count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM workspace_members WHERE workspace_id = $1 AND user_id = ANY($2)",
+        )
+        .bind(workspace_id)
+        .bind(&deduped)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(AppError::DatabaseError)?;
+        if member_count as usize != deduped.len() {
+            return Err(AppError::BadRequest(
+                "One or more assignees are not members of this workspace".into(),
+            ));
+        }
+    }
+
+    sqlx::query("DELETE FROM issue_assignees WHERE issue_id = $1")
+        .bind(issue_id)
+        .execute(&mut **tx)
+        .await
+        .map_err(AppError::DatabaseError)?;
+
+    for (pos, uid) in deduped.iter().enumerate() {
+        sqlx::query(
+            "INSERT INTO issue_assignees (issue_id, user_id, position) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+        )
+        .bind(issue_id)
+        .bind(uid)
+        .bind(pos as i32)
+        .execute(&mut **tx)
+        .await
+        .map_err(AppError::DatabaseError)?;
+    }
+
+    Ok(deduped)
+}
+
+#[utoipa::path(get,path="/api/v1/projects/{project_id}/issues",params(("project_id"=Uuid,Path,description="project id"),("field_id"=Option<String>,Query,description="field id"),("field_value"=Option<String>,Query,description="field value"),("status_id"=Option<Uuid>,Query,description="status id"),("board_id"=Option<Uuid>,Query,description="filter by board id"),("assignee_id"=Option<Uuid>,Query,description="assignee id"),("type"=Option<String>,Query,description="type"),("priority"=Option<String>,Query,description="priority"),("sprint_id"=Option<Uuid>,Query,description="sprint id"),("label_id"=Option<Uuid>,Query,description="filter by label id"),("label_ids"=Option<String>,Query,description="comma-separated label ids (issues having ALL specified labels)"),("search"=Option<String>,Query,description="search"),("limit"=Option<i64>,Query,description="limit"),("offset"=Option<i64>,Query,description="offset"),("unassigned"=Option<bool>,Query,description="unassigned"),("open_only"=Option<bool>,Query,description="Exclude completed issues"),("flagged"=Option<bool>,Query,description="Filter by flagged status"),("recently_updated"=Option<bool>,Query,description="Updated within the last 24 hours"),("due_before"=Option<String>,Query,description="due before")),responses((status=200,body=[IssueResponse])))]
 pub async fn list_project_issues(
     auth_user: AuthenticatedUser,
     Path(project_id): Path<Uuid>,
@@ -82,6 +155,7 @@ pub async fn list_project_issues(
         status_id: Uuid,
         status_name: String,
         status_category: String,
+        board_id: Option<Uuid>,
         assignee_id: Option<Uuid>,
         assignee_name: Option<String>,
         assignee_avatar_url: Option<String>,
@@ -95,6 +169,8 @@ pub async fn list_project_issues(
         component_id: Option<Uuid>,
         resolution: Option<String>,
         security_level: String,
+        flagged: bool,
+        flag_reason: Option<String>,
         story_points: Option<i32>,
         position: f64,
         start_date: Option<chrono::DateTime<chrono::Utc>>,
@@ -111,12 +187,12 @@ pub async fn list_project_issues(
         r#"
         SELECT i.id, i.project_id, p.project_key, i.issue_number, i.title, i.description,
                i.type, i.priority, i.status_id, s.name AS status_name, s.category AS status_category,
-               i.assignee_id, u_assignee.name AS assignee_name,
+               i.board_id, i.assignee_id, u_assignee.name AS assignee_name,
                u_assignee.avatar_url AS assignee_avatar_url,
                i.reporter_id, u_reporter.name AS reporter_name,
                u_reporter.avatar_url AS reporter_avatar_url,
                i.custom_values, i.parent_issue_id, i.sprint_id, i.release_id, i.component_id,
-               i.resolution, i.security_level, i.story_points, i.position, i.start_date, i.due_date,
+               i.resolution, i.security_level, i.flagged, i.flag_reason, i.story_points, i.position, i.start_date, i.due_date,
                i.created_at, i.updated_at
         FROM issues i
         JOIN projects p ON i.project_id = p.id
@@ -126,7 +202,9 @@ pub async fn list_project_issues(
         WHERE i.project_id = $1
           AND i.archived_at IS NULL
           AND ($2::uuid IS NULL OR i.status_id = $2)
-          AND ($3::uuid IS NULL OR i.assignee_id = $3)
+          AND ($3::uuid IS NULL OR i.assignee_id = $3 OR EXISTS (
+              SELECT 1 FROM issue_assignees ia WHERE ia.issue_id = i.id AND ia.user_id = $3
+          ))
           AND ($4::varchar IS NULL OR i.type = $4)
           AND ($5::varchar IS NULL OR i.priority = $5)
           AND ($6::uuid IS NULL OR i.sprint_id = $6)
@@ -135,7 +213,11 @@ pub async fn list_project_issues(
                 strpos(LOWER(COALESCE(i.description, '')), $7) > 0 OR
                 strpos(LOWER(CONCAT(p.project_key, '-', i.issue_number)), $7) > 0
           ))
-          AND (NOT $8::boolean OR i.assignee_id IS NULL)
+          AND (NOT $8::boolean OR (
+              i.assignee_id IS NULL AND NOT EXISTS (
+                  SELECT 1 FROM issue_assignees ia WHERE ia.issue_id = i.id
+              )
+          ))
           AND ($9::timestamptz IS NULL OR (workflow_category_bucket(i.project_id, s.category) <> 'Done' AND i.due_date < $9))
           AND (($10::text IS NULL OR $11::text IS NULL) OR (i.custom_values->>$10)=$11 OR (jsonb_typeof(i.custom_values->$10)='array' AND (i.custom_values->$10) ? $11))
           AND ($12::boolean IS NOT TRUE OR i.updated_at >= CURRENT_TIMESTAMP - INTERVAL '24 hours')
@@ -146,6 +228,8 @@ pub async fn list_project_issues(
               SELECT il.label_id FROM issue_labels il WHERE il.issue_id = i.id
           ))
           AND (NOT $17::boolean OR workflow_category_bucket(i.project_id, s.category) <> 'Done')
+          AND ($18::uuid IS NULL OR i.board_id = $18)
+          AND ($19::boolean IS NULL OR i.flagged = $19)
         ORDER BY i.position, i.created_at, i.id
         LIMIT $13 OFFSET $14
         "#,
@@ -167,6 +251,8 @@ pub async fn list_project_issues(
     .bind(filters.label_id)
     .bind(filters.label_ids.as_deref())
     .bind(filters.open_only.unwrap_or(false))
+    .bind(filters.board_id)
+    .bind(filters.flagged)
     .fetch_all(&state.pool)
     .await
     .map_err(AppError::DatabaseError)?;
@@ -193,6 +279,31 @@ pub async fn list_project_issues(
                 workspace_id,
                 name,
                 color,
+            });
+        }
+    }
+
+    let mut assignees_map: HashMap<Uuid, Vec<IssueAssignee>> = HashMap::new();
+    if !issue_ids.is_empty() {
+        let all_assignees = sqlx::query_as::<_, (Uuid, Uuid, String, Option<String>)>(
+            r#"
+            SELECT ia.issue_id, u.id AS user_id, u.name, u.avatar_url
+            FROM issue_assignees ia
+            JOIN users u ON u.id = ia.user_id
+            WHERE ia.issue_id = ANY($1)
+            ORDER BY ia.position ASC, ia.assigned_at ASC
+            "#,
+        )
+        .bind(&issue_ids)
+        .fetch_all(&state.pool)
+        .await
+        .map_err(AppError::DatabaseError)?;
+
+        for (issue_id, user_id, name, avatar_url) in all_assignees {
+            assignees_map.entry(issue_id).or_default().push(IssueAssignee {
+                user_id,
+                name,
+                avatar_url,
             });
         }
     }
@@ -225,6 +336,16 @@ pub async fn list_project_issues(
         .into_iter()
         .map(|r| {
             let labels = labels_map.remove(&r.id).unwrap_or_default();
+            let mut assignees = assignees_map.remove(&r.id).unwrap_or_default();
+            if assignees.is_empty() {
+                if let (Some(user_id), Some(name)) = (r.assignee_id, r.assignee_name.clone()) {
+                    assignees.push(IssueAssignee {
+                        user_id,
+                        name,
+                        avatar_url: r.assignee_avatar_url.clone(),
+                    });
+                }
+            }
             let (subtask_count, subtask_done_count) =
                 subtask_counts.get(&r.id).copied().unwrap_or((0, 0));
             let identifier = format!("{}-{}", r.project_key, r.issue_number);
@@ -241,9 +362,11 @@ pub async fn list_project_issues(
                 status_id: r.status_id,
                 status_name: r.status_name,
                 status_category: r.status_category,
+                board_id: r.board_id,
                 assignee_id: r.assignee_id,
                 assignee_name: r.assignee_name,
                 assignee_avatar_url: r.assignee_avatar_url,
+                assignees,
                 reporter_id: r.reporter_id,
                 reporter_name: r.reporter_name,
                 reporter_avatar_url: r.reporter_avatar_url,
@@ -253,6 +376,8 @@ pub async fn list_project_issues(
                 component_id: r.component_id,
                 resolution: r.resolution,
                 security_level: r.security_level,
+                flagged: r.flagged,
+                flag_reason: r.flag_reason,
                 story_points: r.story_points,
                 position: r.position,
                 custom_values: r.custom_values,
@@ -401,6 +526,7 @@ pub async fn create_issue(
                     .or_else(|| default_subtask_priority.cloned()),
                 custom_values: subtask.custom_values,
                 status_id: parent.status_id,
+                board_id: parent.board_id,
                 parent_issue_id: Some(parent.id),
                 ..Default::default()
             },
@@ -468,6 +594,37 @@ async fn create_issue_in_transaction(
         max_pos_row.max_pos.unwrap_or(0.0) + 1000.0
     };
 
+    let resolved_board_id: Option<Uuid> = if let Some(bid) = payload.board_id {
+        let valid: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM project_boards WHERE id = $1 AND project_id = $2)",
+        )
+        .bind(bid)
+        .bind(project_id)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(AppError::DatabaseError)?;
+        if !valid {
+            return Err(AppError::BadRequest(
+                "Invalid board for this project".into(),
+            ));
+        }
+        Some(bid)
+    } else {
+        sqlx::query_scalar(
+            "SELECT id FROM project_boards WHERE project_id = $1 ORDER BY is_default DESC, position ASC, created_at ASC LIMIT 1",
+        )
+        .bind(project_id)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(AppError::DatabaseError)?
+    };
+
+    let resolved_assignee_ids = match payload.assignee_ids {
+        Some(ref ids) => dedupe_uuids(ids),
+        None => payload.assignee_id.into_iter().collect(),
+    };
+    let primary_assignee_id = resolved_assignee_ids.first().copied();
+
     let issue = sqlx::query!(
         r#"
         INSERT INTO issues (
@@ -487,7 +644,7 @@ async fn create_issue_in_transaction(
         issue_type,
         issue_priority,
         payload.status_id,
-        payload.assignee_id,
+        primary_assignee_id,
         auth_user.id,
         payload.parent_issue_id,
         payload.sprint_id,
@@ -499,6 +656,40 @@ async fn create_issue_in_transaction(
     .fetch_one(&mut **tx)
     .await
     .map_err(AppError::DatabaseError)?;
+
+    let flagged = payload.flagged.unwrap_or(false);
+    let flag_reason = if flagged {
+        payload
+            .flag_reason
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    } else {
+        None
+    };
+
+    if let Some(bid) = resolved_board_id {
+        sqlx::query("UPDATE issues SET board_id = $2 WHERE id = $1")
+            .bind(issue.id)
+            .bind(bid)
+            .execute(&mut **tx)
+            .await
+            .map_err(AppError::DatabaseError)?;
+    }
+
+    if flagged {
+        sqlx::query("UPDATE issues SET flagged = TRUE, flag_reason = $2 WHERE id = $1")
+            .bind(issue.id)
+            .bind(&flag_reason)
+            .execute(&mut **tx)
+            .await
+            .map_err(AppError::DatabaseError)?;
+    }
+
+    if !resolved_assignee_ids.is_empty() {
+        replace_issue_assignees(tx, issue.id, workspace_id, &resolved_assignee_ids).await?;
+    }
 
     // Log activity
     let log_metadata = serde_json::json!({
@@ -568,8 +759,9 @@ async fn create_issue_in_transaction(
         (None, None)
     };
 
-    // Fetch labels for the issue
+    // Fetch labels and assignees for the issue
     let labels = fetch_issue_labels(issue.id, &mut **tx).await?;
+    let assignees = fetch_issue_assignees(issue.id, &mut **tx).await?;
 
     Ok(IssueResponse {
         id: issue.id,
@@ -584,9 +776,11 @@ async fn create_issue_in_transaction(
         status_id: issue.status_id,
         status_name: status_info.name,
         status_category: status_info.category,
+        board_id: resolved_board_id,
         assignee_id: issue.assignee_id,
         assignee_name,
         assignee_avatar_url,
+        assignees,
         reporter_id: issue.reporter_id,
         reporter_name: auth_user.name.clone(),
         reporter_avatar_url: auth_user.avatar_url.clone(),
@@ -596,6 +790,8 @@ async fn create_issue_in_transaction(
         component_id: payload.component_id,
         resolution: payload.resolution,
         security_level: payload.security_level.unwrap_or_else(|| "workspace".into()),
+        flagged,
+        flag_reason,
         story_points: issue.story_points,
         position: issue.position,
         custom_values: issue.custom_values,
@@ -642,18 +838,31 @@ pub async fn get_issue(
     .ok_or_else(|| AppError::NotFound("Issue not found or access denied".into()))?;
 
     let labels = fetch_issue_labels(r.id, &state.pool).await?;
+    let mut assignees = fetch_issue_assignees(r.id, &state.pool).await?;
+    if assignees.is_empty() {
+        if let (Some(user_id), Some(name)) = (r.assignee_id, r.assignee_name.clone()) {
+            assignees.push(IssueAssignee {
+                user_id,
+                name,
+                avatar_url: r.assignee_avatar_url.clone(),
+            });
+        }
+    }
     type IssueMetaRow = (
+        Option<Uuid>,
         Option<Uuid>,
         Option<Uuid>,
         Option<String>,
         String,
         Option<chrono::DateTime<chrono::Utc>>,
+        bool,
+        Option<String>,
         String,
     );
-    let (release_id, component_id, resolution, security_level, start_date, viewer_role): IssueMetaRow =
+    let (board_id, release_id, component_id, resolution, security_level, start_date, flagged, flag_reason, viewer_role): IssueMetaRow =
         sqlx::query_as(
         r#"
-        SELECT i.release_id, i.component_id, i.resolution, i.security_level, i.start_date, wm.role
+        SELECT i.board_id, i.release_id, i.component_id, i.resolution, i.security_level, i.start_date, i.flagged, i.flag_reason, wm.role
         FROM issues i
         JOIN projects p ON p.id = i.project_id
         JOIN workspace_members wm ON wm.workspace_id = p.workspace_id AND wm.user_id = $2
@@ -703,9 +912,11 @@ pub async fn get_issue(
         status_id: r.status_id,
         status_name: r.status_name,
         status_category: r.status_category,
+        board_id,
         assignee_id: r.assignee_id,
         assignee_name: r.assignee_name,
         assignee_avatar_url: r.assignee_avatar_url,
+        assignees,
         reporter_id: r.reporter_id,
         reporter_name: r.reporter_name,
         reporter_avatar_url: r.reporter_avatar_url,
@@ -715,6 +926,8 @@ pub async fn get_issue(
         component_id,
         resolution,
         security_level,
+        flagged,
+        flag_reason,
         story_points: r.story_points,
         position: r.position,
         custom_values: r.custom_values,
@@ -816,6 +1029,11 @@ pub async fn update_issue(
         values,
         &old_values,
     )?;
+    let effective_assignee_id: Option<Option<Uuid>> = match payload.assignee_ids {
+        Some(ref ids) => Some(dedupe_uuids(ids).first().copied()),
+        None => payload.assignee_id,
+    };
+
     sqlx::query!(
         r#"
         UPDATE issues
@@ -837,8 +1055,8 @@ pub async fn update_issue(
         payload.r#type,
         payload.priority,
         payload.status_id,
-        payload.assignee_id.is_some(),
-        payload.assignee_id.flatten(),
+        effective_assignee_id.is_some(),
+        effective_assignee_id.flatten(),
         payload.sprint_id.is_some(),
         payload.sprint_id.flatten(),
         payload.position,
@@ -853,12 +1071,37 @@ pub async fn update_issue(
     .await
     .map_err(AppError::DatabaseError)?;
 
-    if payload.release_id.is_some()
+    if let Some(ref ids) = payload.assignee_ids {
+        replace_issue_assignees(&mut tx, issue_id, workspace_id, ids).await?;
+    } else if let Some(opt_id) = payload.assignee_id {
+        let list: Vec<Uuid> = opt_id.into_iter().collect();
+        replace_issue_assignees(&mut tx, issue_id, workspace_id, &list).await?;
+    }
+
+    if payload.board_id.is_some()
+        || payload.release_id.is_some()
         || payload.component_id.is_some()
         || payload.resolution.is_some()
         || payload.start_date.is_some()
         || payload.security_level.is_some()
+        || payload.flagged.is_some()
+        || payload.flag_reason.is_some()
     {
+        if let Some(Some(bid)) = payload.board_id {
+            let valid: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM project_boards WHERE id = $1 AND project_id = $2)",
+            )
+            .bind(bid)
+            .bind(project_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(AppError::DatabaseError)?;
+            if !valid {
+                return Err(AppError::BadRequest(
+                    "Invalid board for this project".into(),
+                ));
+            }
+        }
         if let Some(ref level) = payload.security_level {
             if !matches!(level.as_str(), "workspace" | "members" | "admins") {
                 return Err(AppError::ValidationError(
@@ -866,6 +1109,18 @@ pub async fn update_issue(
                 ));
             }
         }
+        let update_flag_reason = payload.flag_reason.is_some() || payload.flagged == Some(false);
+        let normalized_flag_reason = if payload.flagged == Some(false) {
+            None
+        } else {
+            payload
+                .flag_reason
+                .as_ref()
+                .and_then(|inner| inner.as_deref())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        };
         sqlx::query(
             r#"
             UPDATE issues
@@ -874,6 +1129,9 @@ pub async fn update_issue(
                 resolution = CASE WHEN $6 THEN $7 ELSE resolution END,
                 start_date = CASE WHEN $8 THEN $9 ELSE start_date END,
                 security_level = COALESCE($10, security_level),
+                board_id = CASE WHEN $11 THEN $12 ELSE board_id END,
+                flagged = COALESCE($13, flagged),
+                flag_reason = CASE WHEN $14 THEN $15 ELSE flag_reason END,
                 updated_at = NOW()
             WHERE id = $1
             "#,
@@ -888,6 +1146,11 @@ pub async fn update_issue(
         .bind(payload.start_date.is_some())
         .bind(payload.start_date.flatten())
         .bind(payload.security_level.as_deref())
+        .bind(payload.board_id.is_some())
+        .bind(payload.board_id.flatten())
+        .bind(payload.flagged)
+        .bind(update_flag_reason)
+        .bind(&normalized_flag_reason)
         .execute(&mut *tx)
         .await
         .map_err(AppError::DatabaseError)?;

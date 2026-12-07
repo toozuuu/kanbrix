@@ -3,7 +3,7 @@
   "info": {
     "title": "Kanbrix API",
     "description": "High-performance modular monolith issue tracking API",
-    "version": "1.1.0"
+    "version": "1.2.0"
   },
   "servers": [
     {
