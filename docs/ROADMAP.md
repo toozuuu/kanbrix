@@ -63,3 +63,5 @@ Board filter acceptance checks cover a project with issues assigned to different
 - [x] Multi-board support with dedicated tickets and per-board Dashboards
 - [x] Multiple assignees, ticket impediment flags, and linked issue autocomplete
 - [x] Built-in AI Bot (OpenAI, Grok/xAI, OpenRouter, custom OpenAI-compatible) with ticket assistance and `@bot` auto-replies
+- [x] Keycloak OIDC SSO stack (`docker-compose.keycloak.yml`), Single Logout, workspace role sync, and optional SSO-only mode
+- [x] Public shared project docs (`view`/`comment`/`edit`) with guest-attributed version history and highlight-to-comment inline discussions

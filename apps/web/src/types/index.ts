@@ -256,6 +256,8 @@ export type Attachment = {
   content_type?: string | null;
 };
 
+export type DocShareAccess = "view" | "comment" | "edit";
+
 export type ProjectDoc = {
   id: string;
   project_id: string;
@@ -263,12 +265,50 @@ export type ProjectDoc = {
   title: string;
   content: string;
   position: number;
+  share_enabled?: boolean;
+  share_token?: string | null;
+  share_access?: DocShareAccess;
   created_by?: string | null;
   created_by_name?: string | null;
   updated_by?: string | null;
   updated_by_name?: string | null;
   created_at: string;
   updated_at: string;
+};
+
+export type ProjectDocComment = {
+  id: string;
+  doc_id: string;
+  project_id: string;
+  author_user_id?: string | null;
+  author_name: string;
+  quote?: string | null;
+  body: string;
+  resolved: boolean;
+  resolved_by?: string | null;
+  resolved_at?: string | null;
+  created_at: string;
+};
+
+export type PublicDocVersionSummary = {
+  id: string;
+  version_number: number;
+  title: string;
+  created_by_name?: string | null;
+  created_at: string;
+};
+
+export type PublicSharedDoc = {
+  id: string;
+  project_name: string;
+  title: string;
+  content: string;
+  share_access: DocShareAccess;
+  updated_by_name?: string | null;
+  created_at: string;
+  updated_at: string;
+  comments: ProjectDocComment[];
+  versions: PublicDocVersionSummary[];
 };
 
 export type ProjectDocVersion = {

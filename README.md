@@ -8,11 +8,11 @@ Self-hosted issue tracking for software teams. Kanban and Scrum boards, sprints,
 
 - **Boards & sprints** — Multiple boards per project with dedicated tickets and per-board Dashboards, drag-and-drop Kanban, List, Timeline, Calendar, Summary, and Releases views, one-click board Release modal, backlog planning, sprint lifecycle, Epic progress rollups, JQL-style filters (`OR`, lists, `points:>=5`), custom quick filters, CSV/JSON export, and live board refresh
 - **Issues** — Tasks, bugs, stories, and epics with multiple assignees, impediment flags, priorities, due dates, labels, linked issue autocomplete, comments, attachments, Markdown/dark-mode Mermaid, hover copy-key, undo move toasts, and one-click **Copy for AI**
-- **Docs & My Work** — Project docs in the same workspace; one view of your open assignments
+- **Docs & My Work** — Project docs in the same workspace with version history, **public share links** (`View only`, `Can comment`, or `Can edit` with guest version history attribution), and **highlight-to-comment** inline section discussions; one view of your open assignments
 - **Organization** — Roles, invitations, custom issue forms, workflow templates, and draft → publish settings
 - **Integrations** — Import from Jira, GitHub, Linear, or CSV/JSON; Git PR auto-linking; webhooks and simple automation rules
 - **AI Bot & MCP** — Built-in workspace **AI Bot** (OpenAI, Grok/xAI, OpenRouter, or custom OpenAI-compatible endpoints) for ticket Summarize/Triage/Ask and `@bot` comment auto-replies, plus OAuth 2.1 + DCR and stdio MCP connector with tools, `kanbrix://` resources, and workflow prompts for ChatGPT, Claude, Cursor, Copilot, and Claude Code ([MCP guide](docs/MCP.md) · [Remote HTTPS OAuth](docs/MCP-OAUTH-HTTPS.md))
-- **Auth** — Sessions, 2FA, personal access tokens, OAuth 2.1 connected apps, password reset, optional OIDC SSO
+- **Auth** — Sessions, 2FA, personal access tokens, OAuth 2.1 connected apps, password reset, and OIDC SSO with ready-to-run **Keycloak** integration (Single Logout, workspace role sync, optional SSO-only mode; [Keycloak guide](docs/KEYCLOAK.md))
 - **Self-hosting** — Docker Compose, optional Caddy TLS, local or S3-compatible attachment storage
 
 ## Screenshots
@@ -110,10 +110,10 @@ Boards refresh when teammates change issues. Dashboard reports cover up to 90 da
 - **Built-in AI Bot** — Configure OpenAI, Grok (xAI), OpenRouter, or custom OpenAI-compatible endpoints under Settings → Integrations for ticket assistance and `@bot` auto-replies
 - **Webhooks & automation** — Manage destinations and rules under Settings → Integrations (env-based destinations still supported)
 - **Email** — Configure SMTP/provider under Settings for invitations and password reset
-- **OIDC SSO** — Set `OIDC_ISSUER` and `OIDC_CLIENT_ID` (see `.env.example`)
+- **OIDC SSO & Keycloak** — Set `OIDC_ISSUER` and `OIDC_CLIENT_ID` (see `.env.example`), or run `docker compose -f docker-compose.yml -f docker-compose.keycloak.yml up --build` for a pre-configured Keycloak stack with Single Logout and optional role sync ([Keycloak guide](docs/KEYCLOAK.md))
 - **Attachments** — Local volume by default; set `STORAGE_BACKEND=s3` for S3-compatible storage
 
-Details: [Deployment](docs/DEPLOYMENT.md) · [Architecture](docs/ARCHITECTURE.md) · [API](docs/API.md)
+Details: [Deployment](docs/DEPLOYMENT.md) · [Keycloak](docs/KEYCLOAK.md) · [Architecture](docs/ARCHITECTURE.md) · [API](docs/API.md)
 
 ## Development
 

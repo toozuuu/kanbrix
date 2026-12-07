@@ -156,7 +156,75 @@ export const api = {
           `/projects/${projectId}/docs/${docId}/versions/${versionId}/restore`,
           { method: "POST" },
         ),
+      updateShare: (
+        projectId: string,
+        docId: string,
+        body: {
+          share_enabled?: boolean;
+          share_access?: import("../types").DocShareAccess;
+          regenerate_token?: boolean;
+        },
+      ) =>
+        request<import("../types").ProjectDoc>(`/projects/${projectId}/docs/${docId}/share`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+      comments: {
+        list: (projectId: string, docId: string) =>
+          request<import("../types").ProjectDocComment[]>(
+            `/projects/${projectId}/docs/${docId}/comments`,
+          ),
+        create: (projectId: string, docId: string, body: { body: string; quote?: string | null }) =>
+          request<import("../types").ProjectDocComment>(
+            `/projects/${projectId}/docs/${docId}/comments`,
+            {
+              method: "POST",
+              body: JSON.stringify(body),
+            },
+          ),
+        update: (
+          projectId: string,
+          docId: string,
+          commentId: string,
+          body: { resolved?: boolean; body?: string },
+        ) =>
+          request<import("../types").ProjectDocComment>(
+            `/projects/${projectId}/docs/${docId}/comments/${commentId}`,
+            {
+              method: "PATCH",
+              body: JSON.stringify(body),
+            },
+          ),
+        delete: (projectId: string, docId: string, commentId: string) =>
+          request<void>(`/projects/${projectId}/docs/${docId}/comments/${commentId}`, {
+            method: "DELETE",
+          }),
+      },
     },
+  },
+
+  publicDocs: {
+    get: (token: string) =>
+      request<import("../types").PublicSharedDoc>(`/public/docs/${encodeURIComponent(token)}`),
+    update: (
+      token: string,
+      body: { title?: string; content?: string; author_name: string },
+    ) =>
+      request<import("../types").PublicSharedDoc>(`/public/docs/${encodeURIComponent(token)}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+    createComment: (
+      token: string,
+      body: { author_name: string; body: string; quote?: string | null },
+    ) =>
+      request<import("../types").ProjectDocComment>(
+        `/public/docs/${encodeURIComponent(token)}/comments`,
+        {
+          method: "POST",
+          body: JSON.stringify(body),
+        },
+      ),
   },
 
   // Issues

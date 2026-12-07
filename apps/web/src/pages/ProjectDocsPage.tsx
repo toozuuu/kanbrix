@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -10,12 +10,18 @@ import {
   BookOpen,
   ChevronDown,
   ChevronRight,
+  Copy,
   Download,
+  ExternalLink,
   FileText,
+  Globe,
   History,
   Link2,
+  MessageSquare,
+  MessageSquarePlus,
   Pencil,
   Plus,
+  RefreshCw,
   RotateCcw,
   Search,
   Trash2,
@@ -26,7 +32,8 @@ import { useWorkspace } from "../context/WorkspaceContext";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
 import { projectDocPath } from "../lib/docLinks";
-import { ProjectDoc } from "../types";
+import type { DocShareAccess, ProjectDoc, ProjectDocComment } from "../types";
+import { DocCommentsPanel } from "../components/docs/DocCommentsPanel";
 import { ProjectEmptyState } from "../components/ui/ProjectEmptyState";
 import { ProjectSpinner } from "../components/ui/ProjectSpinner";
 import { Button } from "../components/ui/Button";
@@ -73,8 +80,18 @@ export function ProjectDocsPage() {
   const [showHistory, setShowHistory] = useState(false);
   const [previewVersionId, setPreviewVersionId] = useState<string | null>(null);
   const [restoringVersion, setRestoringVersion] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [savingShare, setSavingShare] = useState(false);
+  const [showComments, setShowComments] = useState(false);
+  const [selectedQuote, setSelectedQuote] = useState<string | null>(null);
+  const [selectionPopup, setSelectionPopup] = useState<{
+    text: string;
+    top: number;
+    left: number;
+  } | null>(null);
   const exportDisclosure = useDropdownDisclosure(exportOpen, setExportOpen);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const docContentRef = useRef<HTMLDivElement>(null);
 
   const docsQuery = useQuery({
     queryKey: ["project-docs", projectId],
@@ -97,9 +114,137 @@ export function ProjectDocsPage() {
     queryFn: () => api.projects.docs.versions(projectId!, activeDoc!.id),
     enabled: !!projectId && !!activeDoc?.id && showHistory,
   });
+  const commentsQuery = useQuery({
+    queryKey: ["project-doc-comments", projectId, activeDoc?.id],
+    queryFn: () => api.projects.docs.comments.list(projectId!, activeDoc!.id),
+    enabled: !!projectId && !!activeDoc?.id,
+  });
   const versions = versionsQuery.data ?? [];
+  const docComments = commentsQuery.data ?? [];
+  const openCommentsCount = docComments.filter((c) => !c.resolved).length;
   const previewVersion =
     (previewVersionId && versions.find((v) => v.id === previewVersionId)) || versions[0] || null;
+
+  const handleDocSelection = useCallback(() => {
+    if (editing || showHistory || !docContentRef.current) {
+      setSelectionPopup(null);
+      return;
+    }
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
+      setSelectionPopup(null);
+      return;
+    }
+    const range = selection.getRangeAt(0);
+    if (!docContentRef.current.contains(range.commonAncestorContainer)) {
+      setSelectionPopup(null);
+      return;
+    }
+    const text = selection.toString().trim().replace(/\s+/g, " ");
+    if (text.length < 2) {
+      setSelectionPopup(null);
+      return;
+    }
+    const rect = range.getBoundingClientRect();
+    const containerRect = docContentRef.current.getBoundingClientRect();
+    setSelectionPopup({
+      text: text.slice(0, 1000),
+      top: Math.max(0, rect.top - containerRect.top - 40),
+      left: Math.max(8, Math.min(containerRect.width - 180, rect.left - containerRect.left)),
+    });
+  }, [editing, showHistory]);
+
+  useEffect(() => {
+    const onMouseDown = (e: MouseEvent) => {
+      if (docContentRef.current && !docContentRef.current.contains(e.target as Node)) {
+        setSelectionPopup(null);
+      }
+    };
+    document.addEventListener("mousedown", onMouseDown);
+    return () => document.removeEventListener("mousedown", onMouseDown);
+  }, []);
+
+  const handleJumpToQuote = (quote: string) => {
+    if (!docContentRef.current) return;
+    const snippet = quote.slice(0, 60).toLowerCase();
+    const walker = document.createTreeWalker(docContentRef.current, NodeFilter.SHOW_TEXT);
+    let node: Node | null = walker.nextNode();
+    while (node) {
+      if (node.textContent?.toLowerCase().includes(snippet)) {
+        const el = node.parentElement;
+        if (el) {
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+          el.classList.add("bg-amber-500/25", "rounded", "transition-colors");
+          window.setTimeout(() => {
+            el.classList.remove("bg-amber-500/25");
+          }, 1800);
+        }
+        return;
+      }
+      node = walker.nextNode();
+    }
+    toast("Highlighted text was edited or moved in a newer version.", "info");
+  };
+
+  const handleUpdateShare = async (patch: {
+    share_enabled?: boolean;
+    share_access?: DocShareAccess;
+    regenerate_token?: boolean;
+  }) => {
+    if (!projectId || !activeDoc) return;
+    try {
+      setSavingShare(true);
+      await api.projects.docs.updateShare(projectId, activeDoc.id, patch);
+      await client.invalidateQueries({ queryKey: ["project-docs", projectId] });
+      toast(
+        patch.regenerate_token
+          ? "Public share link regenerated"
+          : patch.share_enabled === false
+            ? "Public sharing disabled"
+            : "Public share settings updated",
+        "success",
+      );
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not update share settings", "error");
+    } finally {
+      setSavingShare(false);
+    }
+  };
+
+  const handleAddDocComment = async ({ body, quote }: { body: string; quote: string | null }) => {
+    if (!projectId || !activeDoc) return;
+    try {
+      await api.projects.docs.comments.create(projectId, activeDoc.id, { body, quote });
+      await client.invalidateQueries({ queryKey: ["project-doc-comments", projectId, activeDoc.id] });
+      toast("Comment added", "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not add comment", "error");
+      throw err;
+    }
+  };
+
+  const handleToggleResolveComment = async (comment: ProjectDocComment) => {
+    if (!projectId || !activeDoc) return;
+    try {
+      await api.projects.docs.comments.update(projectId, activeDoc.id, comment.id, {
+        resolved: !comment.resolved,
+      });
+      await client.invalidateQueries({ queryKey: ["project-doc-comments", projectId, activeDoc.id] });
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not update comment", "error");
+    }
+  };
+
+  const handleDeleteDocComment = async (comment: ProjectDocComment) => {
+    if (!projectId || !activeDoc) return;
+    try {
+      await api.projects.docs.comments.delete(projectId, activeDoc.id, comment.id);
+      await client.invalidateQueries({ queryKey: ["project-doc-comments", projectId, activeDoc.id] });
+      toast("Comment deleted", "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not delete comment", "error");
+    }
+  };
 
   if (!currentProject) return <ProjectEmptyState />;
   if (docsQuery.isPending) {
@@ -608,6 +753,35 @@ export function ProjectDocsPage() {
                     <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
                     Copy link
                   </Button>
+                  {canEditDocs && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={activeDoc.share_enabled ? "secondary" : "outline"}
+                      onClick={() => setShareOpen(true)}
+                      className="gap-1.5"
+                    >
+                      <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+                      Share
+                      {activeDoc.share_enabled && (
+                        <span
+                          className="h-1.5 w-1.5 rounded-full bg-emerald-500"
+                          aria-label="Public link active"
+                        />
+                      )}
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={showComments ? "secondary" : "outline"}
+                    aria-pressed={showComments}
+                    onClick={() => setShowComments((prev) => !prev)}
+                    className="gap-1.5"
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                    Comments{openCommentsCount > 0 ? ` (${openCommentsCount})` : ""}
+                  </Button>
                   <div className="relative" {...exportDisclosure.container}>
                     <Button
                       type="button"
@@ -798,10 +972,53 @@ export function ProjectDocsPage() {
                   </div>
                 </div>
               ) : (
-                <div className="max-w-none text-foreground">
-                  <Markdown
-                    text={activeDoc.content || "*This page is empty. Click Edit to add content.*"}
-                  />
+                <div
+                  className={cn(
+                    showComments && "grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]",
+                  )}
+                >
+                  <div
+                    ref={docContentRef}
+                    onMouseUp={handleDocSelection}
+                    onKeyUp={handleDocSelection}
+                    className="relative max-w-none text-foreground"
+                  >
+                    {selectionPopup && (
+                      <button
+                        type="button"
+                        style={{ top: selectionPopup.top, left: selectionPopup.left }}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          setSelectedQuote(selectionPopup.text);
+                          setShowComments(true);
+                          setSelectionPopup(null);
+                          window.getSelection()?.removeAllRanges();
+                        }}
+                        className="absolute z-30 inline-flex items-center gap-1.5 rounded-full border border-border bg-foreground px-3 py-1.5 text-xs font-semibold text-background shadow-lg transition-transform hover:scale-105"
+                      >
+                        <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                        Comment on selection
+                      </button>
+                    )}
+                    <Markdown
+                      text={activeDoc.content || "*This page is empty. Click Edit to add content.*"}
+                    />
+                  </div>
+
+                  {showComments && (
+                    <DocCommentsPanel
+                      comments={docComments}
+                      canComment
+                      canModerate={canEditDocs}
+                      currentUserId={user?.id}
+                      selectedQuote={selectedQuote}
+                      onClearSelectedQuote={() => setSelectedQuote(null)}
+                      onAddComment={handleAddDocComment}
+                      onToggleResolve={handleToggleResolveComment}
+                      onDeleteComment={handleDeleteDocComment}
+                      onSelectQuote={handleJumpToQuote}
+                    />
+                  )}
                 </div>
               )}
             </article>
@@ -839,6 +1056,126 @@ export function ProjectDocsPage() {
         cancelText="Cancel"
         variant="destructive"
       />
+
+      {shareOpen && activeDoc && projectId && (
+        <Modal
+          isOpen={shareOpen}
+          onClose={() => !savingShare && setShareOpen(false)}
+          title={`Share "${activeDoc.title}"`}
+          description="Control whether anyone outside your workspace can access this document via a public link."
+          maxWidth="md"
+        >
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-border/75 bg-secondary/25 p-3">
+              <div>
+                <p className="text-sm font-semibold text-foreground">Public link access</p>
+                <p className="text-xs text-muted-foreground">
+                  {activeDoc.share_enabled
+                    ? "Anyone with the link can access this page without signing in."
+                    : "Only workspace members can view this page."}
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant={activeDoc.share_enabled ? "secondary" : "default"}
+                isLoading={savingShare}
+                onClick={() =>
+                  void handleUpdateShare({ share_enabled: !activeDoc.share_enabled })
+                }
+              >
+                {activeDoc.share_enabled ? "Disable" : "Enable"}
+              </Button>
+            </div>
+
+            {activeDoc.share_enabled && activeDoc.share_token && (
+              <>
+                <label className="block space-y-1.5 text-xs font-semibold text-foreground">
+                  <span>Permission level</span>
+                  <SelectBox
+                    fullWidth
+                    aria-label="Public link permission level"
+                    value={activeDoc.share_access ?? "view"}
+                    disabled={savingShare}
+                    onChange={(e) =>
+                      void handleUpdateShare({
+                        share_access: e.target.value as DocShareAccess,
+                      })
+                    }
+                  >
+                    <option value="view">View only — can read the document</option>
+                    <option value="comment">
+                      Can comment — can read, highlight text, and post comments
+                    </option>
+                    <option value="edit">
+                      Can edit — can edit content (tracked in version history) and comment
+                    </option>
+                  </SelectBox>
+                </label>
+
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-semibold text-foreground">Public URL</span>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      readOnly
+                      value={`${window.location.origin}/shared/docs/${activeDoc.share_token}`}
+                      className="h-9 min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 text-xs text-foreground"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="gap-1.5 shrink-0"
+                      onClick={async () => {
+                        const url = `${window.location.origin}/shared/docs/${activeDoc.share_token}`;
+                        if (await copyTextToClipboard(url)) {
+                          toast("Public share link copied", "success");
+                        } else {
+                          toast("Could not copy public link", "error");
+                        }
+                      }}
+                    >
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      Copy
+                    </Button>
+                    <a
+                      href={`/shared/docs/${activeDoc.share_token}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground hover:bg-accent"
+                      title="Open shared link in new tab"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                    </a>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-3">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    isLoading={savingShare}
+                    onClick={() => void handleUpdateShare({ regenerate_token: true })}
+                    className="gap-1.5"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Regenerate link
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => setShareOpen(false)}
+                  >
+                    Done
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        </Modal>
+      )}
 
       {moveOpen && activeDoc && projectId && (
         <Modal

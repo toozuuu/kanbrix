@@ -31,6 +31,18 @@ pub fn routes() -> Router<AppState> {
             axum::routing::post(docs::restore_version),
         )
         .route(
+            "/{project_id}/docs/{doc_id}/share",
+            axum::routing::patch(docs::update_share),
+        )
+        .route(
+            "/{project_id}/docs/{doc_id}/comments",
+            get(docs::list_comments).post(docs::create_comment),
+        )
+        .route(
+            "/{project_id}/docs/{doc_id}/comments/{comment_id}",
+            axum::routing::patch(docs::update_comment).delete(docs::delete_comment),
+        )
+        .route(
             "/{project_id}/workflow",
             get(workflow::read).put(workflow::publish),
         )
@@ -100,6 +112,18 @@ pub fn public_form_routes() -> Router<AppState> {
         .route(
             "/{slug}/submit",
             axum::routing::post(intake::submit_public_form),
+        )
+}
+
+pub fn public_doc_routes() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/{token}",
+            get(docs::get_public_doc).patch(docs::update_public_doc),
+        )
+        .route(
+            "/{token}/comments",
+            axum::routing::post(docs::create_public_comment),
         )
 }
 

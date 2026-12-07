@@ -37,9 +37,9 @@ Kanbrix includes a built-in OAuth 2.1 Authorization Server with **Dynamic Client
 
 ---
 
-## Alternative: External OAuth (Auth0)
+## Alternative: External OAuth (Auth0 or Keycloak)
 
-If your organization prefers an external identity provider with static subject-to-PAT bindings instead of Kanbrix's built-in OAuth server, follow the Auth0 steps below (replace `YOUR_TENANT` with your Auth0 tenant).
+If your organization prefers an external identity provider with static subject-to-PAT bindings instead of Kanbrix's built-in OAuth server, follow the Auth0 steps below (replace `YOUR_TENANT` with your Auth0 tenant) or see [KEYCLOAK.md](KEYCLOAK.md#4-mcp-server-oauth-via-keycloak) for Keycloak.
 
 ## Which path for which assistant
 

@@ -15,28 +15,27 @@ const stableVersion = "1.2.0";
 const dockerQuickstart = `git clone https://github.com/toozuuu/kanbrix.git\ncd kanbrix\ndocker compose up --build --wait`;
 
 export const LANDING_DESCRIPTION =
-  "Self-host Kanbrix, an open-source Jira alternative with Kanban and Scrum boards, project docs, built-in time tracking, and an MCP connector.";
+  "Self-host Kanbrix, an open-source Jira alternative with multi-board Kanban and Scrum, public shared docs with highlight comments, a built-in AI Bot, Keycloak SSO, and an MCP connector.";
 
 export const LANDING_FEATURES = [
   {
     icon: FileText,
-    title: "Project docs and @mentions",
-    body: "Write release notes, architecture decisions, and handoffs in the same project as your issues.",
+    title: "Project docs, public sharing & comments",
+    body: "Write release notes, specs, and handoffs in the same project—and share them externally with full control.",
     details: [
-      "Share documents with a direct link and revisit earlier versions.",
-      "Mention a teammate in a doc, issue description, or comment. The notification opens the exact item.",
-      "Embed dark-mode aware Mermaid diagrams in Markdown docs with a mermaid fenced code block.",
+      "Share any doc via a public link with View only, Can comment, or Can edit access—no account required for guests.",
+      "Highlight any section of a document to post inline quoted comments, and track every member or guest edit in version history.",
+      "Mention teammates with @mentions and embed dark-mode aware Mermaid diagrams in Markdown docs.",
     ],
   },
   {
     icon: Terminal,
-    title: "Development tools and MCP",
-    body: "Connect coding assistants directly to your board and track time right from the ticket.",
+    title: "Built-in AI Bot, dev tools & MCP",
+    body: "Use a workspace AI Bot directly on tickets, connect coding assistants via MCP, and track time in one place.",
     details: [
-      "Copy formatted Markdown ticket context for AI agents or Git commands for a branch and commit.",
+      "Configure OpenAI, Grok (xAI), OpenRouter, or any OpenAI-compatible endpoint to summarize, triage, and auto-reply to @bot comments.",
       "Connect ChatGPT, Claude, Cursor, Copilot, or Claude Code via OAuth 2.1 or stdio MCP with tools, resources, and prompts.",
-      "Run a built-in timer and review logged time alongside estimates and story points.",
-      "Inspect the ticket’s automation history for recent events and their outcomes.",
+      "Copy formatted Markdown ticket context for AI agents, run a built-in timer, and inspect automation history.",
     ],
     guide: {
       href: "https://github.com/toozuuu/kanbrix/blob/main/docs/MCP.md",
@@ -45,8 +44,8 @@ export const LANDING_FEATURES = [
   },
   {
     icon: Columns3,
-    title: "Board, List, Timeline & Calendar",
-    body: "Start with a Kanban or Scrum template, customize columns and WIP limits, and switch views with keys 1–5.",
+    title: "Multi-board, Releases & Calendar",
+    body: "Run multiple boards per project with per-board Dashboards, Jira-style Releases, multiple assignees, flags, and keys 1–5.",
   },
   {
     icon: ClipboardList,
@@ -56,12 +55,12 @@ export const LANDING_FEATURES = [
   {
     icon: SlidersHorizontal,
     title: "JQL filters, forms & export",
-    body: "Filter with OR clauses, story-point ranges, and saved views; customize issue forms; export to CSV or JSON.",
+    body: "Filter with OR clauses, multi-assignee tokens, and saved quick filters; customize issue forms; export to CSV or JSON.",
   },
   {
     icon: Server,
-    title: "Self-hosted with Docker",
-    body: "Run Kanbrix on your own infrastructure with Docker Compose, a single Rust API binary, PostgreSQL, and S3 or local storage.",
+    title: "Self-hosted Docker & Keycloak SSO",
+    body: "Deploy with Docker Compose, a single Rust binary, PostgreSQL, and optional Keycloak OIDC SSO with Single Logout and role sync.",
   },
 ];
 
@@ -72,24 +71,24 @@ export const LANDING_FAQS = [
       "Yes. Kanbrix is open-source issue tracking and project management software you can self-host for personal and non-commercial use on your own servers or Docker.",
   },
   {
-    question: "How do teams self-host Kanbrix?",
+    question: "Can external users view, comment on, or edit shared docs without an account?",
     answer:
-      "Deploy Kanbrix with Docker Compose or run the Rust API binary with PostgreSQL and the React frontend behind Caddy or Nginx.",
+      "Yes. Toggle public sharing on any project doc and choose View only, Can comment, or Can edit. External users can highlight text to add section comments, and every external edit is saved to version history with their name so your team can review or restore earlier versions.",
   },
   {
-    question: "Does Kanbrix support Kanban boards, sprints, and custom workflows?",
+    question: "Does Kanbrix support Keycloak SSO and built-in AI?",
     answer:
-      "Yes. Start with a Kanban or Scrum template and customize your columns, WIP limits, and transitions. Use the backlog, sprint planning, Calendar, Timeline, and reports to track delivery.",
+      "Yes. Run the included Keycloak Docker overlay for OIDC SSO with Single Logout and optional workspace role sync while keeping local login intact, and connect OpenAI, Grok (xAI), OpenRouter, or custom endpoints for the built-in AI Bot.",
   },
   {
-    question: "Where can I mention teammates?",
+    question: "Does Kanbrix support multi-board projects, sprints, and releases?",
     answer:
-      "Type @ in a ticket description, comment, or project doc to mention a teammate. They get an in-app notification that opens the corresponding ticket, comment, or document.",
+      "Yes. Create multiple boards per project with per-board Dashboards, customize columns and WIP limits, assign multiple teammates per ticket, and bundle completed work with the Jira-style board Release modal.",
   },
   {
     question: "Which coding assistants can connect through MCP?",
     answer:
-      "The built-in Model Context Protocol (MCP) connector works with ChatGPT, Claude, Cursor, GitHub Copilot Chat in VS Code, and Claude Code over local stdio or remote HTTPS with OAuth 2.1.",
+      "The built-in Model Context Protocol (MCP) connector works with ChatGPT, Claude, Cursor, GitHub Copilot Chat in VS Code, and Claude Code over local stdio or remote HTTPS with OAuth 2.1 (native, Auth0, or Keycloak).",
   },
   {
     question: "Can I track time without a separate app?",
@@ -101,8 +100,8 @@ export const LANDING_FAQS = [
 const ARCHITECTURE_SPECS = [
   { label: "Backend", value: "Rust + Axum single binary" },
   { label: "Database", value: "PostgreSQL + SQLx migrations" },
-  { label: "Live sync", value: "WebSockets + LISTEN/NOTIFY" },
-  { label: "AI connector", value: "MCP over stdio & OAuth 2.1" },
+  { label: "Identity", value: "Keycloak OIDC SSO + 2FA" },
+  { label: "AI & MCP", value: "Built-in AI Bot + OAuth 2.1 MCP" },
 ];
 
 const useBoardLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -268,9 +267,9 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
               </a>
             </div>
             <div className="launch-proof" aria-label="Key capabilities">
-              <span>Kanban, Scrum, Timeline &amp; Calendar</span>
-              <span>Jira, GitHub &amp; Linear import</span>
-              <span>OAuth 2.1 MCP server included</span>
+              <span>Multi-board Kanban, Scrum &amp; Releases</span>
+              <span>Public shared docs &amp; highlight comments</span>
+              <span>Built-in AI Bot, Keycloak SSO &amp; MCP</span>
             </div>
           </div>
 

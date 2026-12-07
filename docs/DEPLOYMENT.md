@@ -217,7 +217,7 @@ For an existing local Docker stack, stop the API with `docker compose stop api` 
 
 **Native SaaS HTTPS OAuth 2.1 + DCR (Recommended — ChatGPT, Claude, Cursor, and remote MCP clients):** Kanbrix includes a built-in OAuth 2.1 authorization server (no Auth0 or static bindings file required). Copy [`.env.mcp.example`](../.env.mcp.example) to `.env.mcp`, run `docker compose --env-file .env.mcp -f docker-compose.mcp.yml up -d --build --wait`, and route `/mcp*` and `/.well-known/oauth-protected-resource*` on your public board host to `127.0.0.1:8081`. Follow [MCP-OAUTH-HTTPS.md](MCP-OAUTH-HTTPS.md) and [deploy/caddy-board-with-mcp.caddyfile.example](../deploy/caddy-board-with-mcp.caddyfile.example).
 
-**Alternative external OAuth (Auth0):** Use [`.env.mcp-oauth.example`](../.env.mcp-oauth.example), `docker-compose.mcp-oauth.yml`, and `./deploy/install-mcp-oauth.sh` if you prefer an external IdP with static subject-to-PAT bindings.
+**Alternative external OAuth (Auth0 or Keycloak):** Use [`.env.mcp-oauth.example`](../.env.mcp-oauth.example), `docker-compose.mcp-oauth.yml`, and `./deploy/install-mcp-oauth.sh` if you prefer an external IdP with static subject-to-PAT bindings. For Keycloak SSO (including local `docker-compose.keycloak.yml`, Single Logout, role sync, and MCP OAuth), see [KEYCLOAK.md](KEYCLOAK.md).
 
 **Cursor / Copilot / Claude Code (stdio):** build the [MCP connector image](MCP.md#deploy-the-connector-with-docker) on a Docker host that can reach your Kanbrix site. MCP clients can start it over SSH using standard input and output, without opening another MCP port on the Kanbrix server.
 

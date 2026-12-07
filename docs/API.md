@@ -44,7 +44,12 @@ Authenticates a user and sets session cookie.
 ```
 
 ### POST /api/v1/auth/logout
-Revokes the current session and clears the session cookie.
+Revokes the current session and clears the session cookie. For OIDC/Keycloak sessions with `OIDC_SINGLE_LOGOUT=true`, returns `200 OK` with `{ "redirect_url": "..." }` pointing to the provider's `end_session_endpoint`; local password sessions return `204 No Content`.
+
+### OIDC SSO (Keycloak / Generic OIDC)
+- `GET /api/v1/auth/oidc/config` — Returns `{ enabled, provider_name, local_login_enabled }`.
+- `GET /api/v1/auth/oidc/start` — Initiates Authorization Code + PKCE (`S256`) sign-in.
+- `GET /api/v1/auth/oidc/callback` — Exchanges code, verifies ID token JWKS/nonce/issuer, optionally syncs workspace role (`OIDC_ROLE_SYNC_WORKSPACE_SLUG`), and starts a session.
 
 ### GET /api/v1/auth/me
 Returns current authenticated user details.
@@ -239,3 +244,33 @@ Returns public bot availability (`enabled`, `bot_name`, `bot_handle`, `provider`
 
 ### POST /api/v1/workspaces/{workspace_id}/ai-bot/issues/{issue_id}/assist
 Runs an AI Bot action (`summarize`, `triage`, `suggest_reply`, or `ask`) against a ticket's context and optionally posts the response as a comment (`post_comment: true`).
+
+---
+
+## Project Docs, Public Sharing & Inline Comments
+
+### GET/POST /api/v1/projects/{project_id}/docs
+Lists or creates project documentation pages (returns `share_enabled`, `share_token`, `share_access`, and author metadata).
+
+### PATCH/DELETE /api/v1/projects/{project_id}/docs/{doc_id}
+Updates a doc (recording a new snapshot in `project_doc_versions`) or deletes it.
+
+### GET /api/v1/projects/{project_id}/docs/{doc_id}/versions
+Lists all saved document revisions, including both registered workspace member edits and external guest edits.
+
+### POST /api/v1/projects/{project_id}/docs/{doc_id}/versions/{version_id}/restore
+Restores a previous document revision and appends a new version entry.
+
+### PATCH /api/v1/projects/{project_id}/docs/{doc_id}/share
+Manages public link settings (`share_enabled`: boolean, `share_access`: `"view"` | `"comment"` | `"edit"`, `regenerate_token`: boolean).
+
+### GET/POST /api/v1/projects/{project_id}/docs/{doc_id}/comments
+Lists or creates inline/highlighted section comments (`body`, optional `quote`).
+
+### PATCH/DELETE /api/v1/projects/{project_id}/docs/{doc_id}/comments/{comment_id}
+Resolves/reopens a comment (`resolved`), edits own comment text, or deletes a comment.
+
+### Public Shared Doc Endpoints (Unauthenticated)
+- `GET /api/v1/public/docs/{token}` — Fetches a publicly shared doc, its comments, and its revision history list.
+- `PATCH /api/v1/public/docs/{token}` — Updates title/content when `share_access = "edit"` (requires `author_name`) and automatically records a version snapshot in `project_doc_versions`.
+- `POST /api/v1/public/docs/{token}/comments` — Posts a general or highlighted-section (`quote`) comment when `share_access` is `"comment"` or `"edit"` (requires `author_name`).

@@ -15,11 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Jira-Style Board Releases**: One-click **Release** modal on the board to bundle completed Done issues into a version, a dedicated **Releases** view tab, and a board Release filter.
 - **Ticket Flags & Custom Quick Filters**: Add/remove impediment flags with optional reasons on tickets and manage custom quick filters per project.
 - **Linked Issue Autocomplete**: Live ticket suggestions when linking related issues.
+- **Keycloak SSO & Identity Stack**: Added a one-command Keycloak Docker overlay (`docker-compose.keycloak.yml`) with a pre-configured `kanbrix` realm (`deploy/keycloak/kanbrix-realm.json`), `OIDC_INTERNAL_URL` back-channel support, RP-Initiated Single Logout (`OIDC_SINGLE_LOGOUT`), optional Keycloak role/group-to-workspace-role sync (`OIDC_ROLE_SYNC_WORKSPACE_SLUG`), optional `AUTH_ALLOW_LOCAL_LOGIN` toggle (keeping email/password login and registration enabled by default), MCP OAuth Keycloak configuration, and a full setup guide (`docs/KEYCLOAK.md`).
+- **Public Shared Docs & Highlight-to-Comment**: Share any project doc publicly at `/shared/docs/:token` with per-doc access control (**View only**, **Can comment**, or **Can edit**) and revocable/regeneratable links; external edits automatically record version history snapshots attributed to the guest's name (restorable by workspace members), and both guests and members can highlight any section of a document to post inline quoted comments.
 
 ### Changed
 
 - Promoted all packages (`kanbrix-api`, `kanbrix-web`, `kanbrix-mcp-server`, `@kanbrix/api-contract`) and the landing page stable version to `1.2.0`.
-- Redesigned the ticket modal header to a compact Jira-style breadcrumb and action bar, aligned typography across the app with Jira's Atlassian Design System scale, and improved board search debouncing, avatar sizing, mobile close buttons, and dropdown spacing.
+- Redesigned the ticket modal header to a compact Jira-style breadcrumb and action bar, aligned typography across the app with Jira's Atlassian Design System scale, eliminated horizontal viewport overflow across Settings and workspace pages, and improved board search debouncing, avatar sizing, mobile close buttons, and dropdown spacing.
 
 ## [1.1.0] - 2026-12-03
 
