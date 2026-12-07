@@ -103,6 +103,115 @@ export const api = {
           method: "DELETE",
         }),
     },
+    sla: {
+      list: (projectId: string) =>
+        request<
+          Array<{
+            id: string;
+            project_id: string;
+            priority: string;
+            first_response_minutes: number;
+            resolution_minutes: number;
+            enabled: boolean;
+            updated_at: string;
+          }>
+        >(`/projects/${projectId}/sla`),
+      save: (
+        projectId: string,
+        policies: Array<{
+          priority: string;
+          first_response_minutes: number;
+          resolution_minutes: number;
+          enabled: boolean;
+        }>,
+      ) =>
+        request<
+          Array<{
+            id: string;
+            project_id: string;
+            priority: string;
+            first_response_minutes: number;
+            resolution_minutes: number;
+            enabled: boolean;
+            updated_at: string;
+          }>
+        >(`/projects/${projectId}/sla`, {
+          method: "PUT",
+          body: JSON.stringify({ policies }),
+        }),
+      summary: (projectId: string) =>
+        request<{
+          total_tracked: number;
+          on_track: number;
+          at_risk: number;
+          breached: number;
+          compliance_percent: number;
+          items: Array<{
+            issue_id: string;
+            identifier: string;
+            title: string;
+            priority: string;
+            target_minutes: number;
+            elapsed_minutes: number;
+            remaining_minutes: number;
+            state: "on_track" | "at_risk" | "breached";
+          }>;
+        }>(`/projects/${projectId}/sla/summary`),
+    },
+    recurring: {
+      list: (projectId: string) =>
+        request<
+          Array<{
+            id: string;
+            project_id: string;
+            status_id: string;
+            title: string;
+            description?: string | null;
+            issue_type: string;
+            priority: string;
+            assignee_id?: string | null;
+            cadence: "daily" | "weekly" | "monthly";
+            next_run_at: string;
+            last_run_at?: string | null;
+            enabled: boolean;
+            created_at: string;
+          }>
+        >(`/projects/${projectId}/recurring`),
+      create: (
+        projectId: string,
+        body: {
+          title: string;
+          description?: string;
+          issue_type?: string;
+          priority?: string;
+          status_id: string;
+          assignee_id?: string;
+          cadence: "daily" | "weekly" | "monthly";
+        },
+      ) =>
+        request<{ id: string }>(`/projects/${projectId}/recurring`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      update: (
+        projectId: string,
+        ruleId: string,
+        body: { enabled?: boolean; cadence?: "daily" | "weekly" | "monthly"; title?: string },
+      ) =>
+        request<{ id: string }>(`/projects/${projectId}/recurring/${ruleId}`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+      delete: (projectId: string, ruleId: string) =>
+        request<void>(`/projects/${projectId}/recurring/${ruleId}`, {
+          method: "DELETE",
+        }),
+      runNow: (projectId: string, ruleId: string) =>
+        request<{ issue_id: string; identifier: string; next_run_at: string }>(
+          `/projects/${projectId}/recurring/${ruleId}/run`,
+          { method: "POST" },
+        ),
+    },
     filters: {
       list: (projectId: string) =>
         request<import("../types").SavedFilter[]>(`/projects/${projectId}/filters`),
@@ -783,6 +892,44 @@ export const api = {
           body: JSON.stringify(body),
         },
       ),
+  },
+
+  portfolio: {
+    get: (workspaceId: string) =>
+      request<{
+        total_projects: number;
+        total_open: number;
+        total_in_progress: number;
+        total_done: number;
+        total_overdue: number;
+        projects: Array<{
+          project_id: string;
+          project_key: string;
+          name: string;
+          is_private: boolean;
+          total_issues: number;
+          todo_issues: number;
+          in_progress_issues: number;
+          done_issues: number;
+          overdue_issues: number;
+        }>;
+        workload: Array<{
+          user_id?: string | null;
+          name: string;
+          open_issues: number;
+          overdue_issues: number;
+        }>;
+        upcoming_releases: Array<{
+          id: string;
+          project_id: string;
+          project_key: string;
+          project_name: string;
+          name: string;
+          status: string;
+          release_date?: string | null;
+          issue_count: number;
+        }>;
+      }>(`/workspaces/${workspaceId}/portfolio`),
   },
 
   systemBackups: systemBackupsApi,

@@ -4,7 +4,7 @@ import { useWorkflow } from "../../context/useWorkflow";
 import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import {
-  LayoutDashboard, Kanban, ListTodo, FolderKanban, Users, Settings, LogOut, UserCheck,
+  LayoutDashboard, Kanban, ListTodo, FolderKanban, Users, Settings, LogOut, UserCheck, Briefcase,
   Moon, Sun, Laptop, PanelLeftClose, PanelLeftOpen, Layers3, FileText,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
@@ -24,6 +24,7 @@ const groups = [
   ] },
   { label: "Workspace", items: [
     { label: "My Work", href: "/my-work", icon: UserCheck },
+    { label: "Portfolio", href: "/portfolio", icon: Briefcase },
     { label: "Projects", href: "/projects", icon: FolderKanban },
     { label: "Team members", href: "/members", icon: Users },
     { label: "Settings", href: "/settings", icon: Settings },

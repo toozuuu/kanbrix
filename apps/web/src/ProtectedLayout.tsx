@@ -20,6 +20,7 @@ const KanbanPage = lazy(() => import("./pages/KanbanPage").then(m => ({ default:
 const BacklogPage = lazy(() => import("./pages/BacklogPage").then(m => ({ default: m.BacklogPage })));
 const ProjectDocsPage = lazy(() => import("./pages/ProjectDocsPage").then(m => ({ default: m.ProjectDocsPage })));
 const ProjectsPage = lazy(() => import("./pages/ProjectsPage").then(m => ({ default: m.ProjectsPage })));
+const PortfolioPage = lazy(() => import("./pages/PortfolioPage").then(m => ({ default: m.PortfolioPage })));
 const MembersPage = lazy(() => import("./pages/MembersPage").then(m => ({ default: m.MembersPage })));
 const SettingsPage = lazy(() => import("./pages/SettingsPage").then(m => ({ default: m.SettingsPage })));
 const CommandPalette = lazy(() => import("./components/layout/CommandPalette").then(m => ({ default: m.CommandPalette })));
@@ -319,6 +320,7 @@ export default function ProtectedLayout() {
                     </div>
               } />
               <Route path="/my-work" element={<MyWorkPage onSelectIssue={openIssueDetails} />} />
+              <Route path="/portfolio" element={<PortfolioPage />} />
               <Route path="/members" element={<MembersPage />} />
               <Route path="/settings" element={<SettingsPage onOpenMcpConnect={() => setIsMcpConnectOpen(true)} />} />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />

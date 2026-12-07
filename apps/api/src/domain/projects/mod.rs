@@ -4,8 +4,10 @@ pub mod docs;
 pub mod dto;
 pub mod handlers;
 pub mod intake;
+pub mod recurring;
 pub mod releases;
 pub mod roadmap;
+pub mod sla;
 pub mod templates;
 pub mod workflow;
 
@@ -86,6 +88,23 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/{project_id}/members/{user_id}",
             axum::routing::delete(handlers::remove_project_member),
+        )
+        .route(
+            "/{project_id}/sla",
+            get(sla::list_policies).put(sla::save_policies),
+        )
+        .route("/{project_id}/sla/summary", get(sla::summary))
+        .route(
+            "/{project_id}/recurring",
+            get(recurring::list_rules).post(recurring::create_rule),
+        )
+        .route(
+            "/{project_id}/recurring/{rule_id}",
+            axum::routing::patch(recurring::update_rule).delete(recurring::delete_rule),
+        )
+        .route(
+            "/{project_id}/recurring/{rule_id}/run",
+            axum::routing::post(recurring::run_now),
         )
         .route(
             "/{project_id}/templates",

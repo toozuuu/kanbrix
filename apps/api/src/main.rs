@@ -51,6 +51,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     tokio::spawn(domain::workspaces::integrations::run(pool.clone()));
     tokio::spawn(domain::workspaces::automations::run(pool.clone()));
+    tokio::spawn(domain::projects::recurring::run(pool.clone()));
     tokio::spawn(domain::system::backup::run(
         pool.clone(),
         config.database_url.clone(),

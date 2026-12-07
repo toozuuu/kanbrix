@@ -14,7 +14,7 @@ import { useToast } from "../components/ui/Toast";
 import { useCalendar } from "./PersonalSettings";
 import { ConfirmModal } from "../components/ui/ConfirmModal";
 import { ManageBoardsModal } from "../components/kanban/ManageBoardsModal";
-import { Plus, Layers, ArrowRight, Pencil, Trash2, Workflow, LayoutGrid, Compass, Copy, ExternalLink, Lock, Users } from "lucide-react";
+import { Plus, Layers, ArrowRight, Pencil, Trash2, Workflow, LayoutGrid, Compass, Copy, ExternalLink, Lock, Users, ShieldAlert, Repeat, Play } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import type { Project, ProjectRoadmapSettings, WorkspaceMember } from "../types";
 import { copyTextToClipboard } from "../lib/utils";
@@ -58,6 +58,145 @@ export function ProjectsPage() {
   const [workspaceMembers, setWorkspaceMembers] = useState<WorkspaceMember[]>([]);
   const [membersLoading, setMembersLoading] = useState(false);
   const [membersBusyId, setMembersBusyId] = useState<string | null>(null);
+  const [slaProject, setSlaProject] = useState<Project | null>(null);
+  const [slaRows, setSlaRows] = useState<
+    Array<{
+      priority: string;
+      first_response_minutes: number;
+      resolution_minutes: number;
+      enabled: boolean;
+    }>
+  >([]);
+  const [slaCompliance, setSlaCompliance] = useState<{
+    total_tracked: number;
+    breached: number;
+    at_risk: number;
+    compliance_percent: number;
+  } | null>(null);
+  const [slaLoading, setSlaLoading] = useState(false);
+  const [slaSaving, setSlaSaving] = useState(false);
+  const [recurringProject, setRecurringProject] = useState<Project | null>(null);
+  const [recurringRules, setRecurringRules] = useState<
+    Array<{
+      id: string;
+      title: string;
+      priority: string;
+      cadence: "daily" | "weekly" | "monthly";
+      next_run_at: string;
+      enabled: boolean;
+    }>
+  >([]);
+  const [recurringLoading, setRecurringLoading] = useState(false);
+  const [recurringTitle, setRecurringTitle] = useState("");
+  const [recurringCadence, setRecurringCadence] = useState<"daily" | "weekly" | "monthly">("weekly");
+  const [recurringPriority, setRecurringPriority] = useState("Medium");
+  const [recurringBusy, setRecurringBusy] = useState(false);
+
+  const openSlaModal = async (proj: Project) => {
+    setSlaProject(proj);
+    setSlaLoading(true);
+    try {
+      const [policies, sum] = await Promise.all([
+        api.projects.sla.list(proj.id),
+        api.projects.sla.summary(proj.id),
+      ]);
+      const defaults = [
+        { priority: "Urgent", first_response_minutes: 60, resolution_minutes: 240, enabled: false },
+        { priority: "High", first_response_minutes: 240, resolution_minutes: 1440, enabled: false },
+        { priority: "Medium", first_response_minutes: 480, resolution_minutes: 4320, enabled: false },
+        { priority: "Low", first_response_minutes: 1440, resolution_minutes: 10080, enabled: false },
+      ];
+      setSlaRows(
+        defaults.map((d) => {
+          const existing = policies.find((p) => p.priority === d.priority);
+          return existing
+            ? {
+                priority: existing.priority,
+                first_response_minutes: existing.first_response_minutes,
+                resolution_minutes: existing.resolution_minutes,
+                enabled: existing.enabled,
+              }
+            : d;
+        }),
+      );
+      setSlaCompliance({
+        total_tracked: sum.total_tracked,
+        breached: sum.breached,
+        at_risk: sum.at_risk,
+        compliance_percent: sum.compliance_percent,
+      });
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not load SLA policies", "error");
+      setSlaProject(null);
+    } finally {
+      setSlaLoading(false);
+    }
+  };
+
+  const handleSaveSla = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!slaProject || slaSaving) return;
+    setSlaSaving(true);
+    try {
+      await api.projects.sla.save(slaProject.id, slaRows);
+      const sum = await api.projects.sla.summary(slaProject.id);
+      setSlaCompliance({
+        total_tracked: sum.total_tracked,
+        breached: sum.breached,
+        at_risk: sum.at_risk,
+        compliance_percent: sum.compliance_percent,
+      });
+      toast("SLA policies saved", "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not save SLA policies", "error");
+    } finally {
+      setSlaSaving(false);
+    }
+  };
+
+  const openRecurringModal = async (proj: Project) => {
+    setRecurringProject(proj);
+    setRecurringLoading(true);
+    try {
+      const rules = await api.projects.recurring.list(proj.id);
+      setRecurringRules(rules);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not load recurring rules", "error");
+      setRecurringProject(null);
+    } finally {
+      setRecurringLoading(false);
+    }
+  };
+
+  const handleCreateRecurring = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!recurringProject || !recurringTitle.trim() || recurringBusy) return;
+    setRecurringBusy(true);
+    try {
+      const fullProj = await api.projects.get(recurringProject.id);
+      const statusId =
+        fullProj.statuses?.find((s) => s.category === "Todo" || s.category === "Backlog")?.id ??
+        fullProj.statuses?.[0]?.id;
+      if (!statusId) {
+        toast("Project has no workflow statuses", "error");
+        return;
+      }
+      await api.projects.recurring.create(recurringProject.id, {
+        title: recurringTitle.trim(),
+        cadence: recurringCadence,
+        priority: recurringPriority,
+        status_id: statusId,
+      });
+      const rules = await api.projects.recurring.list(recurringProject.id);
+      setRecurringRules(rules);
+      setRecurringTitle("");
+      toast("Recurring issue scheduled", "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not create recurring issue", "error");
+    } finally {
+      setRecurringBusy(false);
+    }
+  };
 
   const openMembersModal = async (proj: Project) => {
     if (!currentWorkspace) return;
@@ -334,6 +473,24 @@ export function ProjectsPage() {
                     <div className="relative z-10 flex items-center gap-1">
                       <button
                         type="button"
+                        aria-label={`Manage SLA policies for ${proj.name}`}
+                        title="SLA policies"
+                        onClick={() => void openSlaModal(proj)}
+                        className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+                      >
+                        <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Manage recurring issues for ${proj.name}`}
+                        title="Recurring issues"
+                        onClick={() => void openRecurringModal(proj)}
+                        className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+                      >
+                        <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
                         aria-label={`Manage members for ${proj.name}`}
                         title="Project members"
                         onClick={() => void openMembersModal(proj)}
@@ -541,6 +698,225 @@ export function ProjectsPage() {
         confirmText="Delete Project"
         isLoading={isLoading}
       />
+
+      {slaProject && (
+        <Modal
+          isOpen={true}
+          onClose={() => !slaSaving && setSlaProject(null)}
+          title={`SLA Policies · ${slaProject.name}`}
+          description="Set response and resolution SLA targets (in minutes) per priority."
+          maxWidth="lg"
+        >
+          {slaLoading ? (
+            <ProjectSpinner size="sm" message="Loading SLA policies…" />
+          ) : (
+            <form onSubmit={handleSaveSla} className="space-y-4">
+              {slaCompliance && (
+                <div className="grid grid-cols-3 gap-2 rounded-lg border border-border bg-secondary/25 p-3 text-center text-xs">
+                  <div>
+                    <p className="text-muted-foreground">Compliance</p>
+                    <p className="text-base font-bold text-foreground">
+                      {slaCompliance.compliance_percent}%
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">At Risk</p>
+                    <p className="text-base font-bold text-amber-600 dark:text-amber-400">
+                      {slaCompliance.at_risk}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Breached</p>
+                    <p className="text-base font-bold text-destructive">
+                      {slaCompliance.breached}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                {slaRows.map((row, idx) => (
+                  <div
+                    key={row.priority}
+                    className="grid grid-cols-[5.5rem_1fr_1fr_auto] items-center gap-2 rounded-lg border border-border/70 bg-card p-2.5 text-xs"
+                  >
+                    <span className="font-semibold text-foreground">{row.priority}</span>
+                    <input
+                      type="number"
+                      min={5}
+                      aria-label={`${row.priority} first response minutes`}
+                      value={row.first_response_minutes}
+                      onChange={(e) => {
+                        const val = Math.max(5, Number(e.target.value) || 60);
+                        setSlaRows((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, first_response_minutes: val } : r)),
+                        );
+                      }}
+                      className="h-8 rounded border border-border bg-background px-2 text-xs"
+                      title="First response (minutes)"
+                    />
+                    <input
+                      type="number"
+                      min={5}
+                      aria-label={`${row.priority} resolution minutes`}
+                      value={row.resolution_minutes}
+                      onChange={(e) => {
+                        const val = Math.max(5, Number(e.target.value) || 240);
+                        setSlaRows((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, resolution_minutes: val } : r)),
+                        );
+                      }}
+                      className="h-8 rounded border border-border bg-background px-2 text-xs"
+                      title="Resolution target (minutes)"
+                    />
+                    <input
+                      type="checkbox"
+                      aria-label={`Enable ${row.priority} SLA`}
+                      checked={row.enabled}
+                      onChange={(e) =>
+                        setSlaRows((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, enabled: e.target.checked } : r)),
+                        )
+                      }
+                    />
+                  </div>
+                ))}
+                <p className="text-[11px] text-muted-foreground">
+                  Columns: Priority · First response (min) · Resolution (min) · Enabled
+                </p>
+              </div>
+
+              <div className="flex justify-end gap-2 border-t border-border/60 pt-3">
+                <Button type="button" variant="outline" size="sm" onClick={() => setSlaProject(null)}>
+                  Close
+                </Button>
+                <Button type="submit" size="sm" isLoading={slaSaving}>
+                  Save SLA policies
+                </Button>
+              </div>
+            </form>
+          )}
+        </Modal>
+      )}
+
+      {recurringProject && (
+        <Modal
+          isOpen={true}
+          onClose={() => !recurringBusy && setRecurringProject(null)}
+          title={`Recurring Issues · ${recurringProject.name}`}
+          description="Automatically create repeating tickets on a daily, weekly, or monthly schedule."
+          maxWidth="lg"
+        >
+          {recurringLoading ? (
+            <ProjectSpinner size="sm" message="Loading recurring rules…" />
+          ) : (
+            <div className="space-y-4">
+              <form onSubmit={handleCreateRecurring} className="grid gap-2 sm:grid-cols-[1fr_7rem_7rem_auto]">
+                <Input
+                  placeholder="e.g. Weekly dependency & security audit"
+                  value={recurringTitle}
+                  onChange={(e) => setRecurringTitle(e.target.value)}
+                  required
+                />
+                <SelectBox
+                  aria-label="Cadence"
+                  value={recurringCadence}
+                  onChange={(e) =>
+                    setRecurringCadence(e.target.value as "daily" | "weekly" | "monthly")
+                  }
+                >
+                  <option value="daily">Daily</option>
+                  <option value="weekly">Weekly</option>
+                  <option value="monthly">Monthly</option>
+                </SelectBox>
+                <SelectBox
+                  aria-label="Priority"
+                  value={recurringPriority}
+                  onChange={(e) => setRecurringPriority(e.target.value)}
+                >
+                  <option value="Low">Low</option>
+                  <option value="Medium">Medium</option>
+                  <option value="High">High</option>
+                  <option value="Urgent">Urgent</option>
+                </SelectBox>
+                <Button type="submit" size="sm" isLoading={recurringBusy}>
+                  Add
+                </Button>
+              </form>
+
+              {recurringRules.length === 0 ? (
+                <p className="py-6 text-center text-xs text-muted-foreground">
+                  No recurring issue schedules yet.
+                </p>
+              ) : (
+                <ul className="space-y-2 text-xs">
+                  {recurringRules.map((rule) => (
+                    <li
+                      key={rule.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-card px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-foreground">{rule.title}</p>
+                        <p className="text-[11px] text-muted-foreground">
+                          <span className="capitalize">{rule.cadence}</span> · {rule.priority} · Next:{" "}
+                          {formatDate(rule.next_run_at)}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={recurringBusy}
+                          onClick={async () => {
+                            try {
+                              setRecurringBusy(true);
+                              const res = await api.projects.recurring.runNow(
+                                recurringProject.id,
+                                rule.id,
+                              );
+                              const refreshed = await api.projects.recurring.list(recurringProject.id);
+                              setRecurringRules(refreshed);
+                              toast(`Created ${res.identifier}`, "success");
+                            } catch (err) {
+                              toast(err instanceof Error ? err.message : "Could not run rule", "error");
+                            } finally {
+                              setRecurringBusy(false);
+                            }
+                          }}
+                          className="gap-1"
+                        >
+                          <Play className="h-3 w-3" aria-hidden="true" />
+                          Run now
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          disabled={recurringBusy}
+                          onClick={async () => {
+                            try {
+                              setRecurringBusy(true);
+                              await api.projects.recurring.delete(recurringProject.id, rule.id);
+                              setRecurringRules((prev) => prev.filter((r) => r.id !== rule.id));
+                              toast("Recurring rule removed", "success");
+                            } finally {
+                              setRecurringBusy(false);
+                            }
+                          }}
+                          className="text-destructive hover:bg-destructive/10"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </Modal>
+      )}
 
       {membersProject && (
         <Modal

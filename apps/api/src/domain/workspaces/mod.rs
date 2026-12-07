@@ -7,6 +7,7 @@ pub mod email;
 pub mod handlers;
 pub mod integrations;
 pub mod my_work;
+pub mod portfolio;
 pub mod search;
 pub mod sync;
 pub mod webhooks;
@@ -111,6 +112,7 @@ pub fn routes() -> Router<AppState> {
             "/{workspace_id}/ai-bot/draft-release-notes",
             post(ai_bot::draft_release_notes),
         )
+        .route("/{workspace_id}/portfolio", get(portfolio::get_portfolio))
         .route(
             "/{workspace_id}/configuration/preview",
             post(configuration::preview),
