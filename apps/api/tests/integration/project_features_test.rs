@@ -35,7 +35,7 @@ async fn project_detail_and_extended_endpoints_return_ok() {
         &app,
         &owner.token,
         Method::GET,
-        &format!("/api/v1/projects/{project_id}/sla/policies"),
+        &format!("/api/v1/projects/{project_id}/sla"),
         Value::Null,
         StatusCode::OK,
     )
@@ -57,7 +57,7 @@ async fn project_detail_and_extended_endpoints_return_ok() {
         &app,
         &owner.token,
         Method::GET,
-        &format!("/api/v1/projects/{project_id}/recurring-issues"),
+        &format!("/api/v1/projects/{project_id}/recurring"),
         Value::Null,
         StatusCode::OK,
     )
@@ -73,7 +73,7 @@ async fn project_detail_and_extended_endpoints_return_ok() {
         StatusCode::OK,
     )
     .await;
-    assert_eq!(inbound["enabled"], json!(false));
+    assert_eq!(inbound["inbound_email_enabled"], json!(false));
 
     let members = json_request(
         &app,
@@ -85,6 +85,17 @@ async fn project_detail_and_extended_endpoints_return_ok() {
     )
     .await;
     assert!(members.is_array());
+
+    let status = json_request(
+        &app,
+        &owner.token,
+        Method::GET,
+        "/api/v1/system/status",
+        Value::Null,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(status["database"]["status"], json!("connected"));
 
     cleanup(&pool, &[owner]).await;
 }
