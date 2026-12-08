@@ -152,9 +152,7 @@ pub fn validate_git_ref(git_ref: &str) -> Result<(), AppError> {
         return Err(AppError::BadRequest("Invalid git ref".into()));
     }
     if git_ref.chars().any(|c| {
-        c.is_control()
-            || c.is_whitespace()
-            || matches!(c, '~' | '^' | ':' | '?' | '*' | '[' | '\\')
+        c.is_control() || c.is_whitespace() || matches!(c, '~' | '^' | ':' | '?' | '*' | '[' | '\\')
     }) {
         return Err(AppError::BadRequest(
             "Git ref contains disallowed characters".into(),
@@ -883,7 +881,9 @@ pub async fn resolve_ref_oid(repo_path: &Path, git_ref: &str) -> Result<String, 
         .await
         .map_err(|e| AppError::Internal(format!("git rev-parse failed: {e}")))?;
     if !out.status.success() {
-        return Err(AppError::NotFound(format!("Branch or ref '{git_ref}' not found")));
+        return Err(AppError::NotFound(format!(
+            "Branch or ref '{git_ref}' not found"
+        )));
     }
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
@@ -1164,8 +1164,8 @@ pub fn extract_closing_issue_identifiers(text: &str) -> Vec<String> {
             .trim_start_matches('#')
             .trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '-');
         if let Some((prefix, num)) = candidate.split_once('-') {
-            let valid_prefix = (2..=12).contains(&prefix.len())
-                && prefix.bytes().all(|b| b.is_ascii_alphabetic());
+            let valid_prefix =
+                (2..=12).contains(&prefix.len()) && prefix.bytes().all(|b| b.is_ascii_alphabetic());
             let valid_num = !num.is_empty() && num.bytes().all(|b| b.is_ascii_digit());
             if valid_prefix && valid_num {
                 let normalized = format!("{}-{num}", prefix.to_ascii_uppercase());

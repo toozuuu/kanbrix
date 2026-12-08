@@ -161,14 +161,12 @@ pub fn protocol_routes() -> Router<AppState> {
 }
 
 pub fn oci_v2_routes() -> Router<AppState> {
-    Router::new()
-        .route("/", get(oci_v2_ping))
-        .route(
-            "/{workspace_slug}/{name}/manifests/{reference}",
-            put(oci_put_manifest)
-                .get(oci_get_manifest)
-                .layer(DefaultBodyLimit::max(MAX_PACKAGE_BYTES)),
-        )
+    Router::new().route("/", get(oci_v2_ping)).route(
+        "/{workspace_slug}/{name}/manifests/{reference}",
+        put(oci_put_manifest)
+            .get(oci_get_manifest)
+            .layer(DefaultBodyLimit::max(MAX_PACKAGE_BYTES)),
+    )
 }
 
 pub async fn list_packages(

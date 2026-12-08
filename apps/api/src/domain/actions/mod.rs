@@ -204,10 +204,7 @@ pub fn workspace_routes() -> Router<AppState> {
             "/{workspace_id}/runners",
             get(list_runners).post(create_runner),
         )
-        .route(
-            "/{workspace_id}/runners/{runner_id}",
-            delete(delete_runner),
-        )
+        .route("/{workspace_id}/runners/{runner_id}", delete(delete_runner))
 }
 
 pub fn repository_routes() -> Router<AppState> {
@@ -220,10 +217,7 @@ pub fn repository_routes() -> Router<AppState> {
             "/{repo_id}/statuses/{sha}",
             get(list_commit_statuses).post(upsert_commit_status),
         )
-        .route(
-            "/{repo_id}/secrets",
-            get(list_secrets).post(upsert_secret),
-        )
+        .route("/{repo_id}/secrets", get(list_secrets).post(upsert_secret))
         .route("/{repo_id}/secrets/{secret_id}", delete(delete_secret))
 }
 
@@ -306,7 +300,10 @@ pub async fn create_runner(
     .await
     .map_err(AppError::DatabaseError)?;
 
-    Ok((StatusCode::CREATED, Json(CreateRunnerResponse { runner, token })))
+    Ok((
+        StatusCode::CREATED,
+        Json(CreateRunnerResponse { runner, token }),
+    ))
 }
 
 pub async fn delete_runner(
@@ -807,13 +804,11 @@ pub async fn runner_heartbeat(
     State(state): State<AppState>,
 ) -> Result<StatusCode, AppError> {
     let runner = authenticate_runner(&state.pool, &headers).await?;
-    sqlx::query(
-        "UPDATE ci_runners SET status = 'online', last_heartbeat_at = NOW() WHERE id = $1",
-    )
-    .bind(runner.id)
-    .execute(&state.pool)
-    .await
-    .map_err(AppError::DatabaseError)?;
+    sqlx::query("UPDATE ci_runners SET status = 'online', last_heartbeat_at = NOW() WHERE id = $1")
+        .bind(runner.id)
+        .execute(&state.pool)
+        .await
+        .map_err(AppError::DatabaseError)?;
     Ok(StatusCode::NO_CONTENT)
 }
 

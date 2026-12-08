@@ -236,10 +236,7 @@ async fn git_hosting_repositories_ssh_keys_and_branch_protection() {
         StatusCode::OK,
     )
     .await;
-    assert!(blob["content"]
-        .as_str()
-        .unwrap()
-        .contains("# Core Service"));
+    assert!(blob["content"].as_str().unwrap().contains("# Core Service"));
 
     let commits = json_request(
         &app,

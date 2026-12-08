@@ -228,15 +228,18 @@ async fn authorize_git_repo(
 
     if needs_write {
         if repo.is_archived {
-            return Err(
-                (StatusCode::FORBIDDEN, "Repository is archived (read-only)\n").into_response(),
-            );
+            return Err((
+                StatusCode::FORBIDDEN,
+                "Repository is archived (read-only)\n",
+            )
+                .into_response());
         }
         if !role.can_edit_project() {
-            return Err(
-                (StatusCode::FORBIDDEN, "Insufficient permissions to push to repository\n")
-                    .into_response(),
-            );
+            return Err((
+                StatusCode::FORBIDDEN,
+                "Insufficient permissions to push to repository\n",
+            )
+                .into_response());
         }
     }
 
@@ -334,8 +337,7 @@ pub async fn info_refs(
 
     let mut response = (StatusCode::OK, payload).into_response();
     let resp_headers = response.headers_mut();
-    if let Ok(ct) =
-        HeaderValue::from_str(&format!("application/x-{}-advertisement", query.service))
+    if let Ok(ct) = HeaderValue::from_str(&format!("application/x-{}-advertisement", query.service))
     {
         resp_headers.insert(header::CONTENT_TYPE, ct);
     }
@@ -352,7 +354,8 @@ pub async fn upload_pack(
     State(state): State<AppState>,
     body: Bytes,
 ) -> Response {
-    let repo = match authorize_git_repo(&state, &headers, &workspace_slug, &repo_slug, false).await {
+    let repo = match authorize_git_repo(&state, &headers, &workspace_slug, &repo_slug, false).await
+    {
         Ok(r) => r,
         Err(resp) => return resp,
     };

@@ -11,9 +11,7 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::common::{
-    auth::{
-        generate_prefixed_token, hash_token, verify_workspace_membership, AuthenticatedUser,
-    },
+    auth::{generate_prefixed_token, hash_token, verify_workspace_membership, AuthenticatedUser},
     error::AppError,
     state::AppState,
 };
@@ -529,28 +527,27 @@ pub async fn scim_create_user(
         .unwrap_or(&email)
         .to_string();
 
-    let user_id: Uuid = match sqlx::query_scalar::<_, Uuid>(
-        "SELECT id FROM users WHERE LOWER(email) = LOWER($1)",
-    )
-    .bind(&email)
-    .fetch_optional(&state.pool)
-    .await
-    .map_err(AppError::DatabaseError)?
-    {
-        Some(existing) => existing,
-        None => sqlx::query_scalar(
-            r#"
+    let user_id: Uuid =
+        match sqlx::query_scalar::<_, Uuid>("SELECT id FROM users WHERE LOWER(email) = LOWER($1)")
+            .bind(&email)
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(AppError::DatabaseError)?
+        {
+            Some(existing) => existing,
+            None => sqlx::query_scalar(
+                r#"
             INSERT INTO users (email, name, password_hash)
             VALUES ($1, $2, NULL)
             RETURNING id
             "#,
-        )
-        .bind(&email)
-        .bind(&display_name)
-        .fetch_one(&state.pool)
-        .await
-        .map_err(AppError::DatabaseError)?,
-    };
+            )
+            .bind(&email)
+            .bind(&display_name)
+            .fetch_one(&state.pool)
+            .await
+            .map_err(AppError::DatabaseError)?,
+        };
 
     if payload.active.unwrap_or(true) {
         sqlx::query(

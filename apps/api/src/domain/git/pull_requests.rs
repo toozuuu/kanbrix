@@ -217,14 +217,13 @@ async fn sync_linked_issues(
         let Ok(issue_num) = num_str.parse::<i32>() else {
             continue;
         };
-        let issue_id: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM issues WHERE project_id = $1 AND issue_number = $2",
-        )
-        .bind(project_id)
-        .bind(issue_num)
-        .fetch_optional(pool)
-        .await
-        .map_err(AppError::DatabaseError)?;
+        let issue_id: Option<Uuid> =
+            sqlx::query_scalar("SELECT id FROM issues WHERE project_id = $1 AND issue_number = $2")
+                .bind(project_id)
+                .bind(issue_num)
+                .fetch_optional(pool)
+                .await
+                .map_err(AppError::DatabaseError)?;
 
         if let Some(issue_id) = issue_id {
             let _ = sqlx::query(
@@ -542,7 +541,9 @@ pub async fn merge_pull_request(
     }
     let pr = fetch_pr(&state.pool, repo_id, pr_id).await?;
     if pr.state != "open" {
-        return Err(AppError::Conflict("Only open pull requests can be merged".into()));
+        return Err(AppError::Conflict(
+            "Only open pull requests can be merged".into(),
+        ));
     }
     if pr.is_draft {
         return Err(AppError::Conflict(
@@ -654,7 +655,7 @@ pub async fn merge_pull_request(
     // Auto-close linked Kanbrix issues by moving them to the project's Done status.
     let done_status_id: Option<Uuid> = sqlx::query_scalar(
         r#"
-        SELECT id FROM project_statuses
+        SELECT id FROM issue_statuses
         WHERE project_id = $1 AND LOWER(category) = 'done'
         ORDER BY position DESC
         LIMIT 1
@@ -885,14 +886,12 @@ pub async fn delete_line_comment(
 ) -> Result<StatusCode, AppError> {
     let (_repo, role) = load_repo_access(&state.pool, repo_id, auth_user.id).await?;
     let res = if role.can_manage_workspace() {
-        sqlx::query(
-            "DELETE FROM pull_request_line_comments WHERE id = $1 AND pull_request_id = $2",
-        )
-        .bind(comment_id)
-        .bind(pr_id)
-        .execute(&state.pool)
-        .await
-        .map_err(AppError::DatabaseError)?
+        sqlx::query("DELETE FROM pull_request_line_comments WHERE id = $1 AND pull_request_id = $2")
+            .bind(comment_id)
+            .bind(pr_id)
+            .execute(&state.pool)
+            .await
+            .map_err(AppError::DatabaseError)?
     } else {
         sqlx::query(
             r#"
@@ -927,7 +926,9 @@ pub async fn ai_review_pull_request(
     }
     let pr = fetch_pr(&state.pool, repo_id, pr_id).await?;
     let disk_path = engine::repo_disk_path(repo.workspace_id, repo.id);
-    let diff = engine::diff_refs(&disk_path, &pr.target_branch, &pr.source_branch).await.ok();
+    let diff = engine::diff_refs(&disk_path, &pr.target_branch, &pr.source_branch)
+        .await
+        .ok();
 
     let mut findings = Vec::new();
     let mut total_adds = 0u32;

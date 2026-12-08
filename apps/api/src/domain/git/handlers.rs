@@ -699,7 +699,9 @@ pub async fn delete_branch_protection(
     .map_err(AppError::DatabaseError)?;
 
     if res.rows_affected() == 0 {
-        return Err(AppError::NotFound("Branch protection rule not found".into()));
+        return Err(AppError::NotFound(
+            "Branch protection rule not found".into(),
+        ));
     }
     Ok(StatusCode::NO_CONTENT)
 }
