@@ -1,8 +1,27 @@
 # Kanbrix · Open-source Jira alternative
 
+[![CI](https://github.com/toozuuu/kanbrix/actions/workflows/ci.yml/badge.svg)](https://github.com/toozuuu/kanbrix/actions/workflows/ci.yml)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
+[![Container Images](https://github.com/toozuuu/kanbrix/actions/workflows/publish.yml/badge.svg)](https://github.com/toozuuu/kanbrix/pkgs/container/kanbrix-api)
+[![GitHub Pages Demo](https://img.shields.io/badge/Demo-Live-brightgreen.svg)](https://toozuuu.github.io/kanbrix/#demo)
+
 Self-hosted issue tracking for software teams. Kanban and Scrum boards, sprints, project docs, imports, and an MCP connector—on your own infrastructure.
 
 [Try the demo](https://toozuuu.github.io/kanbrix/#demo) · [Install](#quick-start) · [Import from Jira](docs/IMPORT-FROM-JIRA.md) · [Roadmap](docs/ROADMAP.md) · [Buy Me a Coffee](https://buymeacoffee.com/toozuuu)
+
+## Why Kanbrix?
+
+| Capability | Kanbrix | Jira Cloud | Linear | Plane (CE) |
+| --- | :---: | :---: | :---: | :---: |
+| Self-hosted single Docker Compose | Yes | No | No | Yes |
+| Lightweight Rust + React stack | Yes | — | — | Python/Next |
+| Kanban, Scrum, List, Timeline, Calendar, Releases | Yes | Yes | Partial | Yes |
+| Built-in Project Docs + public share links | Yes | Confluence ($$) | No | Pages |
+| Public Roadmap & feature voting portal | Yes | Add-on ($$) | No | Paid |
+| SLA countdown badges & recurring issues | Yes | JSM ($$) | No | Paid |
+| Native AI Bot + MCP OAuth 2.1 server | Yes | Rovo ($$) | Limited | Paid |
+| OIDC / Keycloak SSO + 2FA + Audit export | Yes | Enterprise ($$) | Enterprise ($$) | Paid |
+| Open-source license | AGPL-3.0 | Proprietary | Proprietary | AGPL-3.0 |
 
 ## Features
 
@@ -151,4 +170,4 @@ If Kanbrix helps your team, you can [Buy Me a Coffee](https://buymeacoffee.com/t
 
 ## License
 
-[Kanbrix Non-Commercial License](LICENSE) — personal and non-commercial use only; commercial use requires permission from `sachindilshan040@gmail.com`.
+Kanbrix is licensed under the [GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE). You are free to self-host, modify, and use Kanbrix for personal or commercial teams; if you run a modified version as a network service, you must make your modified source available under AGPL-3.0. For commercial licensing exceptions, contact `sachindilshan040@gmail.com`.

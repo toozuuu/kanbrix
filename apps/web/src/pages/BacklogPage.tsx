@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { api } from "../lib/api";
-import { Issue, Sprint } from "../types";
+import type { Issue, Sprint } from "../types";
 import { SprintPlanning } from "../components/sprints/SprintPlanning";
 import { NewSprintModal } from "../components/sprints/NewSprintModal";
 import { ProjectSpinner } from "../components/ui/ProjectSpinner";

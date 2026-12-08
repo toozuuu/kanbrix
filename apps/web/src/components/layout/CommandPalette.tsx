@@ -6,7 +6,7 @@ import { useWorkspace } from "../../context/WorkspaceContext";
 import { useTheme } from "../../context/ThemeContext";
 import {request} from "../../lib/api";
 import { issuePath } from "../../lib/issueLinks";
-import { Issue } from "../../types";
+import type { Issue } from "../../types";
 
 interface CommandPaletteProps {
   onToggle: () => void;

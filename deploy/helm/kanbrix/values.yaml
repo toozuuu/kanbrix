@@ -1,0 +1,58 @@
+replicaCount:
+  api: 1
+  web: 1
+
+image:
+  api:
+    repository: ghcr.io/toozuuu/kanbrix-api
+    tag: latest
+    pullPolicy: IfNotPresent
+  web:
+    repository: ghcr.io/toozuuu/kanbrix-web
+    tag: latest
+    pullPolicy: IfNotPresent
+
+siteUrl: "https://kanbrix.example.com"
+
+# Reference an existing Secret containing DATABASE_URL and optional REDIS_URL
+existingSecret: ""
+databaseUrl: "postgres://postgres:changeme@postgres:5432/kanbrix"
+redisUrl: "redis://redis:6379/"
+
+storage:
+  backend: local
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClass: ""
+
+ingress:
+  enabled: false
+  className: nginx
+  annotations: {}
+  hosts:
+    - host: kanbrix.example.com
+      paths:
+        - path: /api
+          pathType: Prefix
+          service: api
+        - path: /
+          pathType: Prefix
+          service: web
+  tls: []
+
+resources:
+  api:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 1000m
+      memory: 512Mi
+  web:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi

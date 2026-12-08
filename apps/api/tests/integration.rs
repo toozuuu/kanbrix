@@ -6,6 +6,8 @@ mod mention_notifications_test;
 mod personal_access_tokens_test;
 #[path = "integration/project_boards_test.rs"]
 mod project_boards_test;
+#[path = "integration/project_features_test.rs"]
+mod project_features_test;
 #[path = "integration/security_endpoints_test.rs"]
 mod security_endpoints_test;
 #[path = "integration/support/mod.rs"]

@@ -1,4 +1,4 @@
-import React from "react";
+import type React from "react";
 import { History, MessageSquare, Pencil, Trash2 } from "lucide-react";
 import type { Comment, ProjectDoc, WorkspaceMember } from "../../types";
 import { Avatar } from "../ui/Avatar";

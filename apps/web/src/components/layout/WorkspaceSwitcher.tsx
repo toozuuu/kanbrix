@@ -1,5 +1,6 @@
 import { useDropdownDisclosure } from "../ui/useDropdownDisclosure";
-import React, { useEffect, useState } from "react";
+import type React from "react";
+import { useEffect, useState } from "react";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { ChevronDown, Plus, Check, Briefcase } from "lucide-react";
 import { Modal } from "../ui/Modal";

@@ -1,6 +1,6 @@
 import { CheckCircle2, Clock, FilePlus2, CalendarClock, UserRound } from "lucide-react";
 import { computeHierarchyRollups } from "../../lib/hierarchyRollup";
-import { Issue, IssueStatus } from "../../types";
+import type { Issue, IssueStatus } from "../../types";
 import { Avatar } from "../ui/Avatar";
 import { IssueTypeIcon } from "../issues/IssueTypeIcon";
 import { useConfiguration } from "../../context/useConfiguration";

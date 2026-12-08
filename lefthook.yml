@@ -1,0 +1,21 @@
+# Optional local Git hooks via Lefthook (https://github.com/evilmartians/lefthook)
+# Install once with: npx lefthook install
+
+pre-commit:
+  parallel: true
+  commands:
+    rust-fmt:
+      glob: "apps/api/**/*.rs"
+      run: cargo fmt --manifest-path apps/api/Cargo.toml -- --check
+    web-lint:
+      glob: "apps/web/src/**/*.{ts,tsx}"
+      root: "apps/web/"
+      run: npm run lint
+
+pre-push:
+  parallel: true
+  commands:
+    web-test:
+      glob: "apps/web/src/**/*.{ts,tsx}"
+      root: "apps/web/"
+      run: npm test

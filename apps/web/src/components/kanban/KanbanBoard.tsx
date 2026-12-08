@@ -10,12 +10,12 @@ import {
   TouchSensor,
   useSensor,
   useSensors,
-  DragStartEvent,
-  DragEndEvent,
+  type DragStartEvent,
+  type DragEndEvent,
 } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Issue, IssueStatus } from "../../types";
+import type { Issue, IssueStatus } from "../../types";
 import { KanbanColumn } from "./KanbanColumn";
 import { IssueCard, type BoardDensity, type SlaBadgeInfo } from "./IssueCard";
 import { api } from "../../lib/api";

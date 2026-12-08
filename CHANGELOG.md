@@ -5,6 +5,25 @@ All notable changes to Kanbrix will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-08
+
+### Added
+
+- **Live System Status & Prometheus Metrics**: Added `GET /api/v1/system/status` (registered in OpenAPI), `GET /metrics` (Prometheus text format), and a live **System status** panel on `/settings?view=system` showing API uptime, PostgreSQL latency & connection pool metrics, Redis cache status, storage backend, and active WebSocket subscribers.
+- **Kubernetes Helm Chart & Render Blueprint**: Added a production Helm chart (`deploy/helm/kanbrix/`) and 1-click Render Blueprint (`render.yaml`).
+- **Frontend i18n Foundation**: Added a zero-dependency typed localization layer (`apps/web/src/i18n/`) with English locale defaults.
+- **Open-Source Community & CI Automation**: Added `.github/PULL_REQUEST_TEMPLATE.md`, `.github/dependabot.yml`, `lefthook.yml`, Trivy container scanning, automated GitHub Releases on `v*` tags, and `docs/OAUTH-GITHUB-GITLAB.md`.
+
+### Changed
+
+- Switched license to **GNU AGPL-3.0** (`LICENSE`).
+- Promoted all packages (`kanbrix-api`, `kanbrix-web`, `kanbrix-mcp-server`, `@kanbrix/api-contract`), Helm chart, and the landing page stable version to `1.3.0`.
+- Optimized Nginx upstream keepalive/caching & SPA route coverage, Vite chunk splitting (`es2022`), `IssueCard` memoization, `MarkdownEditor` HTML conversion gating, React Query cache defaults, Cargo release profile (`panic = "abort"`), and PostgreSQL composite/partial indexes.
+
+### Fixed
+
+- Fixed HTTP 500 on `GET /api/v1/projects/{project_id}` caused by decoding `workflow_revision` (`BIGINT`) into `i32` instead of `i64`.
+
 ## [1.2.0] - 2026-12-07
 
 ### Added

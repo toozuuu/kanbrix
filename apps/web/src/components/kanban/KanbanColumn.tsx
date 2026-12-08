@@ -1,7 +1,7 @@
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useLayoutEffect, useRef, useState } from "react";
-import { Issue, IssueStatus } from "../../types";
+import type { Issue, IssueStatus } from "../../types";
 import { IssueCard, type BoardDensity, type SlaBadgeInfo } from "./IssueCard";
 import { InlineIssueCreate } from "./InlineIssueCreate";
 import { cn } from "../../lib/utils";

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { SelectBox } from "../ui/SelectBox";
-import { Sprint, Issue } from "../../types";
+import type { Sprint, Issue } from "../../types";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { Modal } from "../ui/Modal";

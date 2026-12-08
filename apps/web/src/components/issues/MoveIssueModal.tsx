@@ -1,4 +1,4 @@
-import React from "react";
+import type React from "react";
 import type { IssueStatus, Project } from "../../types";
 import { Modal } from "../ui/Modal";
 import { SelectBox } from "../ui/SelectBox";

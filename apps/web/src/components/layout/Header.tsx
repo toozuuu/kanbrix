@@ -14,7 +14,7 @@ import { useWorkspace } from "../../context/WorkspaceContext";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../ui/Toast";
 import { api } from "../../lib/api";
-import { Notification } from "../../types";
+import type { Notification } from "../../types";
 import { formatRelativeTime } from "../../lib/utils";
 import { projectDocPath } from "../../lib/docLinks";
 import { isUuid, issuePath } from "../../lib/issueLinks";

@@ -1,6 +1,7 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import type React from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { User } from "../types";
+import type { User } from "../types";
 import { api, onUnauthorized } from "../lib/api";
 import { workspaceSelectionKey } from "../lib/workspaceSelection";
 

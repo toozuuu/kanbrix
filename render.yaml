@@ -1,0 +1,52 @@
+# Render Blueprint for 1-click Kanbrix deployment
+# https://render.com/docs/infrastructure-as-code
+
+databases:
+  - name: kanbrix-db
+    databaseName: kanbrix
+    user: kanbrix
+    plan: free
+
+services:
+  - type: redis
+    name: kanbrix-redis
+    plan: free
+    ipAllowList: []
+
+  - type: web
+    name: kanbrix-api
+    runtime: docker
+    dockerfilePath: ./deploy/Dockerfile.api
+    dockerContext: .
+    healthCheckPath: /ready
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: SERVER_HOST
+        value: 0.0.0.0
+      - key: SERVER_PORT
+        value: "8080"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: STORAGE_BACKEND
+        value: local
+      - key: STORAGE_LOCAL_PATH
+        value: /app/uploads
+      - key: DATABASE_URL
+        fromDatabase:
+          name: kanbrix-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: kanbrix-redis
+          property: connectionString
+      - key: CLIENT_ORIGIN
+        sync: false
+
+  - type: web
+    name: kanbrix-web
+    runtime: docker
+    dockerfilePath: ./deploy/Dockerfile.web
+    dockerContext: .
+    healthCheckPath: /

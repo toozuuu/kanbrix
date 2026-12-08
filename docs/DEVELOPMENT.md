@@ -77,3 +77,5 @@ npm run format      # runs biome format --write src
 npm test
 npm run build
 ```
+
+For detailed frontend Vitest patterns, test utilities, and jsdom shims, see [apps/web/TESTING.md](../apps/web/TESTING.md).

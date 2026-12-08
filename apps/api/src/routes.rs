@@ -22,7 +22,7 @@ use crate::{
 #[derive(OpenApi)]
 #[openapi(
     info(title = "Kanbrix API"),
-    paths(issues::report::report,issues::deadlines::list,issues::attachments::list,issues::attachments::upload,issues::attachments::download,workspaces::search::search,workspaces::my_work::list,auth::handlers::register,auth::handlers::login,auth::handlers::logout,auth::handlers::me,auth::tokens::list_tokens,auth::tokens::create_token,auth::tokens::revoke_token,auth::password::request_reset,auth::password::confirm_reset,auth::sessions::list_sessions,auth::sessions::revoke_session,auth::sessions::revoke_other_sessions,auth::oidc::config,workspaces::webhooks::list,workspaces::webhooks::create,workspaces::webhooks::update,workspaces::webhooks::delete,workspaces::automations::list,workspaces::automations::create,workspaces::automations::update,workspaces::automations::delete,auth::avatar::upload,auth::avatar::remove,auth::avatar::download,issues::handlers::list_project_issues,issues::handlers::create_issue,issues::handlers::get_issue,issues::handlers::update_issue,issues::handlers::reorder_issue,issues::handlers::delete_issue,issues::handlers::issue_counts,projects::handlers::create_project,projects::handlers::list_workspace_projects,projects::handlers::get_project,projects::handlers::update_project,workspaces::handlers::list_workspaces,workspaces::handlers::create_workspace,workspaces::handlers::get_workspace,workspaces::handlers::update_workspace,workspaces::avatar::upload,workspaces::avatar::remove,workspaces::avatar::download,workspaces::handlers::list_members,workspaces::handlers::update_member_role,workspaces::handlers::transfer_ownership,workspaces::handlers::remove_member,workspaces::handlers::invite_member,workspaces::handlers::accept_invitation,workspaces::handlers::decline_invitation,sprints::handlers::list_project_sprints,sprints::handlers::create_sprint,sprints::handlers::start_sprint,sprints::handlers::complete_sprint,notifications::handlers::list_notifications,notifications::handlers::mark_read,audit::handlers::list_workspace_activity,comments::handlers::list_comments,comments::handlers::create_comment,comments::handlers::update_comment,comments::handlers::delete_comment,issues::live::board,labels::handlers::list_labels,labels::handlers::create_label,labels::handlers::delete_label,labels::handlers::add_labels_to_issue,labels::handlers::get_issue_labels),
+    paths(system::status::get_status,issues::report::report,issues::deadlines::list,issues::attachments::list,issues::attachments::upload,issues::attachments::download,workspaces::search::search,workspaces::my_work::list,auth::handlers::register,auth::handlers::login,auth::handlers::logout,auth::handlers::me,auth::tokens::list_tokens,auth::tokens::create_token,auth::tokens::revoke_token,auth::password::request_reset,auth::password::confirm_reset,auth::sessions::list_sessions,auth::sessions::revoke_session,auth::sessions::revoke_other_sessions,auth::oidc::config,workspaces::webhooks::list,workspaces::webhooks::create,workspaces::webhooks::update,workspaces::webhooks::delete,workspaces::automations::list,workspaces::automations::create,workspaces::automations::update,workspaces::automations::delete,auth::avatar::upload,auth::avatar::remove,auth::avatar::download,issues::handlers::list_project_issues,issues::handlers::create_issue,issues::handlers::get_issue,issues::handlers::update_issue,issues::handlers::reorder_issue,issues::handlers::delete_issue,issues::handlers::issue_counts,projects::handlers::create_project,projects::handlers::list_workspace_projects,projects::handlers::get_project,projects::handlers::update_project,workspaces::handlers::list_workspaces,workspaces::handlers::create_workspace,workspaces::handlers::get_workspace,workspaces::handlers::update_workspace,workspaces::avatar::upload,workspaces::avatar::remove,workspaces::avatar::download,workspaces::handlers::list_members,workspaces::handlers::update_member_role,workspaces::handlers::transfer_ownership,workspaces::handlers::remove_member,workspaces::handlers::invite_member,workspaces::handlers::accept_invitation,workspaces::handlers::decline_invitation,sprints::handlers::list_project_sprints,sprints::handlers::create_sprint,sprints::handlers::start_sprint,sprints::handlers::complete_sprint,notifications::handlers::list_notifications,notifications::handlers::mark_read,audit::handlers::list_workspace_activity,comments::handlers::list_comments,comments::handlers::create_comment,comments::handlers::update_comment,comments::handlers::delete_comment,issues::live::board,labels::handlers::list_labels,labels::handlers::create_label,labels::handlers::delete_label,labels::handlers::add_labels_to_issue,labels::handlers::get_issue_labels),
     components(
         schemas(
             issues::report::ReportDay,issues::attachments::Attachment,workspaces::search::Hit,issues::handlers::IssueCounts,
@@ -69,7 +69,10 @@ use crate::{
             notifications::dto::NotificationResponse,
             audit::dto::ActivityLogResponse,
             labels::dto::Label,
-            labels::dto::CreateLabelRequest
+            labels::dto::CreateLabelRequest,
+            system::status::DatabaseStatus,
+            system::status::CacheStatus,
+            system::status::SystemStatusResponse
         )
     ),
     tags(
@@ -82,7 +85,8 @@ use crate::{
         (name = "sprints", description = "Agile sprint planning and execution"),
         (name = "notifications", description = "User notifications"),
         (name = "audit", description = "Workspace activity timeline"),
-        (name = "labels", description = "Issue labels for organization and filtering")
+        (name = "labels", description = "Issue labels for organization and filtering"),
+        (name = "system", description = "System health, status, and instance operations")
     )
 )]
 pub struct ApiDoc;
@@ -125,7 +129,10 @@ pub fn create_router(state: AppState) -> Router {
         .nest("/forms", projects::public_form_routes())
         .nest("/public/docs", projects::public_doc_routes())
         .nest("/public/roadmap", projects::public_roadmap_routes())
-        .nest("/public/inbound-email", projects::public_inbound_email_routes())
+        .nest(
+            "/public/inbound-email",
+            projects::public_inbound_email_routes(),
+        )
         .nest("/issues", issues::routes())
         .nest("/issues", comments::routes())
         .nest("/sprints", sprints::routes())
@@ -158,6 +165,7 @@ pub fn create_router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health_check))
         .route("/ready", get(ready_check))
+        .route("/metrics", get(system::status::get_metrics))
         .nest("/api/v1", api_v1)
         .merge(SwaggerUi::new("/swagger-ui").url("/api/v1/openapi.json", ApiDoc::openapi()))
         .layer(middleware::from_fn_with_state(

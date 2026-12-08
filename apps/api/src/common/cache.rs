@@ -20,6 +20,21 @@ impl Cache {
         }
     }
 
+    pub fn is_configured(&self) -> bool {
+        self.client.is_some()
+    }
+
+    pub async fn status(&self) -> &'static str {
+        if !self.is_configured() {
+            return "disabled";
+        }
+        if self.connection().await.is_some() {
+            "connected"
+        } else {
+            "degraded"
+        }
+    }
+
     async fn connection(&self) -> Option<redis::aio::MultiplexedConnection> {
         let client = self.client.as_ref()?;
         if let Some(existing) = self.conn.read().await.as_ref() {

@@ -164,7 +164,10 @@ function DocsMarkdownEditor({
   const [markdownPreview, setMarkdownPreview] = useState(false);
   const [htmlSession, setHtmlSession] = useState(0);
   const rich = isRichText(value);
-  const htmlForSource = useMemo(() => (rich ? sanitizeRichText(value) : markdownToHtml(value)), [rich, value]);
+  const htmlForSource = useMemo(
+    () => (mode === "html" ? (rich ? sanitizeRichText(value) : markdownToHtml(value)) : ""),
+    [mode, rich, value],
+  );
 
   const tabClass = (active: boolean) =>
     cn(

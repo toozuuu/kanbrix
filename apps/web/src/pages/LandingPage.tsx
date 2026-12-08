@@ -11,7 +11,7 @@ import { copyTextToClipboard } from "../lib/utils";
 import { version as featuredVersion } from "../../package.json";
 import "./landing.css";
 
-const stableVersion = "1.2.0";
+const stableVersion = "1.3.0";
 const dockerQuickstart = `git clone https://github.com/toozuuu/kanbrix.git\ncd kanbrix\ndocker compose up --build --wait`;
 
 export const LANDING_DESCRIPTION =

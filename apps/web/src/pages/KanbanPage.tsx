@@ -5,14 +5,14 @@ import { TransitionPromptModal } from "../components/issues/TransitionPromptModa
 import {useLiveBoard} from "../context/useLiveBoard";
 import { useIssueForm } from "../context/useIssueForm";
 import { useConfiguration } from "../context/useConfiguration";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCalendar } from "./PersonalSettings";
 import { useAuth } from "../context/AuthContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { api } from "../lib/api";
-import { Issue, ProjectBoard } from "../types";
+import type { Issue, ProjectBoard } from "../types";
 import { KanbanBoard } from "../components/kanban/KanbanBoard";
 import { buildStandupParticipants, StandupBar } from "../components/kanban/StandupBar";
 import { BoardSummary } from "../components/kanban/BoardSummary";
@@ -20,7 +20,7 @@ import { BoardSwitcher } from "../components/kanban/BoardSwitcher";
 import { IssueList } from "../components/kanban/IssueList";
 import { TimelineView } from "../components/kanban/TimelineView";
 import { CalendarView } from "../components/kanban/CalendarView";
-import type { BoardDensity } from "../components/kanban/IssueCard";
+import { useKanbanPreferences } from "../components/kanban/useKanbanPreferences";
 import { FilterBar } from "../components/issues/FilterBar";
 import { ManageFiltersModal } from "../components/issues/ManageFiltersModal";
 import { ReleasesPanel } from "../components/ReleasesPanel";
@@ -54,11 +54,6 @@ interface KanbanPageProps {
 const filterKeys: readonly string[] = BOARD_FILTER_KEYS;
 const pageSize = 50;
 
-function subscribeToViewport(onChange: () => void) {
-  window.addEventListener("resize", onChange);
-  return () => window.removeEventListener("resize", onChange);
-}
-
 export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }: KanbanPageProps) {
   const { currentProject, currentWorkspace } = useWorkspace();
   const { user } = useAuth();
@@ -79,7 +74,8 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
   const projectId = currentProject?.id;
   const sprintId = params.get("sprint") ?? "";
   const releaseId = params.get("release") ?? "";
-  const narrowScreen = useSyncExternalStore(subscribeToViewport, () => window.innerWidth < 768);
+  const { narrowScreen, density, toggleDensity, promptOnDone, togglePromptOnDone } =
+    useKanbanPreferences();
   const selectedView = params.get("view");
   const view =
     selectedView === "board" || selectedView === "list" || selectedView === "timeline" || selectedView === "calendar" || selectedView === "summary" || selectedView === "releases"
@@ -90,24 +86,6 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
   const group = params.get("group");
   const groupBy = group === "assignee" || group === "priority" || group === "type" ? group : "none";
   const useSwimlanes = view === "board" && groupBy !== "none";
-  const [density, setDensity] = useState<BoardDensity>(() => {
-    try {
-      return localStorage.getItem("kanbrix-board-density") === "compact" ? "compact" : "comfortable";
-    } catch {
-      return "comfortable";
-    }
-  });
-  const toggleDensity = () => {
-    setDensity((prev) => {
-      const next: BoardDensity = prev === "compact" ? "comfortable" : "compact";
-      try {
-        localStorage.setItem("kanbrix-board-density", next);
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
-  };
   const [movingIssueIds, setMovingIssueIds] = useState<Set<string>>(new Set());
   const [columnBusy, setColumnBusy] = useState(false);
   const [bulkMode, setBulkMode] = useState(false);
@@ -118,24 +96,6 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
   const displayMenu = useDropdownDisclosure(displayOpen, setDisplayOpen);
   const [presenceOpen, setPresenceOpen] = useState(false);
   const presenceMenu = useDropdownDisclosure(presenceOpen, setPresenceOpen);
-  const [promptOnDone, setPromptOnDone] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem("kanbrix-prompt-on-done") === "true";
-    } catch {
-      return false;
-    }
-  });
-  const togglePromptOnDone = () => {
-    setPromptOnDone((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem("kanbrix-prompt-on-done", String(next));
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
-  };
   const [pendingTransition, setPendingTransition] = useState<{
     issue: Issue;
     statusId: string;

@@ -1,9 +1,12 @@
 pub mod backup;
+pub mod status;
 
-use axum::Router;
+use axum::{routing::get, Router};
 
 use crate::common::state::AppState;
 
 pub fn routes() -> Router<AppState> {
-    Router::new().nest("/backups", backup::routes())
+    Router::new()
+        .route("/status", get(status::get_status))
+        .nest("/backups", backup::routes())
 }

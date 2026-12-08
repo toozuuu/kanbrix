@@ -1,6 +1,7 @@
 use crate::config::AppConfig;
 use sqlx::PgPool;
 use std::sync::Arc;
+use std::time::Instant;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -10,6 +11,7 @@ pub struct AppState {
     pub pool: PgPool,
     pub config: Arc<AppConfig>,
     pub rate_limiter: Arc<super::security::RateLimiter>,
+    pub started_at: Instant,
 }
 
 impl AppState {
@@ -21,6 +23,7 @@ impl AppState {
             pool,
             config: Arc::new(config),
             rate_limiter: Arc::new(super::security::RateLimiter::default()),
+            started_at: Instant::now(),
         }
     }
 }

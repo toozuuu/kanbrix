@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import type React from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { readMigratedItem } from "../lib/storageMigration";
 
 // Pre-rename key, migrated to the kanbrix-theme key on first read.

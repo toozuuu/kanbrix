@@ -20,7 +20,7 @@ import { useWorkspace } from "../../context/WorkspaceContext";
 import { api } from "../../lib/api";
 import { findSimilarIssues } from "../../lib/duplicateMatch";
 import { issuePath } from "../../lib/issueLinks";
-import { Issue, IssueStatus, IssueType, IssuePriority } from "../../types";
+import type { Issue, IssueStatus, IssueType, IssuePriority } from "../../types";
 import { useToast } from "../ui/Toast";
 
 type DraftSubtask = {

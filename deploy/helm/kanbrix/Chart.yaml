@@ -1,0 +1,15 @@
+apiVersion: v2
+name: kanbrix
+description: Self-hosted open-source Jira alternative (Rust Axum API + React Web UI)
+type: application
+version: 1.3.0
+appVersion: "1.3.0"
+home: https://github.com/toozuuu/kanbrix
+sources:
+  - https://github.com/toozuuu/kanbrix
+keywords:
+  - kanban
+  - scrum
+  - jira-alternative
+  - issue-tracker
+  - project-management

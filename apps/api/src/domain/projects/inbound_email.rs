@@ -52,8 +52,7 @@ fn extract_issue_key(project_key: &str, subject: &str) -> Option<String> {
     let mut search_from = 0;
     while let Some(rel) = upper[search_from..].find(&prefix) {
         let start = search_from + rel;
-        let boundary_ok = start == 0
-            || !upper.as_bytes()[start - 1].is_ascii_alphanumeric();
+        let boundary_ok = start == 0 || !upper.as_bytes()[start - 1].is_ascii_alphanumeric();
         let digits_start = start + prefix.len();
         let digits_len = upper[digits_start..]
             .bytes()
@@ -61,8 +60,7 @@ fn extract_issue_key(project_key: &str, subject: &str) -> Option<String> {
             .count();
         if boundary_ok && digits_len > 0 {
             let end = digits_start + digits_len;
-            let after_ok = end == upper.len()
-                || !upper.as_bytes()[end].is_ascii_alphanumeric();
+            let after_ok = end == upper.len() || !upper.as_bytes()[end].is_ascii_alphanumeric();
             if after_ok {
                 return Some(upper[start..end].to_string());
             }

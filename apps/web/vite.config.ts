@@ -22,13 +22,17 @@ export default defineConfig(({ mode }) => ({
     },
   },
   build: {
+    target: 'es2022',
+    cssCodeSplit: true,
     rollupOptions: {
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return;
+          if (id.includes('@tanstack/react-query')) return 'vendor-query';
           if (id.includes('@tiptap') || id.includes('prosemirror') || id.includes('lowlight')) return 'vendor-editor';
           if (id.includes('@codemirror') || id.includes('codemirror')) return 'vendor-codemirror';
           if (id.includes('mermaid')) return 'vendor-mermaid';
+          if (id.includes('katex')) return 'vendor-katex';
           if (id.includes('react-markdown') || id.includes('remark-') || id.includes('rehype-') || id.includes('micromark') || id.includes('mdast-') || id.includes('unified')) return 'vendor-markdown';
           if (id.includes('recharts') || id.includes('d3-')) return 'vendor-charts';
           if (id.includes('@dnd-kit')) return 'vendor-dnd';

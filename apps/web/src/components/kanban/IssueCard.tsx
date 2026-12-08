@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Issue, IssueStatus } from "../../types";
+import type { Issue, IssueStatus } from "../../types";
 import { Avatar } from "../ui/Avatar";
 import { LabelBadge } from "../ui/LabelBadge";
 import { issueAssignees } from "../issues/AssigneePicker";
@@ -77,7 +77,7 @@ export function IssueStatusSelect({ issue, statuses, onMove, moving, compact = f
   );
 }
 
-export function IssueCard({
+export const IssueCard = memo(function IssueCard({
   issue,
   onClick,
   statuses,
@@ -371,4 +371,4 @@ export function IssueCard({
       )}
     </div>
   );
-}
+});

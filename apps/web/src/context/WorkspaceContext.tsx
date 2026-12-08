@@ -1,5 +1,6 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { Project, Workspace } from "../types";
+import type React from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import type { Project, Workspace } from "../types";
 import { api } from "../lib/api";
 import {
   activeProjectKey,

@@ -1,29 +1,18 @@
-Kanbrix Non-Commercial License
+SPDX-License-Identifier: AGPL-3.0-only
 
-Copyright (c) 2026 Sachin Dilshan
-Website: https://sachindilshan.com
-Email: sachindilshan040@gmail.com
+Kanbrix — Self-hosted issue tracking for software teams
+Copyright (C) 2026 Sachin Dilshan (https://sachindilshan.com)
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to use,
-copy, modify, and distribute the Software solely for personal, educational,
-or non-commercial purposes, subject to the following conditions:
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published
+by the Free Software Foundation, version 3 of the License.
 
-1. Commercial Use Restriction:
-   You may NOT use this Software, in whole or in part, to earn money or for any
-   commercial purpose (including, without limitation, selling the Software,
-   offering it as a paid hosted or SaaS service, or using it in a commercial
-   product or revenue-generating operation) without prior written permission
-   from the copyright holder at sachindilshan040@gmail.com.
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
 
-2. Attribution:
-   The above copyright notice, contact information, and this permission notice
-   shall be included in all copies or substantial portions of the Software.
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0.txt>.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+For commercial licensing exceptions, contact: sachindilshan040@gmail.com

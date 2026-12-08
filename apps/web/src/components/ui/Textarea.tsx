@@ -1,4 +1,4 @@
-import { TextareaHTMLAttributes, forwardRef, useId } from "react";
+import { type TextareaHTMLAttributes, forwardRef, useId } from "react";
 import { cn } from "../../lib/utils";
 
 export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {

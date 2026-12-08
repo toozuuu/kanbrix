@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Routes, Route, useLocation } from "react-route
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { domAnimation, LazyMotion } from "motion/react";
 import { ThemeProvider } from "./context/ThemeContext";
+import { I18nProvider } from "./i18n/I18nContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { WorkspaceProvider } from "./context/WorkspaceContext";
 import { ToastProvider } from "./components/ui/Toast";
@@ -28,6 +29,8 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 1000 * 30, // 30 seconds
+      gcTime: 1000 * 60 * 5, // 5 minutes
+      refetchOnWindowFocus: false,
       retry: (failures, error) => {
         if (failures >= 1) return false;
         if (error instanceof ApiError && (error.status === 401 || error.status === 403 || error.status === 404)) {
@@ -52,17 +55,19 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <LazyMotion features={domAnimation} strict>
-        <ThemeProvider defaultTheme="system">
-          <ToastProvider>
-            <AuthProvider>
-              <WorkspaceProvider>
-                <BrowserRouter>
-                  <AppRoutes />
-                </BrowserRouter>
-              </WorkspaceProvider>
-            </AuthProvider>
-          </ToastProvider>
-        </ThemeProvider>
+        <I18nProvider>
+          <ThemeProvider defaultTheme="system">
+            <ToastProvider>
+              <AuthProvider>
+                <WorkspaceProvider>
+                  <BrowserRouter>
+                    <AppRoutes />
+                  </BrowserRouter>
+                </WorkspaceProvider>
+              </AuthProvider>
+            </ToastProvider>
+          </ThemeProvider>
+        </I18nProvider>
       </LazyMotion>
     </QueryClientProvider>
   );
