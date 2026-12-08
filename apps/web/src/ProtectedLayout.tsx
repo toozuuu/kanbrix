@@ -19,6 +19,8 @@ const MyWorkPage = lazy(() => import("./pages/MyWorkPage").then(m => ({ default:
 const KanbanPage = lazy(() => import("./pages/KanbanPage").then(m => ({ default: m.KanbanPage })));
 const BacklogPage = lazy(() => import("./pages/BacklogPage").then(m => ({ default: m.BacklogPage })));
 const ProjectDocsPage = lazy(() => import("./pages/ProjectDocsPage").then(m => ({ default: m.ProjectDocsPage })));
+const CodePage = lazy(() => import("./pages/CodePage").then(m => ({ default: m.CodePage })));
+const PackagesPage = lazy(() => import("./pages/PackagesPage").then(m => ({ default: m.PackagesPage })));
 const ProjectsPage = lazy(() => import("./pages/ProjectsPage").then(m => ({ default: m.ProjectsPage })));
 const PortfolioPage = lazy(() => import("./pages/PortfolioPage").then(m => ({ default: m.PortfolioPage })));
 const MembersPage = lazy(() => import("./pages/MembersPage").then(m => ({ default: m.MembersPage })));
@@ -39,7 +41,7 @@ function accentStyle(hex:string):React.CSSProperties {
   const color=`${(hue*60+360)%360} ${saturation*100}% ${light*100}%`;
   const linear=[r,g,b].map(c=>c<=0.04045?c/12.92:((c+0.055)/1.055)**2.4);
   const luminance=linear[0]*0.2126+linear[1]*0.7152+linear[2]*0.0722;
-  return {"--brand-hue":String((hue*60+360)%360),"--brand-saturation":saturation*100+"%","--brand-lightness":light*100+"%","--brand-color":color,"--brand-foreground":luminance>0.179?"0 0% 0%":"0 0% 100%"} as React.CSSProperties;
+  return {"--brand-hue":String((hue*60+360)%360),"--brand-saturation":`${saturation*100}%`,"--brand-lightness":`${light*100}%`,"--brand-color":color,"--brand-foreground":luminance>0.179?"0 0% 0%":"0 0% 100%"} as React.CSSProperties;
 }
 export default function ProtectedLayout() {
   const { user, isLoading } = useAuth();
@@ -135,6 +137,8 @@ export default function ProtectedLayout() {
     }
   }, [issueSelection, detailProject, isLinkedIssuePage]);
   useEffect(() => {
+    void location.pathname;
+    void location.search;
     window.scrollTo(0, 0);
     document.documentElement.scrollLeft = 0;
     document.body.scrollLeft = 0;
@@ -142,7 +146,11 @@ export default function ProtectedLayout() {
     if (content) content.scrollLeft = 0;
   }, [location.pathname, location.search]);
 
-  useEffect(() => setIsCreateIssueOpen(false), [currentProject?.id, currentWorkspace?.id]);
+  useEffect(() => {
+    void currentProject?.id;
+    void currentWorkspace?.id;
+    setIsCreateIssueOpen(false);
+  }, [currentProject?.id, currentWorkspace?.id]);
 
   function openIssueDetails(issue: Issue, project?: Project) {
     if (!workspaceId || (project && project.workspace_id !== workspaceId)) return;
@@ -293,6 +301,8 @@ export default function ProtectedLayout() {
                 }
               />
               <Route path="/projects" element={<ProjectsPage />} />
+              <Route path="/code" element={<CodePage />} />
+              <Route path="/packages" element={<PackagesPage />} />
               <Route path="/docs" element={
                 docsProjectParam === null
                   ? <ProjectDocsPage key={currentProject?.id} />

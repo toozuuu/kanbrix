@@ -206,7 +206,7 @@ export function ReleasesPanel({ projectId, onFilterByRelease }: ReleasesPanelPro
 
       {releases.length > 0 && (
         <>
-          <div className="flex flex-wrap items-center gap-1.5 border-b border-border/60 bg-secondary/15 px-4 py-2 sm:px-5" role="group" aria-label="Filter releases by status">
+          <fieldset className="m-0 flex flex-wrap items-center gap-1.5 border-0 border-b border-border/60 bg-secondary/15 px-4 py-2 sm:px-5" aria-label="Filter releases by status">
             {(
               [
                 { key: "all", label: `All (${releases.length})` },
@@ -224,7 +224,7 @@ export function ReleasesPanel({ projectId, onFilterByRelease }: ReleasesPanelPro
                 {tab.label}
               </button>
             ))}
-          </div>
+          </fieldset>
           {visibleReleases.length === 0 ? (
             <p className="px-4 py-6 text-center text-xs text-muted-foreground sm:px-5">
               No {statusFilter} releases.

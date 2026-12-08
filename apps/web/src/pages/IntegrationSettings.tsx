@@ -106,7 +106,7 @@ function Editor({
   function changeToken(enable: boolean) {
     setTokenAction(null);
     void act(async () => {
-      const res = await request<{ token: string | null }>(base + "/credential", {
+      const res = await request<{ token: string | null }>(`${base}/credential`, {
         method: "POST", body: JSON.stringify(enable),
       });
       setToken(res.token ?? "");
@@ -267,7 +267,7 @@ function Editor({
                       variant="outline"
                       onClick={() =>
                         act(() =>
-                          request(base + "/events/" + h.id + "/retry", {
+                          request(`${base}/events/${h.id}/retry`, {
                             method: "POST",
                           }),
                         )

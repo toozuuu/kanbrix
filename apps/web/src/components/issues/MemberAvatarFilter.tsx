@@ -38,7 +38,7 @@ export function MemberAvatarFilter({
   const overflowSelectedCount = overflowMembers.filter((m) => selectedIds.includes(m.user_id)).length;
 
   return (
-    <div className="flex items-center" role="group" aria-label="Filter by board member">
+    <fieldset className="m-0 flex items-center border-0 p-0" aria-label="Filter by board member">
       <div className="flex items-center -space-x-1.5">
         <button
           type="button"
@@ -95,9 +95,8 @@ export function MemberAvatarFilter({
             </button>
 
             {open && (
-              <div
+              <section
                 id={disclosure.panel.id}
-                role="region"
                 aria-label="More board members"
                 className="absolute left-0 top-full z-40 mt-2 w-64 max-h-72 overflow-y-auto rounded-xl border border-border bg-card p-1.5 shadow-xl"
               >
@@ -122,11 +121,11 @@ export function MemberAvatarFilter({
                     </label>
                   );
                 })}
-              </div>
+              </section>
             )}
           </div>
         )}
       </div>
-    </div>
+    </fieldset>
   );
 }

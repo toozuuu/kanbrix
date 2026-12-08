@@ -10,6 +10,7 @@ import { Copy, ShieldCheck } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
+import { SshKeysPanel } from "../components/SshKeysPanel";
 import { useToast } from "../components/ui/Toast";
 import type { MfaSetup } from "../types";
 
@@ -112,6 +113,7 @@ export function PersonalSettings() {
     <div className="space-y-4">
       <Editor key={user.id} userId={user.id} initial={q.data} />
       <TwoFactorCard userId={user.id} />
+      <SshKeysPanel userId={user.id} />
     </div>
   ) : null;
 }

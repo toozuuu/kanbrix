@@ -6,16 +6,17 @@ import { useDropdownDisclosure } from "./useDropdownDisclosure";
 
 afterEach(cleanup);
 
+function DropdownExample() {
+  const [open, setOpen] = useState(false);
+  const menu = useDropdownDisclosure(open, setOpen);
+  return <div {...menu.container}>
+    <button {...menu.trigger} onClick={() => setOpen(!open)}>Workspaces</button>
+    {open && <div {...menu.panel}><button type="button">Engineering</button></div>}
+  </div>;
+}
+
 it("keeps the panel open between its controls and restores trigger focus on Escape", () => {
-  function Example() {
-    const [open, setOpen] = useState(false);
-    const menu = useDropdownDisclosure(open, setOpen);
-    return <div {...menu.container}>
-      <button {...menu.trigger} onClick={() => setOpen(!open)}>Workspaces</button>
-      {open && <div {...menu.panel}><button type="button">Engineering</button></div>}
-    </div>;
-  }
-  render(<Example />);
+  render(<DropdownExample />);
   const trigger = screen.getByRole("button", { name: "Workspaces" });
   trigger.focus();
   fireEvent.click(trigger);

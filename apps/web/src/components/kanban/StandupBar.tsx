@@ -80,8 +80,7 @@ export function StandupBar({
   };
 
   return (
-    <div
-      role="region"
+    <section
       aria-label="Daily standup mode"
       className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/35 bg-primary/[0.06] px-4 py-2.5 text-sm"
     >
@@ -172,6 +171,6 @@ export function StandupBar({
           Exit
         </Button>
       </div>
-    </div>
+    </section>
   );
 }

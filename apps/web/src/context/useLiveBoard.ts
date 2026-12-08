@@ -8,6 +8,8 @@ export function useLiveBoard(project: string | undefined, user: string | undefin
   const [presenceUsers, setPresenceUsers] = useState<PresenceUser[]>([]);
 
   useEffect(() => {
+    void project;
+    void user;
     setPresenceUsers([]);
   }, [project, user]);
 

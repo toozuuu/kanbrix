@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import {
   LayoutDashboard, Kanban, ListTodo, FolderKanban, Users, Settings, LogOut, UserCheck, Briefcase,
-  Moon, Sun, Laptop, PanelLeftClose, PanelLeftOpen, Layers3, FileText,
+  Moon, Sun, Laptop, PanelLeftClose, PanelLeftOpen, Layers3, FileText, Code2, Package,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useWorkspace } from "../../context/WorkspaceContext";
@@ -20,12 +20,14 @@ const groups = [
     { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
     { label: "Board", href: "/kanban", icon: Kanban },
     { label: "Backlog & sprints", href: "/backlog", icon: ListTodo },
+    { label: "Code", href: "/code", icon: Code2 },
     { label: "Docs", href: "/docs", icon: FileText },
   ] },
   { label: "Workspace", items: [
     { label: "My Work", href: "/my-work", icon: UserCheck },
     { label: "Portfolio", href: "/portfolio", icon: Briefcase },
     { label: "Projects", href: "/projects", icon: FolderKanban },
+    { label: "Packages", href: "/packages", icon: Package },
     { label: "Team members", href: "/members", icon: Users },
     { label: "Settings", href: "/settings", icon: Settings },
   ] },
@@ -117,12 +119,12 @@ export function Sidebar({ collapsed, onCollapsedChange }: {
           </section>)}
         </nav>
         <footer className="space-y-3 border-t border-border p-2">
-          {!collapsed && <div className="flex rounded-lg bg-secondary p-1" role="group" aria-label="Appearance">
+          {!collapsed && <fieldset className="m-0 flex rounded-lg border-0 bg-secondary p-1" aria-label="Appearance">
             {themes.map(({value,label,icon:Icon}) => <button type="button" key={value} onClick={() => setTheme(value)} aria-pressed={theme === value}
               className="flex flex-1 items-center justify-center gap-1 rounded-md py-2 text-xs text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm">
               <Icon size={13}/>{label}
             </button>)}
-          </div>}
+          </fieldset>}
           {user && <div className="flex items-center justify-center gap-2">
             {!collapsed && (
               <Link

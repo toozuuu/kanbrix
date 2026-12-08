@@ -38,8 +38,9 @@ export function CommandPalette({ isOpen, onClose, onToggle }: CommandPaletteProp
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, onToggle]);
 
+  const workspaceId = currentWorkspace?.id;
   useEffect(() => {
-    if (!isOpen || !currentWorkspace) {
+    if (!isOpen || !workspaceId) {
       setIsLoading(false);
       setIssues([]);
       return;
@@ -54,7 +55,7 @@ export function CommandPalette({ isOpen, onClose, onToggle }: CommandPaletteProp
 
     const keyMatch = term.match(/^([A-Za-z]+[-\s]?)(\d+)$/);
     const exactKey = keyMatch
-      ? keyMatch[1].replace(/[-\s]/g, "").toUpperCase() + "-" + keyMatch[2]
+      ? `${keyMatch[1].replace(/[-\s]/g, "").toUpperCase()}-${keyMatch[2]}`
       : term.toUpperCase();
 
     setIssues([]);
@@ -64,7 +65,7 @@ export function CommandPalette({ isOpen, onClose, onToggle }: CommandPaletteProp
       try {
         setIsLoading(true);
         const searchTerm = keyMatch ? exactKey : term;
-        const results = await request<typeof issues>(`/workspaces/${currentWorkspace.id}/search?q=${encodeURIComponent(searchTerm)}`);
+        const results = await request<typeof issues>(`/workspaces/${workspaceId}/search?q=${encodeURIComponent(searchTerm)}`);
         if (!current) return;
         const exactIssue = results.find(issue => issue.identifier.toUpperCase() === exactKey);
         const project = exactIssue && projects.find(project => project.id === exactIssue.project_id);
@@ -83,7 +84,7 @@ export function CommandPalette({ isOpen, onClose, onToggle }: CommandPaletteProp
     }, 200);
 
     return () => { current = false; clearTimeout(timer); };
-  }, [query, isOpen, currentWorkspace?.id, projects, setCurrentProject, navigate, onClose]);
+  }, [query, isOpen, workspaceId, projects, setCurrentProject, navigate, onClose]);
 
   useEffect(() => {
     if (isOpen && inputRef.current) {
@@ -120,6 +121,7 @@ export function CommandPalette({ isOpen, onClose, onToggle }: CommandPaletteProp
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={"Search workspace"} maxWidth="xl">
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: handles arrow-key navigation across search results */}
         <div onKeyDown={event => {
           if (!["ArrowDown", "ArrowUp", "Enter"].includes(event.key)) return;
           const buttons = Array.from(resultsRef.current?.querySelectorAll("button") ?? []);
@@ -139,7 +141,6 @@ export function CommandPalette({ isOpen, onClose, onToggle }: CommandPaletteProp
           <input
             ref={inputRef}
             aria-label={"Search workspace"}
-            autoFocus
             type="text"
             placeholder={"Type a command or search issues..."}
             value={query}

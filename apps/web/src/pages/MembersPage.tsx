@@ -16,6 +16,7 @@ import { copyTextToClipboard, formatDate } from "../lib/utils";
 import { UserPlus, Shield, UserMinus, Crown } from "lucide-react";
 import type { WorkspaceMember } from "../types";
 import { WorkspaceTeamsPanel } from "../components/WorkspaceTeamsPanel";
+import { ScimTokensPanel } from "../components/ScimTokensPanel";
 
 type EditableRole = Exclude<WorkspaceMember["role"], "Owner">;
 const roleOptions: Record<EditableRole, string> = {
@@ -165,7 +166,7 @@ export function MembersPage() {
 
       {workspaceId && memberQuery.isPending && <ProjectSpinner size="sm" message="Loading members."/>}
       {memberQuery.isError && <p role="alert">Could not load members. <button type="button" className="underline" onClick={() => void memberQuery.refetch()}>Retry</button></p>}
-      <div role="region" aria-label="Workspace members" tabIndex={0} className="max-w-full overflow-x-auto rounded-2xl border border-border bg-card shadow-sm">
+      <section aria-label="Workspace members" className="max-w-full overflow-x-auto rounded-2xl border border-border bg-card shadow-sm">
         <table className="w-full text-left text-xs">
           <thead className="bg-muted/50 border-b border-border text-xs uppercase tracking-wider font-semibold text-muted-foreground">
             <tr>
@@ -247,7 +248,7 @@ export function MembersPage() {
             })}
           </tbody>
         </table>
-      </div>
+      </section>
 
       {workspaceId && (
         <WorkspaceTeamsPanel
@@ -255,6 +256,10 @@ export function MembersPage() {
           workspaceMembers={members}
           canManage={currentWorkspace?.role === "Owner" || currentWorkspace?.role === "Admin"}
         />
+      )}
+
+      {workspaceId && (currentWorkspace?.role === "Owner" || currentWorkspace?.role === "Admin") && (
+        <ScimTokensPanel workspaceId={workspaceId} />
       )}
 
       <Modal

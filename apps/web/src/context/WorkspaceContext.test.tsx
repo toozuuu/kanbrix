@@ -48,8 +48,8 @@ it("ignores a previous workspace project list arriving after a switch", async ()
 it("restores the project for each workspace and account", async () => {
   mocks.workspaces.mockResolvedValue([{ id: "a" }, { id: "b" }]);
   mocks.projects.mockImplementation((workspaceId: string) => Promise.resolve([
-    { id: workspaceId + "-first", workspace_id: workspaceId, name: workspaceId + " first" },
-    { id: workspaceId + "-second", workspace_id: workspaceId, name: workspaceId + " second" },
+    { id: `${workspaceId}-first`, workspace_id: workspaceId, name: `${workspaceId} first` },
+    { id: `${workspaceId}-second`, workspace_id: workspaceId, name: `${workspaceId} second` },
   ]));
   localStorage.setItem("kanbrix-active-project", "a-second");
   const app = () => <WorkspaceProvider><Switcher/></WorkspaceProvider>;
@@ -76,8 +76,8 @@ it("restores the project for each workspace and account", async () => {
 it("migrates legacy rusttrack storage keys on read", async () => {
   mocks.workspaces.mockResolvedValue([{ id: "a" }, { id: "b" }]);
   mocks.projects.mockImplementation((workspaceId: string) => Promise.resolve([
-    { id: workspaceId + "-first", workspace_id: workspaceId, name: workspaceId + " first" },
-    { id: workspaceId + "-second", workspace_id: workspaceId, name: workspaceId + " second" },
+    { id: `${workspaceId}-first`, workspace_id: workspaceId, name: `${workspaceId} first` },
+    { id: `${workspaceId}-second`, workspace_id: workspaceId, name: `${workspaceId} second` },
   ]));
   localStorage.setItem("rusttrack-active-workspace.test-user", "b");
   localStorage.setItem("rusttrack-active-project.test-user.b", "b-second");

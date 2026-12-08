@@ -450,7 +450,7 @@ export const api = {
       }>(`/projects/${projectId}/deadlines?${params}`);
     },
     counts: (projectId: string, sprint?: string) =>
-      request<{ total: number; assigned: number; in_progress: number; completed: number; workload: {id: string | null; name: string; count: number; points: number; unestimated: number}[] }>(`/projects/${projectId}/issue-counts${sprint ? "?sprint_id=" + encodeURIComponent(sprint) : ""}`),
+      request<{ total: number; assigned: number; in_progress: number; completed: number; workload: {id: string | null; name: string; count: number; points: number; unestimated: number}[] }>(`/projects/${projectId}/issue-counts${sprint ? `?sprint_id=${encodeURIComponent(sprint)}` : ""}`),
     list: (
       projectId: string,
       filters: {

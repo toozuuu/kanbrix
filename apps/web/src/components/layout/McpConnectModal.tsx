@@ -60,7 +60,7 @@ KANBRIX_MCP_HOST_PORT=8081`;
       maxWidth="2xl"
     >
       <div className="space-y-4">
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Assistant setup">
+        <fieldset className="m-0 flex flex-wrap gap-1 border-0 p-0" aria-label="Assistant setup">
           {assistants.map(name => (
             <Button
               key={name}
@@ -73,7 +73,7 @@ KANBRIX_MCP_HOST_PORT=8081`;
               {name}
             </Button>
           ))}
-        </div>
+        </fieldset>
 
         {assistant === "HTTPS / ChatGPT" ? (
           <ol className="list-decimal space-y-3 pl-5 text-sm text-muted-foreground">

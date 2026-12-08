@@ -50,7 +50,7 @@ describe("MembersPage", () => {
     const member = (name: string) => ({
       user_id: name,
       name,
-      email: name + "@example.test",
+      email: `${name}@example.test`,
       role: "Member" as const,
       joined_at: "2026-01-01",
     });

@@ -47,6 +47,7 @@ function DocMentionNavigate({ children, className }: { children: ReactNode; clas
     navigate(href);
   }
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: intercepts clicks on internal doc-mention anchor tags
     <div
       onClick={openDocMention}
       onKeyDown={(event) => {
@@ -188,10 +189,9 @@ function DocsMarkdownEditor({
   return (
     <fieldset disabled={disabled} className={cn("min-w-0 flex-1 space-y-2", className)}>
       <legend>{label}</legend>
-      <div
-        role="group"
+      <fieldset
         aria-label="Editor view"
-        className="flex flex-wrap gap-1 rounded-xl border border-border bg-muted/60 p-1.5"
+        className="m-0 flex flex-wrap gap-1 rounded-xl border border-border bg-muted/60 p-1.5"
       >
         <button type="button" className={tabClass(mode === "visual")} aria-pressed={mode === "visual"} onClick={() => selectMode("visual")}>
           <PenLine size={14} aria-hidden="true" /> Visual
@@ -217,7 +217,7 @@ function DocsMarkdownEditor({
             <Eye size={14} aria-hidden="true" /> {markdownPreview ? "Write" : "Preview"}
           </button>
         )}
-      </div>
+      </fieldset>
 
       {mode === "visual" ? (
         <Suspense fallback={<ProjectSpinner size="sm" message="Loading editor…" />}>

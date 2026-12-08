@@ -5,7 +5,7 @@ export function isUuid(value: unknown): value is string {
 }
 
 export function issuePath(id: string, commentId?: string) {
-  return "/issues/" + id + (commentId ? `?comment=${commentId}` : "");
+  return `/issues/${id}${commentId ? `?comment=${commentId}` : ""}`;
 }
 
 export function issueIdFromLink(pathname: string, search: string): string | null {

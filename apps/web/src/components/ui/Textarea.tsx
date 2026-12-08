@@ -22,7 +22,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
         <textarea
           id={textareaId}
           aria-invalid={error ? true : undefined}
-          aria-describedby={error || helperText ? textareaId + "-hint" : undefined}
+          aria-describedby={error || helperText ? `${textareaId}-hint` : undefined}
           ref={ref}
           className={cn(
             "flex w-full rounded-[var(--input-radius)] border bg-card px-3 py-2 text-sm font-normal text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.04)]",
@@ -38,9 +38,9 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
           {...props}
         />
         {error ? (
-          <p id={textareaId + "-hint"} className="motion-feedback text-xs text-destructive font-medium">{error}</p>
+          <p id={`${textareaId}-hint`} className="motion-feedback text-xs text-destructive font-medium">{error}</p>
         ) : helperText ? (
-          <p id={textareaId + "-hint"} className="text-xs text-muted-foreground">{helperText}</p>
+          <p id={`${textareaId}-hint`} className="text-xs text-muted-foreground">{helperText}</p>
         ) : null}
       </div>
     );

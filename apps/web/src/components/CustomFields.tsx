@@ -48,12 +48,17 @@ export function CustomFields({
               </fieldset>
             );
           }
+          const fieldId = `custom-field-${f.id}`;
           return (
-            <label key={f.id} className="block space-y-1 text-sm font-medium">
-              {f.label}
-              {f.required && " *"}
+            <div key={f.id} className="block space-y-1 text-sm font-medium">
+              <label htmlFor={fieldId} className="block">
+                {f.label}
+                {f.required && " *"}
+              </label>
               {f.kind === "select" ? (
-                <SelectBox fullWidth
+                <SelectBox
+                  id={fieldId}
+                  fullWidth
                   required={nativeValidation && f.required}
                   value={String(value ?? "")}
                   onChange={e => set(e.target.value)}
@@ -67,6 +72,7 @@ export function CustomFields({
                 </SelectBox>
               ) : (
                 <input
+                  id={fieldId}
                   className={control}
                   type={f.kind}
                   required={nativeValidation && f.required}
@@ -86,7 +92,7 @@ export function CustomFields({
                   {f.help}
                 </span>
               )}
-            </label>
+            </div>
           );
         })}
     </>

@@ -60,7 +60,7 @@ export function WorkflowSettings() {
   if (!q.data) return <ProjectSpinner size="sm" message="Loading workflow settings." />;
   return (
     <WorkflowEditor
-      key={currentProject.id + "-" + q.data.revision}
+      key={`${currentProject.id}-${q.data.revision}`}
       initial={q.data}
       project={currentProject.id}
       ws={currentWorkspace.id}

@@ -133,6 +133,7 @@ export function AssigneePicker({
   return (
     <div className="space-y-1.5">
       <div className="relative">
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: clicking container padding focuses the embedded combobox input */}
         <div
           className={`flex min-h-[var(--control-height)] flex-wrap items-center gap-1.5 rounded-[var(--input-radius)] border border-input bg-[hsl(var(--field-surface))] px-2.5 py-1 pr-8 text-sm shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition-[border-color,box-shadow] focus-within:border-primary focus-within:shadow-[0_0_0_3px_hsl(var(--primary)/0.16)] ${
             disabled ? "cursor-not-allowed opacity-60" : "cursor-text hover:border-foreground/35"

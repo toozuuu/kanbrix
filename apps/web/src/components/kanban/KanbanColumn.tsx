@@ -72,6 +72,7 @@ export function KanbanColumn({
   const needsScroll = issues.length > ticketsBeforeScrolling;
 
   useLayoutEffect(() => {
+    void issues;
     const list = cardList.current;
     if (!needsScroll || !list) return;
 

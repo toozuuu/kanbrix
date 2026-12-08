@@ -133,7 +133,7 @@ export function FilterBar({
           {additionalFilters}
         </div>
         {labels.data && labels.data.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Labels">
+          <fieldset className="m-0 flex flex-wrap items-center gap-1.5 border-0 p-0" aria-label="Labels">
             <span className="mr-1 text-sm text-muted-foreground">Labels</span>
             {labels.data.map(label => {
               const isSelected = selectedLabels.includes(label.id);
@@ -148,7 +148,7 @@ export function FilterBar({
                 </button>
               );
             })}
-          </div>
+          </fieldset>
         )}
         {labels.isError && <button type="button" className="text-sm text-primary underline" onClick={() => void labels.refetch()}>Retry labels</button>}
         {configuration.isError && !cfg && (

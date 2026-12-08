@@ -40,7 +40,7 @@ it.each(cases)("%s sends the expected authenticated request", async (_, method, 
   vi.stubGlobal("fetch", fetchMock);
   await run();
   const [url, init] = fetchMock.mock.calls[0];
-  expect(url).toBe("/api/v1" + path);
+  expect(url).toBe(`/api/v1${path}`);
   expect(init?.method ?? "GET").toBe(method);
   expect(init?.credentials).toBe("include");
   expect(init?.body).toBe(JSON.stringify(body));

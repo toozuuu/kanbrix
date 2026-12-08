@@ -19,7 +19,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         id={inputId}
         type={isPassword && passwordVisible ? "text" : type}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error || helperText ? inputId + "-hint" : undefined}
+        aria-describedby={error || helperText ? `${inputId}-hint` : undefined}
         ref={ref}
         className={cn(
           "flex w-full rounded-[var(--input-radius)] border bg-card text-sm font-normal text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.04)]",
@@ -59,9 +59,9 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           </div>
         ) : field}
         {error ? (
-          <p id={inputId + "-hint"} className="motion-feedback text-xs text-destructive font-medium">{error}</p>
+          <p id={`${inputId}-hint`} className="motion-feedback text-xs text-destructive font-medium">{error}</p>
         ) : helperText ? (
-          <p id={inputId + "-hint"} className="text-xs text-muted-foreground">{helperText}</p>
+          <p id={`${inputId}-hint`} className="text-xs text-muted-foreground">{helperText}</p>
         ) : null}
       </div>
     );

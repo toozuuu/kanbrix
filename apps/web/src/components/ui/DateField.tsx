@@ -240,7 +240,6 @@ export function DateField({
           aria-invalid={error ? true : undefined}
           aria-describedby={error || help ? `${id}-help` : undefined}
           aria-haspopup="dialog"
-          aria-expanded={open}
           onClick={openPicker}
           onKeyDown={event => {
             if (event.key === "Enter" || event.key === " " || event.key === "ArrowDown") {

@@ -5,14 +5,19 @@ import { expect, it, vi } from "vitest";
 import { api, notifyUnauthorized } from "../lib/api";
 import { AuthProvider, useAuth } from "./AuthContext";
 
-function createWrapper(client = new QueryClient()) {
-  return function Wrapper({ children }: { children: ReactNode }) {
-    return (
-      <QueryClientProvider client={client}>
-        <AuthProvider>{children}</AuthProvider>
-      </QueryClientProvider>
-    );
-  };
+let activeClient = new QueryClient();
+
+function AuthWrapper({ children }: { children: ReactNode }) {
+  return (
+    <QueryClientProvider client={activeClient}>
+      <AuthProvider>{children}</AuthProvider>
+    </QueryClientProvider>
+  );
+}
+
+function withClient(client = new QueryClient()) {
+  activeClient = client;
+  return AuthWrapper;
 }
 
 it("keeps a successful sign-in when the initial session check fails later", async () => {
@@ -22,7 +27,7 @@ it("keeps a successful sign-in when the initial session check fails later", asyn
   const me = vi.spyOn(api.auth, "me").mockReturnValue(initialSession);
   const login = vi.spyOn(api.auth, "login").mockResolvedValue({ user });
   try {
-    const { result } = renderHook(useAuth, { wrapper: createWrapper() });
+    const { result } = renderHook(useAuth, { wrapper: withClient() });
     expect(result.current.isLoading).toBe(true);
 
     await act(() => result.current.login(user.email, "test-password"));
@@ -46,7 +51,7 @@ it("clears cached queries on logout and unauthorized events", async () => {
   const me = vi.spyOn(api.auth, "me").mockResolvedValue(user);
   const logout = vi.spyOn(api.auth, "logout").mockResolvedValue(undefined);
   try {
-    const { result } = renderHook(useAuth, { wrapper: createWrapper(client) });
+    const { result } = renderHook(useAuth, { wrapper: withClient(client) });
     await act(async () => { await Promise.resolve(); });
     expect(result.current.user).toEqual(user);
 

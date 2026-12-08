@@ -51,7 +51,7 @@ export async function request<T>(endpoint: string, options: RequestInit = {}): P
 
   let data: any;
   const contentType = response.headers.get("content-type");
-  if (contentType && contentType.includes("application/json")) {
+  if (contentType?.includes("application/json")) {
     data = await response.json();
   } else {
     data = await response.text();

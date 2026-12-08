@@ -256,7 +256,7 @@ export function ProjectTemplateGallery({
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter templates by category">
+        <fieldset className="m-0 flex flex-wrap gap-1.5 border-0 p-0" aria-label="Filter templates by category">
           {GROUPS.map((g) => (
             <button
               key={g}
@@ -268,7 +268,7 @@ export function ProjectTemplateGallery({
               {g}
             </button>
           ))}
-        </div>
+        </fieldset>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

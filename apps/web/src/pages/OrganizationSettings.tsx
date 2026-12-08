@@ -71,7 +71,7 @@ export function OrganizationSettings() {
   if (!query.data) return <ProjectSpinner size="sm" message="Loading organization settings."/>;
   return (
     <Editor
-      key={currentWorkspace.id + "-" + query.data.revision}
+      key={`${currentWorkspace.id}-${query.data.revision}`}
       ws={currentWorkspace.id}
       snapshot={query.data}
       admin={["Owner", "Admin"].includes(currentWorkspace.role) && !(query.data.configuration.restrictions[currentWorkspace.role]??[]).includes("manage_settings")}
@@ -497,10 +497,11 @@ function Editor({
                   template.columns.some(column => column.category === category.name),
                 );
                 return (
-                  <div key={`${category.name}-${index}`} className="flex flex-wrap items-center gap-2">
+                  // biome-ignore lint/suspicious/noArrayIndexKey: editable category name changes on every keystroke
+                  <div key={`${category.bucket}-${index}`} className="flex flex-wrap items-center gap-2">
                     <input
                       aria-label="Category name"
-                      className={control + " min-w-[8rem] flex-1"}
+                      className={`${control} min-w-[8rem] flex-1`}
                       value={category.name}
                       onChange={e => {
                         const nextName = e.target.value;
@@ -610,6 +611,7 @@ function Editor({
                 );
               return (
                 <div
+                  // biome-ignore lint/suspicious/noArrayIndexKey: editable template name changes on every keystroke
                   key={i}
                   className="rounded-lg border border-border p-3 space-y-2"
                 >
@@ -657,10 +659,11 @@ function Editor({
                     </div>
                   </div>
                   {t.columns.map((c, j) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: editable column name changes on every keystroke
                     <div key={j} className="flex flex-wrap sm:flex-nowrap items-center gap-2">
                       <input
                         aria-label="Column name"
-                        className={control + " min-w-[8rem] flex-1"}
+                        className={`${control} min-w-[8rem] flex-1`}
                         value={c.name}
                         onChange={(e) =>
                           update({
@@ -869,7 +872,7 @@ function Editor({
                     return (
                       <td key={r}>
                         <input
-                          aria-label={r + " " + p}
+                          aria-label={`${r} ${p}`}
                           type="checkbox"
                           checked={available && !list.includes(p)}
                           disabled={!available || !owner}

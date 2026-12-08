@@ -173,6 +173,7 @@ export function SprintPlanning({
   const renderIssueRow = (issue: Issue, mode: "active" | "planned" | "backlog") => {
     const priorityStyle = getPriorityColor(issue.priority);
     return (
+      // biome-ignore lint/a11y/useSemanticElements: sprint row contains nested action button and sprint selector
       <div
         key={issue.id}
         role="button"
@@ -240,6 +241,7 @@ export function SprintPlanning({
           )}
 
           {mode === "backlog" && assignableSprints.length > 0 && (
+            // biome-ignore lint/a11y/noStaticElementInteractions: stops click and key events from triggering parent row open
             <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} className="w-44 max-w-full">
               <SelectBox
                 fullWidth

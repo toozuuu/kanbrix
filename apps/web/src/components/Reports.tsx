@@ -105,7 +105,7 @@ export default function Reports({project}:{project:string}){
       </ResponsiveContainer>
       <details className="text-sm">
         <summary className="cursor-pointer py-2 font-medium">View chart data</summary>
-        <div className="max-h-72 overflow-auto" role="region" aria-label="Daily report values" tabIndex={0}>
+        <section className="max-h-72 overflow-auto" aria-label="Daily report values">
           <table className="w-full border-collapse text-right tabular-nums">
             <caption className="sr-only">{view} daily values</caption>
             <thead className="sticky top-0 bg-card"><tr><th scope="col" className="p-2 text-left">Date (UTC)</th>
@@ -116,7 +116,7 @@ export default function Reports({project}:{project:string}){
               {series.map(({key}) => <td key={key} className="p-2">{row[key] ?? "—"}</td>)}
             </tr>)}</tbody>
           </table>
-        </div>
+        </section>
       </details>
     </div>}
     {view !== "Created vs. Resolved" && createdVsResolved.data && createdVsResolved.data.length > 0 && (

@@ -26,6 +26,16 @@ storage:
     size: 10Gi
     storageClass: ""
 
+git:
+  reposPath: "/app/repos"
+  persistence:
+    enabled: true
+    size: 20Gi
+    storageClass: ""
+
+federation:
+  enabled: true
+
 ingress:
   enabled: false
   className: nginx
@@ -34,6 +44,15 @@ ingress:
     - host: kanbrix.example.com
       paths:
         - path: /api
+          pathType: Prefix
+          service: api
+        - path: /git
+          pathType: Prefix
+          service: api
+        - path: /v2
+          pathType: Prefix
+          service: api
+        - path: /ap
           pathType: Prefix
           service: api
         - path: /

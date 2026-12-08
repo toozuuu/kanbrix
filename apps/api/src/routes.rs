@@ -15,7 +15,8 @@ use utoipa_swagger_ui::SwaggerUi;
 use crate::{
     common::state::AppState,
     domain::{
-        audit, auth, comments, issues, labels, notifications, projects, sprints, system, workspaces,
+        actions, audit, auth, comments, federation, git, issues, labels, notifications, packages,
+        projects, sprints, system, workspaces,
     },
 };
 
@@ -117,15 +118,25 @@ pub fn create_router(state: AppState) -> Router {
 
     let api_v1 = Router::new()
         .nest("/auth", auth::routes())
+        .nest("/auth", git::ssh_key_routes())
         .nest("/oauth", auth::oauth_provider::session_routes())
         .nest("/workspaces", workspaces::routes())
         .nest("/workspaces", projects::workspace_routes())
         .nest("/workspaces", audit::routes())
+        .nest("/workspaces", actions::workspace_routes())
+        .nest("/workspaces", packages::workspace_routes())
+        .nest("/workspaces", federation::workspace_scim_routes())
         .nest("/invitations", workspaces::invitation_routes())
         .merge(labels::routes())
         .nest("/projects", projects::routes())
+        .nest("/projects", git::project_routes())
         .nest("/projects", issues::project_routes())
         .nest("/projects", sprints::project_routes())
+        .nest("/repositories", git::repository_routes())
+        .nest("/repositories", actions::repository_routes())
+        .nest("/runners", actions::runner_protocol_routes())
+        .nest("/packages", packages::protocol_routes())
+        .nest("/scim/v2", federation::scim_v2_routes())
         .nest("/forms", projects::public_form_routes())
         .nest("/public/docs", projects::public_doc_routes())
         .nest("/public/roadmap", projects::public_roadmap_routes())
@@ -162,6 +173,14 @@ pub fn create_router(state: AppState) -> Router {
         .layer(TraceLayer::new_for_http())
         .layer(oauth_cors);
 
+    let git_smart_http = Router::new()
+        .nest("/git", git::smart_http_routes())
+        .nest("/v2", packages::oci_v2_routes())
+        .merge(federation::well_known_routes())
+        .nest("/ap", federation::activitypub_routes())
+        .layer(middleware::from_fn(security_headers))
+        .layer(TraceLayer::new_for_http());
+
     Router::new()
         .route("/health", get(health_check))
         .route("/ready", get(ready_check))
@@ -176,6 +195,7 @@ pub fn create_router(state: AppState) -> Router {
         .layer(TraceLayer::new_for_http())
         .layer(cors)
         .merge(well_known_oauth)
+        .merge(git_smart_http)
         .with_state(state)
 }
 

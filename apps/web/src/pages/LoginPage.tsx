@@ -50,8 +50,7 @@ export function LoginPage() {
 
   useEffect(() => {
     if (ssoError) toast(SSO_ERRORS[ssoError] ?? "SSO sign-in failed. Please try again.", "error");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ssoError]);
+  }, [ssoError, toast]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

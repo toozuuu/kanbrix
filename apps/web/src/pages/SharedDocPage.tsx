@@ -377,6 +377,7 @@ export function SharedDocPage() {
                   </div>
                 )}
 
+                {/* biome-ignore lint/a11y/noStaticElementInteractions: detects text selection for inline comment popover */}
                 <div
                   ref={contentRef}
                   onMouseUp={handleTextSelection}

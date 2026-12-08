@@ -134,6 +134,7 @@ export function ManageBoardsModal({
     setDraftDefault(board.is_default);
   }
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset form state only when modal opens or initial target changes
   useEffect(() => {
     if (!isOpen) return;
     if (initialMode === "create") {
@@ -149,8 +150,6 @@ export function ManageBoardsModal({
       setMode("list");
       setEditingBoardId(null);
     }
-    // Reset form state only when the modal opens or initial target changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialMode, initialEditBoardId]);
 
   const editingBoard = editingBoardId
@@ -167,7 +166,7 @@ export function ManageBoardsModal({
   function setFilterKey(key: string, value: string | undefined) {
     setDraftFilters((prev) => {
       const next = { ...prev };
-      if (value && value.trim()) next[key] = value;
+      if (value?.trim()) next[key] = value;
       else delete next[key];
       return next;
     });
@@ -756,7 +755,7 @@ export function ManageBoardsModal({
               {labels.length > 0 && (
                 <div className="space-y-1.5">
                   <span className="block text-xs font-medium text-foreground">Labels</span>
-                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Board filter labels">
+                  <fieldset className="m-0 flex flex-wrap gap-1.5 border-0 p-0" aria-label="Board filter labels">
                     {labels.map((label) => {
                       const selected = draftLabelIds.includes(label.id);
                       return (
@@ -776,7 +775,7 @@ export function ManageBoardsModal({
                         </button>
                       );
                     })}
-                  </div>
+                  </fieldset>
                 </div>
               )}
 

@@ -96,6 +96,8 @@ export function KanbanBoard({
   }, []);
 
   useEffect(() => {
+    void statuses.length;
+    void issues.length;
     const el = scrollRef.current;
     if (!el) return;
     updateScrollState();

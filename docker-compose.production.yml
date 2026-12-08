@@ -59,6 +59,7 @@ services:
       STORAGE_BACKEND: local
       STORAGE_LOCAL_PATH: /app/uploads
       BACKUP_LOCAL_PATH: /app/backups
+      GIT_REPOS_PATH: /app/repos
       KANBRIX_BACKUP_ADMIN_USER_ID: ${KANBRIX_BACKUP_ADMIN_USER_ID:-}
       OIDC_ISSUER: ${OIDC_ISSUER:-}
       OIDC_INTERNAL_URL: ${OIDC_INTERNAL_URL:-}
@@ -80,6 +81,7 @@ services:
     volumes:
       - api_uploads:/app/uploads
       - api_backups:/app/backups
+      - api_repos:/app/repos
 
   web:
     build:
@@ -114,3 +116,4 @@ volumes:
   postgres_data:
   api_uploads:
   api_backups:
+  api_repos:

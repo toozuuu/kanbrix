@@ -102,6 +102,7 @@ function IssueComposer({ issue, groupBy, onClose, onCreated }: {
     >
       <fieldset disabled={submitting} className="min-w-0 space-y-2">
         <input
+          // biome-ignore lint/a11y/noAutofocus: inline creator mounts only after user clicks Add Issue
           autoFocus
           aria-label="Issue summary"
           placeholder="What needs to be done?"

@@ -173,6 +173,9 @@ export function NewIssueModal({
   );
 
   React.useEffect(() => {
+    void isOpen;
+    void currentProject?.id;
+    void initialStatusId;
     setValues({});
     setStatusId("");
     setSelectedLabels([]);
@@ -586,9 +589,9 @@ export function NewIssueModal({
         </div>
 
         <div className="space-y-2">
-          <label className="text-xs font-semibold text-foreground tracking-wide block">
-            {"Labels\", \"Labels"}
-          </label>
+          <p className="text-xs font-semibold text-foreground tracking-wide block">
+            Labels
+          </p>
           <ProjectLabelPicker selected={selectedLabels} toggle={handleToggleLabel} add={id => setSelectedLabels(prev => prev.includes(id) ? prev : [...prev,id])}/>
         </div>
 

@@ -125,11 +125,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       selectWorkspace(null);
     }
     void refreshWorkspaces();
-  }, [refreshWorkspaces, selectWorkspace, user, userId]);
+  }, [refreshWorkspaces, selectWorkspace, userId]);
 
+  const currentWorkspaceId = currentWorkspace?.id;
   useEffect(() => {
-    if (currentWorkspace) void refreshProjects();
-  }, [currentWorkspace?.id, refreshProjects]);
+    if (currentWorkspaceId) void refreshProjects();
+  }, [currentWorkspaceId, refreshProjects]);
 
   return (
     <WorkspaceContext.Provider

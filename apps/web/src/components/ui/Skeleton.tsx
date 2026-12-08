@@ -79,8 +79,8 @@ export function ListSkeleton({ rows = 5 }: { rows?: number }) {
         <Skeleton className="h-5 w-36" />
       </div>
       <div className="divide-y divide-border/75">
-        {Array.from({ length: rows }, (_, i) => (
-          <div key={i} className="flex items-center justify-between gap-4 px-5 py-3.5">
+        {Array.from({ length: rows }, (_, rowNum) => `skeleton-row-${rowNum + 1}`).map((rowKey) => (
+          <div key={rowKey} className="flex items-center justify-between gap-4 px-5 py-3.5">
             <div className="min-w-0 flex-1 space-y-2">
               <Skeleton className="h-3 w-16" />
               <Skeleton className="h-4 w-2/3" />

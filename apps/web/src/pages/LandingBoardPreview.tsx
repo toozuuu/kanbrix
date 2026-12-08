@@ -298,9 +298,8 @@ export function LandingBoardPreview({
 
             <div className="space-y-2.5 border-t border-border p-2">
               {!sidebarCollapsed && (
-                <div
-                  className="flex rounded-lg bg-secondary p-0.5"
-                  role="group"
+                <fieldset
+                  className="m-0 flex rounded-lg border-0 bg-secondary p-0.5"
                   aria-label="Preview board theme"
                 >
                   {(
@@ -321,7 +320,7 @@ export function LandingBoardPreview({
                       {label}
                     </button>
                   ))}
-                </div>
+                </fieldset>
               )}
               <div className="flex items-center justify-center gap-2 px-1 py-0.5">
                 <Avatar name="Alex Chen" size="sm" className="h-7 w-7 text-[10px]" />
@@ -424,10 +423,9 @@ export function LandingBoardPreview({
 
             {/* Row 2: Project Views Bar + Density & Swimlanes (mirrors KanbanPage.tsx lines 745-845) */}
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <div
-                role="group"
+              <fieldset
                 aria-label="Issue view"
-                className="inline-flex max-w-full flex-wrap rounded-lg border border-border bg-secondary/40 p-0.5"
+                className="m-0 inline-flex max-w-full flex-wrap rounded-lg border border-border bg-secondary/40 p-0.5"
               >
                 <button
                   type="button"
@@ -468,7 +466,7 @@ export function LandingBoardPreview({
                   <BarChart3 size={14} />
                   Summary
                 </span>
-              </div>
+              </fieldset>
 
               <div
                 className="hidden items-center gap-1 text-xs text-muted-foreground xl:flex"
@@ -567,9 +565,8 @@ export function LandingBoardPreview({
                   ))}
                 </SelectBox>
 
-                <div
-                  className="flex items-center -space-x-1"
-                  role="group"
+                <fieldset
+                  className="m-0 flex items-center -space-x-1 border-0 p-0"
                   aria-label="Filter by assignee"
                 >
                   {demoMembers.map((member) => {
@@ -594,7 +591,7 @@ export function LandingBoardPreview({
                       </button>
                     );
                   })}
-                </div>
+                </fieldset>
 
                 <button
                   type="button"

@@ -88,7 +88,7 @@ export function IssueActivitySection({
           <MessageSquare className="h-4 w-4 text-primary" aria-hidden="true" />
           Activity
         </div>
-        <div className="inline-flex rounded-lg border border-border/70 bg-secondary/40 p-0.5" role="group" aria-label="Issue activity view">
+        <fieldset className="m-0 inline-flex rounded-lg border border-border/70 bg-secondary/40 p-0.5" aria-label="Issue activity view">
           <button
             type="button"
             aria-pressed={activityView === "comments"}
@@ -117,7 +117,7 @@ export function IssueActivitySection({
             <History className="h-3.5 w-3.5" aria-hidden="true" />
             History
           </button>
-        </div>
+        </fieldset>
       </div>
 
       {activityView === "comments" ? (

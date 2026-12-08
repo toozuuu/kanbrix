@@ -15,6 +15,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
     return (
         <div
             className={`prose prose-sm max-w-none dark:prose-invert ${className}`}
+            // biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized via DOMPurify in sanitizeRichText
             dangerouslySetInnerHTML={{ __html: sanitizedContent }}
         />
     );

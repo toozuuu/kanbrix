@@ -41,7 +41,6 @@ export function IssueTypeIcon({
           <rect x="7.5" y="7.5" width="6.5" height="6.5" rx="1.2" stroke="currentColor" strokeWidth="1.4" />
         </svg>
       );
-    case "task":
     default:
       return <CheckSquare className={cn(base, "text-sky-500")} aria-hidden="true" />;
   }

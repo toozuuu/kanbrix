@@ -296,7 +296,7 @@ export function ExternalSyncPanel({ workspaceId, jiraOnly = false }: { workspace
       </div>
 
       {/* Provider Tabs */}
-      {!jiraOnly && <div className="flex flex-wrap gap-2" role="group" aria-label="Sync source">
+      {!jiraOnly && <fieldset className="m-0 flex flex-wrap gap-2 border-0 p-0" aria-label="Sync source">
         {(
           [
             ["jira", "Jira"],
@@ -327,7 +327,7 @@ export function ExternalSyncPanel({ workspaceId, jiraOnly = false }: { workspace
             {label}
           </Button>
         ))}
-      </div>}
+      </fieldset>}
 
       {provider === "file" ? (
         <div className="rounded-xl border border-dashed border-border bg-secondary/20 p-5 text-center space-y-2">
@@ -608,7 +608,7 @@ export function ExternalSyncPanel({ workspaceId, jiraOnly = false }: { workspace
               const url = URL.createObjectURL(new Blob([lastResult.report], {type:"application/json"}));
               const anchor = document.createElement("a");
               anchor.href = url;
-              anchor.download = lastResult.projectKey + "-import-report.json";
+              anchor.download = `${lastResult.projectKey}-import-report.json`;
               anchor.click();
               setTimeout(() => URL.revokeObjectURL(url), 1000);
             }}>Download import report</Button>}

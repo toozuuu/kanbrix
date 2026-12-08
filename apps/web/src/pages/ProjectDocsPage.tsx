@@ -478,7 +478,7 @@ export function ProjectDocsPage() {
 
   const handleExportMarkdown = () => {
     if (!activeDoc) return;
-    const body = `# ${activeDoc.title}\n\n${activeDoc.content ?? ""}`.trimEnd() + "\n";
+    const body = `${`# ${activeDoc.title}\n\n${activeDoc.content ?? ""}`.trimEnd()}\n`;
     downloadFile(`${docFilenameBase(activeDoc.title)}.md`, body, "text/markdown;charset=utf-8");
     setExportOpen(false);
   };
@@ -825,10 +825,13 @@ export function ProjectDocsPage() {
                       <Globe className="h-3.5 w-3.5" aria-hidden="true" />
                       Share
                       {activeDoc.share_enabled && (
-                        <span
-                          className="h-1.5 w-1.5 rounded-full bg-emerald-500"
-                          aria-label="Public link active"
-                        />
+                        <>
+                          <span
+                            className="h-1.5 w-1.5 rounded-full bg-emerald-500"
+                            aria-hidden="true"
+                          />
+                          <span className="sr-only">Public link active</span>
+                        </>
                       )}
                     </Button>
                   )}
@@ -1038,6 +1041,7 @@ export function ProjectDocsPage() {
                     showComments && "grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]",
                   )}
                 >
+                  {/* biome-ignore lint/a11y/noStaticElementInteractions: detects text selection for inline comment popover */}
                   <div
                     ref={docContentRef}
                     onMouseUp={handleDocSelection}

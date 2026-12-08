@@ -272,11 +272,11 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
                 Try the live board <ArrowDown size={15} aria-hidden="true" />
               </a>
             </div>
-            <div className="launch-proof" aria-label="Key capabilities">
+            <section className="launch-proof" aria-label="Key capabilities">
               <span>Multi-board Kanban, Scrum &amp; Releases</span>
               <span>Public shared docs &amp; highlight comments</span>
               <span>Built-in AI Bot, Keycloak SSO &amp; MCP</span>
-            </div>
+            </section>
           </div>
 
           <div className="release-preview">
@@ -284,7 +284,7 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
               <span><GitBranch size={16} aria-hidden="true" /> Release workflow</span>
               <span className="release-key">{tasks[0].key}</span>
             </div>
-            <div className="release-track" role="group" aria-label="Release workflow stages">
+            <fieldset className="release-track m-0 border-0 p-0" aria-label="Release workflow stages">
               <div className="release-track-line"><i style={{ width: `${positions[0] * 50}%` }} /></div>
               {stages.map((stage, i) => (
                 <button
@@ -301,7 +301,7 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
                   {stage}
                 </button>
               ))}
-            </div>
+            </fieldset>
             <div className="release-ticket">
               <div className="release-ticket-body" key={positions[0]}>
                 <span className="release-state">{stages[positions[0]]}</span>

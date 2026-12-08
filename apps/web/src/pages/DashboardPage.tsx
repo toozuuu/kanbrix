@@ -463,7 +463,7 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
                     {"Assigned to You"}
                   </h2>
                   {assignedToMe.length > 0 && (
-                    <div className="inline-flex rounded-lg bg-secondary/70 p-0.5 text-xs" role="group" aria-label="Filter assigned issues">
+                    <fieldset className="m-0 inline-flex rounded-lg border-0 bg-secondary/70 p-0.5 text-xs" aria-label="Filter assigned issues">
                       {([
                         { id: "all", label: "All" },
                         { id: "urgent", label: "High/Urgent" },
@@ -484,7 +484,7 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
                           {tab.label}
                         </button>
                       ))}
-                    </div>
+                    </fieldset>
                   )}
                 </div>
                 <Link to={boardLink("assignment=mine")} className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
@@ -582,7 +582,7 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
                         </span>
                         <span className="shrink-0 text-right text-xs">
                           <time dateTime={date} className="block font-medium tabular-nums">
-                            {format(new Date(date + "T12:00:00"), "MMM d")}
+                            {format(new Date(`${date}T12:00:00`), "MMM d")}
                           </time>
                           {date <= today && (
                             <span className={date < today ? "text-destructive" : "text-warning"}>
@@ -625,7 +625,7 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
               <Activity className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
               Workspace Activity
             </h2>
-            <div className="inline-flex rounded-lg bg-secondary/70 p-0.5 text-xs" role="group" aria-label="Filter workspace activity">
+            <fieldset className="m-0 inline-flex rounded-lg border-0 bg-secondary/70 p-0.5 text-xs" aria-label="Filter workspace activity">
               {([
                 { id: "all", label: "All" },
                 { id: "mine", label: "My activity" },
@@ -645,7 +645,7 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
                   {tab.label}
                 </button>
               ))}
-            </div>
+            </fieldset>
           </div>
           <ul className="max-h-72 divide-y divide-border/75 overflow-y-auto">
             {filteredActivity.map(entry => {

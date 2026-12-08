@@ -1,5 +1,5 @@
 import type React from "react";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { User } from "../types";
 import { api, onUnauthorized } from "../lib/api";
@@ -22,28 +22,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const sessionVersion = useRef(0);
 
-  const updateSession = (nextUser: User | null) => {
+  const updateSession = useCallback((nextUser: User | null) => {
     sessionVersion.current++;
     setUser(nextUser);
     setIsLoading(false);
-  };
+  }, []);
 
-  const refreshUser = async () => {
+  const refreshUser = useCallback(async () => {
     const version = ++sessionVersion.current;
     const me = await api.auth.me().catch(() => null);
     if (version === sessionVersion.current) updateSession(me);
-  };
+  }, [updateSession]);
 
   useEffect(() => {
-    refreshUser();
-  }, []);
+    void refreshUser();
+  }, [refreshUser]);
 
   useEffect(() => {
     return onUnauthorized(() => {
       queryClient.clear();
       updateSession(null);
     });
-  }, [queryClient]);
+  }, [queryClient, updateSession]);
 
   const login = async (email: string, password: string, invitationToken?: string, totpCode?: string) => {
     const res = await api.auth.login({

@@ -261,7 +261,7 @@ export default function RichText({
   const activeChoice = Math.min(choice, Math.max(matches.length - 1, 0));
 
   function insertMentionMatch(match: MentionMatch, range?: { from: number; to: number }) {
-    if (!editor || !editor.isEditable) return;
+    if (!editor?.isEditable) return;
     const { $from, from, to } = editor.state.selection;
     const before = $from.parent.textBetween(Math.max(0, $from.parentOffset - 1), $from.parentOffset, undefined, "\uFFFC");
     const node = match.kind === "member"
@@ -357,7 +357,7 @@ export default function RichText({
 
   return (
     <div onKeyDownCapture={handleMentionKeys} className={cn("rich-editor-surface relative min-w-0 border border-input bg-card", compact ? "rounded-lg" : "rounded-xl")}>
-      {!compact && !hideViewSwitcher && <div role="group" aria-label="Editor view" className="flex gap-1 rounded-t-[inherit] border-b border-border bg-muted/60 p-1.5">
+      {!compact && !hideViewSwitcher && <fieldset aria-label="Editor view" className="m-0 flex gap-1 rounded-t-[inherit] border-0 border-b border-border bg-muted/60 p-1.5">
         <button type="button" className={buttonClass} aria-pressed={htmlSource === null} onClick={() => setHtmlSource(null)}>
           Visual editor
         </button>
@@ -365,7 +365,7 @@ export default function RichText({
           onClick={() => setHtmlSource(previous => previous ?? (editor.isEmpty ? "" : editor.getHTML()))}>
           <Code2 size={15} aria-hidden="true" /> HTML source
         </button>
-      </div>}
+      </fieldset>}
 
       {htmlSource !== null ? (
         <Suspense fallback={<ProjectSpinner size="sm" message="Loading HTML editor…" className="px-3" />}>
@@ -376,8 +376,8 @@ export default function RichText({
         </Suspense>
       ) : (
         <>
-          <div role="group" aria-label="Text formatting" className={cn(
-            "flex flex-wrap items-center gap-1 rounded-t-[inherit] border-b border-border px-2 py-1.5",
+          <fieldset aria-label="Text formatting" className={cn(
+            "m-0 flex flex-wrap items-center gap-1 rounded-t-[inherit] border-0 border-b border-border px-2 py-1.5",
             compact && "bg-muted/40",
           )}>
             <SelectBox aria-label="Text style" className={compact ? "[--control-height:1.75rem] text-xs" : undefined} value={state.heading} onChange={event => {
@@ -407,22 +407,22 @@ export default function RichText({
                 <AtSign size={compact ? 14 : 16} aria-hidden="true" />
               </button>
             )}
-          </div>
+          </fieldset>
           {state.link && (
             <button type="button" className={cn(buttonClass, "mx-2 mt-1")} onClick={() => editor.chain().focus().extendMarkRange("link").unsetLink().run()}>Remove link</button>
           )}
           {state.table && (
-            <div role="group" aria-label="Table editing" className="flex flex-wrap gap-1 border-b border-border px-2 py-1">
+            <fieldset aria-label="Table editing" className="m-0 flex flex-wrap gap-1 border-0 border-b border-border px-2 py-1">
               <button type="button" className={buttonClass} onClick={() => editor.chain().focus().addRowAfter().run()}>Add row</button>
               <button type="button" className={buttonClass} onClick={() => editor.chain().focus().addColumnAfter().run()}>Add column</button>
               <button type="button" className={buttonClass} onClick={() => editor.chain().focus().deleteRow().run()}>Delete row</button>
               <button type="button" className={buttonClass} onClick={() => editor.chain().focus().deleteColumn().run()}>Delete column</button>
               <button type="button" className={buttonClass} onClick={() => editor.chain().focus().deleteTable().run()}>Remove table</button>
-            </div>
+            </fieldset>
           )}
           <EditorContent editor={editor} />
           {matches.length > 0 ? (
-            <div role="group" aria-label="Matching mentions" className="grid gap-0.5 border-t border-border/60 px-2 py-1.5 sm:grid-cols-2">
+            <fieldset aria-label="Matching mentions" className="m-0 grid gap-0.5 border-0 border-t border-border/60 px-2 py-1.5 sm:grid-cols-2">
               <span className="sr-only" aria-live="polite">{matches[activeChoice]?.label}</span>
               {matches.map((match, index) => (
                 <button key={match.key} type="button" aria-label={match.kind === "doc" ? `Doc ${match.label}` : match.label}
@@ -440,9 +440,9 @@ export default function RichText({
                   </span>
                 </button>
               ))}
-            </div>
+            </fieldset>
           ) : showMentionShortcuts && canMention && (
-            <div role="group" aria-label="Quick mentions" className="flex items-center gap-1 overflow-x-auto border-t border-border/60 px-2 py-1.5">
+            <fieldset aria-label="Quick mentions" className="m-0 flex items-center gap-1 overflow-x-auto border-0 border-t border-border/60 px-2 py-1.5">
               <UserPlus className="mx-1 h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
               {(mentionMembers ?? []).map(member => (
                 <button key={member.user_id} type="button" aria-label={`Mention ${member.name}`} disabled={disabled}
@@ -461,7 +461,7 @@ export default function RichText({
                   <span className="max-w-[10rem] truncate">+ {doc.title}</span>
                 </button>
               ))}
-            </div>
+            </fieldset>
           )}
         </>
       )}

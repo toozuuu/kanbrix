@@ -35,7 +35,7 @@ export function extractUrlFilterParams(params: URLSearchParams): Record<string, 
   const out: Record<string, string> = {};
   for (const key of BOARD_FILTER_KEYS) {
     const value = params.get(key);
-    if (value && value.trim()) {
+    if (value?.trim()) {
       out[key] = value;
     }
   }

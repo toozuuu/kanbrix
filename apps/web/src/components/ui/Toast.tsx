@@ -43,6 +43,7 @@ function ToastViewport({ children }: { children: React.ReactNode }) {
   }, []);
 
   useLayoutEffect(() => {
+    void host;
     const element = viewport.current;
     if (!element?.showPopover) return;
     // The top layer keeps the toast above a native dialog and outside its scrollable bounds.

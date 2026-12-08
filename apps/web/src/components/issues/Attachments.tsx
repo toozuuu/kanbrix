@@ -442,6 +442,7 @@ function AttachmentPreview({
                 playsInline
                 className="mx-auto max-h-[min(70dvh,40rem)] w-full bg-black"
               >
+                <track kind="captions" label="Captions" />
                 {file.filename}
               </video>
             ) : (

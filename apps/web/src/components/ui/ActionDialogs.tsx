@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Modal } from "./Modal";
 import { Button } from "./Button";
 
@@ -13,9 +13,13 @@ export function ConfirmAction({ title, description, action, onCancel, onConfirm 
   </Modal>;
 }
 
-export function LinkDialog({ onClose, onInsert }: { onClose: () => void; onInsert: (url: string) => void | false }) {
+export function LinkDialog({ onClose, onInsert }: { onClose: () => void; onInsert: (url: string) => unknown }) {
   const [url, setUrl] = useState("");
   const [invalid, setInvalid] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
   function insert() {
     if (!url.trim()) return;
     if (onInsert(url.trim()) === false) setInvalid(true);
@@ -23,7 +27,7 @@ export function LinkDialog({ onClose, onInsert }: { onClose: () => void; onInser
   }
   return <Modal isOpen title="Insert link" onClose={onClose} maxWidth="sm">
     <label className="block text-sm">Link URL
-      <input autoFocus type="url" className="mt-1 w-full rounded-md border border-input bg-card px-3"
+      <input ref={inputRef} type="url" className="mt-1 w-full rounded-md border border-input bg-card px-3"
         aria-invalid={invalid || undefined} value={url} onChange={e => {
           setUrl(e.target.value);
           setInvalid(false);

@@ -265,10 +265,10 @@ export const IssueCard = memo(function IssueCard({
           <span
             className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300"
             title={issue.flag_reason ? `Flagged: ${issue.flag_reason}` : "Flagged"}
-            aria-label={issue.flag_reason ? `Flagged: ${issue.flag_reason}` : "Flagged"}
           >
             <Flag size={11} className="fill-current" aria-hidden="true" />
             Flagged
+            {issue.flag_reason && <span className="sr-only">: {issue.flag_reason}</span>}
           </span>
         )}
         {sla && (() => {
@@ -343,8 +343,8 @@ export const IssueCard = memo(function IssueCard({
               <div
                 className="flex items-center -space-x-1.5"
                 title={assignees.map((a) => a.name).join(", ")}
-                aria-label={`Assigned to ${assignees.map((a) => a.name).join(", ")}`}
               >
+                <span className="sr-only">Assigned to {assignees.map((a) => a.name).join(", ")}</span>
                 {assignees.slice(0, 3).map((assignee) => (
                   <Avatar
                     key={assignee.user_id}

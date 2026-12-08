@@ -135,7 +135,6 @@ export function getTypeBadge(type: string) {
     case "sub-task":
     case "subtask":
       return { label: "Sub-task", color: "text-sky-800 dark:text-sky-300 bg-sky-500/10 border-sky-500/20" };
-    case "task":
     default:
       return { label: type, color: "text-sky-800 dark:text-sky-300 bg-sky-500/10 border-sky-500/20" };
   }

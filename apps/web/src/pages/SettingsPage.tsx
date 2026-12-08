@@ -67,7 +67,7 @@ export function SettingsPage({ onOpenMcpConnect }: { onOpenMcpConnect: () => voi
   useEffect(() => {
     setWorkspaceName(currentWorkspace?.name || "");
     setWorkspaceCode(extractWorkspaceSlugCode(currentWorkspace?.slug || "") || workspaceSlugCode());
-  }, [currentWorkspace?.id, currentWorkspace?.name, currentWorkspace?.slug]);
+  }, [currentWorkspace?.name, currentWorkspace?.slug]);
   const [deletingTargetWs, setDeletingTargetWs] = useState<Workspace | null>(null);
   const [deletingWs, setDeletingWs] = useState(false);
   const [editingProj, setEditingProj] = useState<Project | null>(null);
@@ -211,7 +211,7 @@ export function SettingsPage({ onOpenMcpConnect }: { onOpenMcpConnect: () => voi
           {available.map(({ id, label, icon: Icon }) => (
             <Link
               key={id}
-              to={{ search: "?view=" + id }}
+              to={{ search: `?view=${id}` }}
               aria-current={active === id ? "page" : undefined}
               className="flex min-h-9 shrink-0 items-center gap-2 rounded-md px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground aria-[current=page]:bg-primary/10 aria-[current=page]:text-primary"
             >
@@ -634,7 +634,7 @@ export function SettingsPage({ onOpenMcpConnect }: { onOpenMcpConnect: () => voi
                 rows={3}
               />
               <div className="space-y-2">
-                <label className="block text-sm font-medium">Theme color</label>
+                <p className="block text-sm font-medium">Theme color</p>
                 <p className="text-xs text-muted-foreground">
                   Overrides the workspace accent while this project is active. Leave empty to use workspace branding.
                 </p>

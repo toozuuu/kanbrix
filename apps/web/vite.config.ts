@@ -24,6 +24,7 @@ export default defineConfig(({ mode }) => ({
   build: {
     target: 'es2022',
     cssCodeSplit: true,
+    chunkSizeWarningLimit: 1600,
     rollupOptions: {
       output: {
         manualChunks(id) {
@@ -31,7 +32,6 @@ export default defineConfig(({ mode }) => ({
           if (id.includes('@tanstack/react-query')) return 'vendor-query';
           if (id.includes('@tiptap') || id.includes('prosemirror') || id.includes('lowlight')) return 'vendor-editor';
           if (id.includes('@codemirror') || id.includes('codemirror')) return 'vendor-codemirror';
-          if (id.includes('mermaid')) return 'vendor-mermaid';
           if (id.includes('katex')) return 'vendor-katex';
           if (id.includes('react-markdown') || id.includes('remark-') || id.includes('rehype-') || id.includes('micromark') || id.includes('mdast-') || id.includes('unified')) return 'vendor-markdown';
           if (id.includes('recharts') || id.includes('d3-')) return 'vendor-charts';
@@ -46,6 +46,22 @@ export default defineConfig(({ mode }) => ({
       '/api': {
         target: 'http://127.0.0.1:8080',
         ws: true,
+        changeOrigin: true,
+      },
+      '/git': {
+        target: 'http://127.0.0.1:8080',
+        changeOrigin: true,
+      },
+      '/v2': {
+        target: 'http://127.0.0.1:8080',
+        changeOrigin: true,
+      },
+      '/ap': {
+        target: 'http://127.0.0.1:8080',
+        changeOrigin: true,
+      },
+      '/.well-known/webfinger': {
+        target: 'http://127.0.0.1:8080',
         changeOrigin: true,
       },
     },

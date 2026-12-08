@@ -1,9 +1,13 @@
+pub mod actions;
 pub mod audit;
 pub mod auth;
 pub mod comments;
+pub mod federation;
+pub mod git;
 pub mod issues;
 pub mod labels;
 pub mod notifications;
+pub mod packages;
 pub mod projects;
 pub mod sprints;
 pub mod system;

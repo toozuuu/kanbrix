@@ -263,7 +263,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
       ? (selectedAssignees.length === 1 ? selectedAssignees[0] : assignment === "mine" ? user?.id : undefined)
       : undefined,
     unassigned: !needsClientAssigneeFilter && includeUnassigned,
-    due_before: overdue ? today + "T00:00:00Z" : undefined,
+    due_before: overdue ? `${today}T00:00:00Z` : undefined,
     flagged: flaggedOnly ? true : undefined,
     label_id: labelFilter,
     label_ids: allActiveLabelIds.length > 0 ? allActiveLabelIds : undefined,
@@ -301,7 +301,8 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
       ? rawIssues.filter((issue) => {
           const ids = issueAssigneeIds(issue);
           if (ids.length === 0) return includeUnassigned;
-          return ids.some((id) => selectedAssignees.includes(id));
+          const activeIds = (assigneesParam ?? "").split(",").filter(Boolean);
+          return ids.some((id) => activeIds.includes(id));
         })
       : rawIssues;
     const releaseFiltered = releaseId
@@ -743,7 +744,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
         </div>
       )}
       <nav aria-label="Project views" className="flex flex-wrap items-center gap-2 text-sm">
-        <div role="group" aria-label="Issue view" className="inline-flex max-w-full flex-wrap rounded-lg border border-border bg-secondary/40 p-0.5">
+        <fieldset aria-label="Issue view" className="m-0 inline-flex max-w-full flex-wrap rounded-lg border border-border bg-secondary/40 p-0.5">
           <button type="button" aria-label="Board view" aria-pressed={view === "board"} onClick={() => updateFilter("view", "board")}
             className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 font-medium text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm">
             <KanbanIcon size={15} aria-hidden="true" />
@@ -774,7 +775,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
             <Rocket size={15} aria-hidden="true" />
             <span className="hidden sm:inline">Releases</span>
           </button>
-        </div>
+        </fieldset>
         <Link to="/backlog" className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-accent">
           <ListTree size={15} aria-hidden="true" /> Backlog
         </Link>
@@ -1041,7 +1042,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
 
       {/* Structured query token chips */}
       {parsedQuery.hasStructuredTokens && (
-        <div className="flex flex-wrap items-center gap-1.5 text-xs" aria-label="Active query filters">
+        <section className="flex flex-wrap items-center gap-1.5 text-xs" aria-label="Active query filters">
           <span className="text-muted-foreground">Query:</span>
           {parsedQuery.tokens.map((token) => (
             <span
@@ -1062,7 +1063,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
               </button>
             </span>
           ))}
-        </div>
+        </section>
       )}
 
       {/* Save Quick Filter Form */}
@@ -1331,8 +1332,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
 
       {/* Floating Bulk Actions Toolbar */}
       {bulkMode && selectedIssueIds.size > 0 && (
-        <div
-          role="region"
+        <section
           aria-label="Bulk actions"
           className="sticky bottom-4 z-30 mx-auto flex w-fit max-w-full flex-wrap items-center gap-2 rounded-xl border border-primary/35 bg-card/90 px-3.5 py-2.5 shadow-[var(--shadow-xl)] backdrop-blur-md"
         >
@@ -1439,7 +1439,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
           >
             Clear
           </Button>
-        </div>
+        </section>
       )}
       {projectId && (
         <ReleaseBoardModal

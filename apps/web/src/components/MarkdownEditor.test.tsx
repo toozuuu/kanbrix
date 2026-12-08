@@ -19,6 +19,23 @@ afterEach(cleanup);
 function renderWithRouter(ui: ReactNode) {
   return render(<MemoryRouter>{ui}</MemoryRouter>);
 }
+function DraftMarkdownEditor() {
+  const [v, set] = useState("");
+  return <MarkdownEditor label="Description" value={v} onChange={set} />;
+}
+function DocsMarkdownEditor({ initial }: { initial: string }) {
+  const [value, setValue] = useState(initial);
+  return (
+    <MarkdownEditor
+      label="Page content"
+      variant="docs"
+      value={value}
+      onChange={setValue}
+      mentionMembers={[]}
+      mentionDocs={[]}
+    />
+  );
+}
 describe("issue Markdown",()=>{
  it("renders existing plain text, bold, lists and fenced code",()=>{
    const {container}=renderWithRouter(<Markdown text={"A **release**\n\n- item\n\n```js\nconst x = 1;\n```"}/>);
@@ -27,8 +44,7 @@ describe("issue Markdown",()=>{
    expect(container.querySelector("pre code")?.textContent).toContain("const x");
  });
  it("previews the current draft and preserves it when returning to write mode",()=>{
-   function Editor(){const [v,set]=useState("");return <MarkdownEditor label="Description" value={v} onChange={set}/>;}
-   renderWithRouter(<Editor/>);fireEvent.change(screen.getByRole("textbox"),{target:{value:"**Ready**"}});
+   renderWithRouter(<DraftMarkdownEditor/>);fireEvent.change(screen.getByRole("textbox"),{target:{value:"**Ready**"}});
    fireEvent.click(screen.getByRole("button",{name:"Preview"}));expect(screen.getByText("Ready").tagName).toBe("STRONG");
    fireEvent.click(screen.getByRole("button",{name:"Write"}));expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("**Ready**");
  });
@@ -127,20 +143,7 @@ describe("issue Markdown",()=>{
 
 describe("docs MarkdownEditor", () => {
   it("opens markdown pages in Markdown mode with Visual and HTML source tabs", () => {
-    function Editor() {
-      const [value, setValue] = useState("## Imported\n\nHello **world**");
-      return (
-        <MarkdownEditor
-          label="Page content"
-          variant="docs"
-          value={value}
-          onChange={setValue}
-          mentionMembers={[]}
-          mentionDocs={[]}
-        />
-      );
-    }
-    renderWithRouter(<Editor />);
+    renderWithRouter(<DocsMarkdownEditor initial={"## Imported\n\nHello **world**"} />);
     expect(screen.getByRole("button", { name: "Visual" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByRole("button", { name: "Markdown" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "HTML source" })).toBeEnabled();
@@ -148,20 +151,7 @@ describe("docs MarkdownEditor", () => {
   });
 
   it("previews markdown and switches to the visual editor for WYSIWYG editing", async () => {
-    function Editor() {
-      const [value, setValue] = useState("**Ready**");
-      return (
-        <MarkdownEditor
-          label="Page content"
-          variant="docs"
-          value={value}
-          onChange={setValue}
-          mentionMembers={[]}
-          mentionDocs={[]}
-        />
-      );
-    }
-    renderWithRouter(<Editor />);
+    renderWithRouter(<DocsMarkdownEditor initial="**Ready**" />);
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     expect(screen.getByText("Ready").tagName).toBe("STRONG");
     fireEvent.click(screen.getByRole("button", { name: "Write" }));

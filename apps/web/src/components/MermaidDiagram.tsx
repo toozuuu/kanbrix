@@ -75,6 +75,7 @@ export function MermaidDiagram({ chart }: { chart: string }) {
   return (
     <figure
       className="mermaid-diagram my-3 overflow-x-auto rounded-md border border-border/50 bg-card p-3 [&_svg]:mx-auto [&_svg]:max-w-full"
+      // biome-ignore lint/security/noDangerouslySetInnerHtml: Mermaid renders with securityLevel=strict SVG output
       dangerouslySetInnerHTML={{ __html: svg }}
     />
   );

@@ -63,5 +63,5 @@ export function formatIssueForAgent({
     }
   }
 
-  return lines.join("\n").trimEnd() + "\n";
+  return `${lines.join("\n").trimEnd()}\n`;
 }

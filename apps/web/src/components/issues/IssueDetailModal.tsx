@@ -250,6 +250,7 @@ export function IssueDetailModal({
   }, [linkedCommentId]);
 
   useEffect(() => {
+    void linkedCommentId;
     if (activityView === "comments" && hasLinkedComment) {
       linkedCommentRef.current?.scrollIntoView?.({ block: "nearest" });
     }
@@ -292,7 +293,8 @@ export function IssueDetailModal({
   useEffect(() => {
     setEditor(null);
     setSaveError("");
-    cancelDescriptionEdit();
+    setDescriptionDraft(null);
+    setDescriptionError("");
     setComments([]);
     setNewComment("");
     setCommentOpen(false);
@@ -901,6 +903,7 @@ export function IssueDetailModal({
                     <span className="text-xs font-medium text-muted-foreground">{"Title"}</span>
                     <input
                       type="text"
+                      // biome-ignore lint/a11y/noAutofocus: title input mounts only after user explicitly clicks Edit
                       autoFocus
                       required
                       maxLength={255}

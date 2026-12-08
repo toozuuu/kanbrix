@@ -152,7 +152,7 @@ export function ReleaseBoardModal({
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         {unreleasedVersions.length > 0 && (
-          <div className="inline-flex rounded-lg border border-border bg-secondary/40 p-0.5 text-xs" role="group" aria-label="Release mode">
+          <fieldset className="m-0 inline-flex rounded-lg border border-border bg-secondary/40 p-0.5 text-xs" aria-label="Release mode">
             <button
               type="button"
               aria-pressed={mode === "new"}
@@ -169,7 +169,7 @@ export function ReleaseBoardModal({
             >
               Add to existing ({unreleasedVersions.length})
             </button>
-          </div>
+          </fieldset>
         )}
 
         {mode === "new" ? (
