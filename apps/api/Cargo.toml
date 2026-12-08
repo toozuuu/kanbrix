@@ -21,7 +21,7 @@ hex = "0.4"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 dotenvy = "0.15"
-thiserror = "1.0"
+thiserror = "2.0"
 sha2 = "0.10"
 utoipa = { version = "6", features = ["chrono", "uuid", "axum_extras"] }
 utoipa-swagger-ui = { version = "10", default-features = false, features = ["axum", "vendored"] }
