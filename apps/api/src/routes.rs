@@ -175,7 +175,7 @@ pub fn create_router(state: AppState) -> Router {
 
     let git_smart_http = Router::new()
         .nest("/git", git::smart_http_routes())
-        .nest("/v2", packages::oci_v2_routes())
+        .merge(packages::oci_v2_routes())
         .merge(federation::well_known_routes())
         .nest("/ap", federation::activitypub_routes())
         .layer(middleware::from_fn(security_headers))
