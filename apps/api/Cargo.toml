@@ -29,7 +29,7 @@ axum-extra = { version = "0.10", features = ["cookie"] }
 validator = { version = "0.21", features = ["derive"] }
 
 reqwest = { version = "0.12", features = ["json", "cookies"] }
-redis = { version = "0.27", features = ["tokio-comp"] }
+redis = { version = "1.8", features = ["tokio-comp"] }
 async-trait = "0.1"
 bytes = "1"
 futures-util = "0.3"
