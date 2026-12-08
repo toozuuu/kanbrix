@@ -9,8 +9,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Kanbrix Forge+ — Phase 1 (Dev Hub Foundations)**:
+  - **Project Milestones** (`project_milestones`, `issues.milestone_id`): Create, close/reopen, and track open/closed issue progress rollups inside the Releases & Milestones view.
+  - **Release Binary Assets** (`release_assets`): Upload and download release artifacts up to 100 MiB via pluggable Local/S3 storage with automatic SHA-256 checksums and download counters.
+  - **Organization Teams** (`workspace_teams`, `workspace_team_members`, `project_team_permissions`): Group members into permissioned teams directly from Team Members (`/members`).
+  - **Forgejo / Gitea Importer**: Added SSRF-pinned Forgejo & Gitea (including Codeberg) issue preview/import support alongside Jira, GitHub, and Linear.
+- **Kanbrix Forge+ — Phase 2 (Native Git Hosting & Code Browser)**:
+  - **Self-Hosted Bare Git Hosting & Smart HTTP v1** (`/git/{workspace}/{repo}.git`): Safe bare-repository storage (`GIT_REPOS_PATH`, 250 MiB pack limit) supporting `git clone`/`push`/`pull` via Basic Auth (PAT `kbx_pat_...` or email+password), anonymous clones on `public` repos, `.tar.gz` archives, and `git` installed in the API Docker runtime.
+  - **Code Browser UI (`/code`)**: Repository switcher, New Repository modal (auto-initialized with `README.md`), HTTPS clone URL copy, branch/tag selector, file tree & breadcrumb navigation, line-numbered code viewer, inline `README.md` preview, commits log with syntax-colored diffs, and **Branch Protection Rules** (`block_deletion`, `block_force_push`, `require_pr`, `required_approvals`, `require_status_checks`).
+  - **SSH Public Keys** (`/api/v1/auth/ssh-keys`): Manage OpenSSH public keys (ED25519, RSA, ECDSA, SK) with automatic `SHA256:` fingerprints in Personal Settings.
+- **Kanbrix Forge+ — Phase 3 (Native Pull Requests, Inline Code Review & AI Code Reviewer)**:
+  - **Pull Requests & Merge Engine**: Open/close/reopen PRs across branches, inspect changed files & unified diffs, submit Approve/Request Changes/Comment reviews, post resolvable inline line comments, merge with **Merge Commit**, **Squash & Merge**, or **Rebase & Merge** (enforcing branch protection approvals and CI status checks), and auto-close linked Kanbrix issues (`Closes|Fixes|Resolves KEY-123`) on merge.
+  - **AI Code Reviewer**: One-click **Review with AI Bot** (`POST /api/v1/repositories/{repo_id}/pulls/{pr_id}/ai-review`) analyzing PR diffs for panic hotspots, debug leftovers, TODOs, security patterns, and test coverage.
+- **Kanbrix Forge+ — Phase 4 (Kanbrix Actions CI/CD & Self-Hosted Runners)**:
+  - **Workflow Runs, Self-Hosted Runners & Commit Statuses**: Register workspace runners (`kbx_run_...`), claim queued jobs atomically (`FOR UPDATE SKIP LOCKED`), stream job completion logs, report commit check statuses, manage write-only masked CI secrets, and diagnose failed runs with one-click **Explain failure with AI Bot** (`POST /api/v1/repositories/{repo_id}/runs/{run_id}/ai-triage`).
+- **Kanbrix Forge+ — Phase 5 (Built-In Package & OCI Container Registry)**:
+  - **Multi-Ecosystem Registry (`/packages`)**: Built-in **OCI / Docker Registry v2** (`/v2/`), **npm** metadata, **Cargo Sparse Index**, **PyPI**, and **Generic** package upload/download backed by zero-copy streaming Local/S3 storage with automatic SHA-256 digests and CLI setup snippets.
+- **Kanbrix Forge+ — Phase 6 (ForgeFed / ActivityPub Federation & Enterprise SCIM 2.0)**:
+  - **ForgeFed & WebFinger**: RFC 7033 WebFinger (`/.well-known/webfinger`) and ActivityPub Repository actor, inbox, and outbox (`/ap/repos/{workspace}/{repo}`) for public repositories, plus `Verified` GPG/SSH commit signature badges in the Code Browser.
+  - **Enterprise SCIM 2.0 Provisioning**: RFC 7644 `/api/v1/scim/v2/Users` endpoint authenticated with workspace `kbx_scim_...` Bearer tokens, managed in Team Members (`/members`).
+- **Full Showcase "Load sample project"**: Upgraded `POST /api/v1/workspaces/{id}/sync/seed-demo` to seed 10 enriched issues, 3 sprints, Bug Triage board, saved filters, SLA policies, Public Roadmap, 3 docs with Mermaid diagram, milestones, releases + SHA-256 binary asset, components, intake form, team, live multi-file bare Git repo (`main`, `feature/oauth-pkce`, `v1.0.0`), PR `#1` with reviews & inline comment, CI runner + passing/failing runs, OCI/npm/generic packages, and ForgeFed outbox activity.
 - **Live System Status & Prometheus Metrics**: Added `GET /api/v1/system/status` (registered in OpenAPI), `GET /metrics` (Prometheus text format), and a live **System status** panel on `/settings?view=system` showing API uptime, PostgreSQL latency & connection pool metrics, Redis cache status, storage backend, and active WebSocket subscribers.
-- **Kubernetes Helm Chart & Render Blueprint**: Added a production Helm chart (`deploy/helm/kanbrix/`) and 1-click Render Blueprint (`render.yaml`).
+- **Kubernetes Helm Chart & Render Blueprint**: Added a production Helm chart (`deploy/helm/kanbrix/`, updated with Git persistence, `/git`, `/v2`, `/ap` Ingress routes, and federation toggles) and 1-click Render Blueprint (`render.yaml`).
+- **Technical SEO & Static Prerendering**: Added prerendered guide pages (`/compare`, `/docs/deployment`, `/docs/import-from-jira`, `/docs/mcp`, `/docs/keycloak`, `/docs/api`), rich JSON-LD (`SoftwareApplication`, `FAQPage`, `BreadcrumbList`, `TechArticle`), `sitemap.xml`, `llms.txt`, and `docs/COMPARE.md`.
 - **Frontend i18n Foundation**: Added a zero-dependency typed localization layer (`apps/web/src/i18n/`) with English locale defaults.
 - **Open-Source Community & CI Automation**: Added `.github/PULL_REQUEST_TEMPLATE.md`, `.github/dependabot.yml`, `lefthook.yml`, Trivy container scanning, automated GitHub Releases on `v*` tags, and `docs/OAUTH-GITHUB-GITLAB.md`.
 
@@ -18,11 +39,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Switched license to **GNU AGPL-3.0** (`LICENSE`).
 - Promoted all packages (`kanbrix-api`, `kanbrix-web`, `kanbrix-mcp-server`, `@kanbrix/api-contract`), Helm chart, and the landing page stable version to `1.3.0`.
-- Optimized Nginx upstream keepalive/caching & SPA route coverage, Vite chunk splitting (`es2022`), `IssueCard` memoization, `MarkdownEditor` HTML conversion gating, React Query cache defaults, Cargo release profile (`panic = "abort"`), and PostgreSQL composite/partial indexes.
+- Redesigned the landing page interactive preview board to match the real Kanbrix workspace shell (`Header`, collapsible `Sidebar`, `KanbanBoard`, `IssueCard`, and dark/light theme support).
+- Resolved **100 Biome warnings**, **37 info diagnostics**, all **Clippy `-D warnings`** diagnostics, and Vite chunk size warnings (letting Mermaid split dynamically into small on-demand diagram chunks instead of one monolithic bundle).
+- Optimized Nginx upstream keepalive/caching & SPA/Git/OCI/ActivityPub proxy routes, Vite chunk splitting (`es2022`), `IssueCard` memoization, `MarkdownEditor` HTML conversion gating, React Query cache defaults, Cargo release profile (`panic = "abort"`), and PostgreSQL composite/partial indexes.
 
 ### Fixed
 
 - Fixed HTTP 500 on `GET /api/v1/projects/{project_id}` caused by decoding `workflow_revision` (`BIGINT`) into `i32` instead of `i64`.
+- Fixed SQL queries referencing nonexistent `issues.identifier` instead of `issue_number` in SLA, roadmap, recurring issues, inbound email, and AI Bot handlers.
+- Hardened AI Bot outbound requests through SSRF-pinned destinations and redacted `inbound_email_token` for non-admin workspace members.
 
 ## [1.2.0] - 2026-12-07
 

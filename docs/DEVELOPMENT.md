@@ -4,11 +4,12 @@ Welcome to local development on Kanbrix!
 
 ## Monorepo Layout
 
-- `apps/api`: Axum backend in Rust.
-- `apps/web`: React + Vite + TypeScript frontend.
+- `apps/api`: Axum backend in Rust (issue tracking, native bare-Git engine, Smart HTTP, Pull Requests, Kanbrix Actions CI/CD, Package/OCI Registry, ForgeFed/SCIM 2.0).
+- `apps/web`: React + Vite + TypeScript frontend (also prerenders landing and docs pages via `scripts/render-home.mjs`).
+- `apps/mcp`: Model Context Protocol (MCP) server for AI assistants (stdio and HTTPS OAuth 2.1).
 - `packages/api-contract`: OpenAPI specification and TypeScript interface generator.
-- `scripts`: Setup scripts and PostgreSQL seed scripts.
-- `deploy`: Container definitions.
+- `scripts`: Setup scripts, SQLx offline prepare scripts, and PostgreSQL seed scripts.
+- `deploy`: Dockerfiles, Nginx config, Caddyfile, and Helm chart (`deploy/helm/kanbrix/`).
 
 ## Windows PowerShell Setup
 
@@ -18,12 +19,13 @@ If developing on Windows with PowerShell:
 # 1. Start local Postgres
 docker compose up -d postgres
 
-# 2. Run backend
+# 2. Run backend (requires `git` in PATH for native Git hosting)
 cd apps/api
 $env:DATABASE_URL="postgres://postgres:postgrespassword@localhost:5432/kanbrix"
+$env:GIT_REPOS_PATH="./data/repos"
 cargo run
 
-# 3. In another terminal, run frontend
+# 3. In another terminal, run frontend (Vite proxies /api, /git, /v2, /ap, /.well-known/webfinger to :8080)
 cd apps/web
 npm ci
 npm run dev
@@ -63,19 +65,25 @@ npm run generate:api        # fetches the live spec and rewrites src/lib/api-sch
 
 `src/lib/generated-api.ts` (`typedFetch` / `apiHooks`) is the preferred client for new calls. It is typed from `api-schema.d.ts`, so endpoints added to the spec (auth password reset, sessions, OIDC config, workspace webhooks and automations) become available there only after regenerating. Until then the hand-written `src/lib/api.ts` wrappers (for example `api.auth.listSessions`) remain the source for those calls.
 
-## Running Tests
+## Running Tests & Quality Checks
+
+Kanbrix v1.3.0 enforces **zero-warning** formatting, linting, and static analysis across both Rust and TypeScript:
 
 ```bash
-# Rust API unit and integration tests
+# Rust API formatting, strict Clippy, and unit/integration tests
 cd apps/api
-cargo test
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
 
-# Frontend typechecking, Biome linting, formatting, and tests
+# Frontend typechecking, Biome zero-warning linting, formatting, tests, and static build/prerender
 cd apps/web
-npm run lint        # runs tsc --noEmit && biome lint src
+npm run lint        # runs tsc --noEmit && biome lint src (0 errors, 0 warnings)
 npm run format      # runs biome format --write src
 npm test
-npm run build
+npm run build       # runs tsc, vite build, and scripts/render-home.mjs
 ```
+
+If `cargo` is not installed locally, you can run the Rust checks inside Docker with `rust:1.94.0-alpine` (mounting the repo and cached cargo/target volumes).
 
 For detailed frontend Vitest patterns, test utilities, and jsdom shims, see [apps/web/TESTING.md](../apps/web/TESTING.md).

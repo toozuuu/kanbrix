@@ -1,11 +1,11 @@
-# Import Jira issues into Kanbrix
+# Import issues into Kanbrix (Jira, Forgejo/Gitea, GitHub, Linear & CSV/JSON)
 
-Try the migration with one project first. Kanbrix previews the issues and lets you map Jira statuses to the columns on your destination board.
+Try the migration with one project first. Kanbrix previews the issues and lets you map source statuses to the columns on your destination board. Since **v1.3.0**, **Settings → Integrations** supports direct imports from **Jira**, **Forgejo / Gitea** (including Codeberg), **GitHub**, **Linear**, and **CSV / JSON** exports — plus a one-click **Load sample project** option that seeds a full Kanbrix + Forge+ showcase (issues, sprints, docs, live Git repo, PR, CI runs, and registry packages).
 
 ## Preview and import
 
 1. [Install Kanbrix](DEPLOYMENT.md) and sign in as a workspace owner or admin.
-2. Choose **Import from Jira** from the first dashboard or open **Settings → Integrations** and select Jira. Use **CSV / JSON File** if you have an issue export.
+2. Choose **Import from Jira** from the first dashboard or open **Settings → Integrations** and select **Jira**, **Forgejo / Gitea** (enter your instance URL such as `https://codeberg.org`, API token, and `owner/repo`), **GitHub**, **Linear**, or **CSV / JSON File**.
 3. For a direct connection, enter your Jira site URL and credentials for an account that can read the source issues. Preview the project before importing.
 4. For a direct Jira connection, choose a destination project. Kanbrix shows its actual workflow columns next to each Jira status. Resolve any unmapped statuses before importing, and match completed statuses to a Done column. Create a destination project first if you want to set up a new workflow.
 5. Run the import, review the created, updated, and skipped counts, then open the board and check a few representative issues. Download the import report if you need to review the outcome with your team.

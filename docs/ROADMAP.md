@@ -69,3 +69,11 @@ Board filter acceptance checks cover a project with issues assigned to different
 - [x] AI Epic/Story breakdown with one-click subtask creation and AI-drafted release notes
 - [x] Inline quick-edit in List view, native Slack/Discord/Teams webhook cards, private projects + members picker, and prebuilt GHCR Docker overlay
 - [x] SLA policies with live board countdown badges, recurring scheduled issues, Workspace Portfolio dashboard, Audit Log CSV/JSON export, and inbound email-to-ticket webhooks
+
+## Phase 8: Kanbrix Forge+ (Shipped in v1.3.0)
+- [x] **Dev Hub Foundations:** Project Milestones, Release Binary Assets (SHA-256 + Local/S3 storage), Organization Teams, and Forgejo / Gitea importer
+- [x] **Native Git Hosting & Code Browser (`/code`):** Bare Git storage (`GIT_REPOS_PATH`), Smart HTTP v1 (`git clone`/`push`/`pull` with PATs), branch/tag switcher, file tree & code viewer, `README.md` preview, commits & diffs, `.tar.gz` archives, Branch Protection Rules, and OpenSSH public key management
+- [x] **Native Pull Requests & AI Code Reviewer:** PR lifecycle, diff & inline line commenting with resolve toggles, Merge / Squash / Rebase merge engine, `Closes KEY-123` automatic issue closing, and one-click **Review with AI Bot**
+- [x] **Kanbrix Actions (CI/CD):** Self-hosted workspace runners (`kbx_run_...`), `FOR UPDATE SKIP LOCKED` job polling, workflow runs & logs, commit check statuses, masked CI secrets, and **Explain failure with AI Bot**
+- [x] **Package & OCI Container Registry (`/packages`):** Built-in OCI / Docker Registry v2 (`/v2/`), npm metadata, Cargo sparse index, PyPI, and generic package uploads with zero-copy streaming Local/S3 storage
+- [x] **ForgeFed Federation & Enterprise Hardening:** RFC 7033 WebFinger, ActivityPub Repository actor/inbox/outbox (`/ap/repos/...`), GPG/SSH commit signature `Verified` badges, RFC 7644 SCIM 2.0 user provisioning (`/api/v1/scim/v2/Users`), live System Status + Prometheus `/metrics`, Kubernetes Helm chart, and full-showcase one-click **Load sample project**

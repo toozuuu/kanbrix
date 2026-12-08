@@ -8,7 +8,7 @@ This document describes the testing infrastructure for the Kanbrix frontend.
 - **DOM Testing**: @testing-library/react + @testing-library/jest-dom
 - **Environment**: jsdom
 
-## Running Tests
+## Running Tests & Linting
 
 ```bash
 # Run all tests
@@ -19,6 +19,9 @@ npm run test:ui
 
 # Run tests with coverage
 npm run test:coverage
+
+# Type-check and run Biome zero-warning lint (v1.3.0 enforces 0 errors, 0 warnings)
+npm run lint
 ```
 
 ## Test Structure
@@ -26,6 +29,7 @@ npm run test:coverage
 ```
 src/
 ├── components/
+│   ├── SshKeysPanel.test.tsx
 │   ├── issues/
 │   │   ├── Attachments.test.tsx
 │   │   └── ...
@@ -53,19 +57,30 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-describe("MyComponent", () => {
-  const queryClient = new QueryClient();
-  
-  const wrapper = ({ children }: { children: React.ReactNode }) => (
-    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-  );
+function TestWrapper({
+  client,
+  children,
+}: {
+  client: QueryClient;
+  children: React.ReactNode;
+}) {
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
 
+describe("MyComponent", () => {
   it("renders correctly", () => {
-    render(<MyComponent />, { wrapper });
+    const queryClient = new QueryClient();
+    render(
+      <TestWrapper client={queryClient}>
+        <MyComponent />
+      </TestWrapper>,
+    );
     expect(screen.getByText(/expected text/i)).toBeTruthy();
   });
 });
 ```
+
+> **Note (Biome v1.3.0):** Define wrapper components at module scope (rather than nested inside `describe`/`it` blocks) and avoid `any` casts so `npm run lint` stays at 0 warnings.
 
 ### Mocking API Calls
 

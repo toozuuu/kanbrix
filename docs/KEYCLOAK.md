@@ -82,3 +82,13 @@ KANBRIX_OAUTH_BINDINGS_FILE=/etc/kanbrix-mcp/oauth-bindings.json
 ```
 
 3. Map each Keycloak user's `sub` UUID to their Kanbrix PAT (`kbx_pat_...`) in `oauth-bindings.json`.
+
+## 5. Enterprise SCIM 2.0 Directory Sync (v1.3.0)
+
+In addition to just-in-time OIDC role sync, Kanbrix v1.3.0 exposes RFC 7644 SCIM 2.0 endpoints (`GET/POST /api/v1/scim/v2/Users`) for automated directory provisioning from Keycloak SCIM plugins, Okta, or Microsoft Entra ID:
+
+1. As a workspace **Owner** or **Admin**, open **Settings → Members → Enterprise SCIM 2.0 Provisioning** and create a SCIM Bearer token (`kbx_scim_...`).
+2. Configure your identity provider's SCIM 2.0 connector with:
+   - **Base URL:** `https://kanbrix.yourdomain.com/api/v1/scim/v2`
+   - **Authentication:** Bearer Token (`kbx_scim_...`)
+3. Provisioned users are automatically created (or matched by email) and added to the scoped Kanbrix workspace.

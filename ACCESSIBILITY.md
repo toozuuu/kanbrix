@@ -20,12 +20,13 @@ We aim to conform to **WCAG 2.2 Level AA** across the Kanbrix web application (`
 - **Reduced motion:** Animations and transitions respect the operating system's `prefers-reduced-motion: reduce` preference.
 
 ### Screen Readers & Semantic Structure
-- **Landmarks and headings:** Pages use semantic HTML landmarks (`header`, `nav`, `aside`, `main`) and structured headings.
+- **Landmarks and headings:** Pages use semantic HTML landmarks (`header`, `nav`, `aside`, `main`, `section`, `fieldset`/`legend`) and structured headings across issue tracking, Code Browser, Pull Requests, Kanbrix Actions, and Package Registry views.
 - **ARIA support:** Modals, tabs, toolbars, and toggles expose roles and states (`role="dialog"`, `role="tablist"` / `role="tab"`, `aria-expanded`, `aria-pressed`, `aria-invalid`).
 - **Live feedback:** Form validation errors and async feedback use `role="alert"` and `role="status"` regions so updates are announced without moving focus.
 
 ## Testing Practices
 
+- **Static a11y linting (v1.3.0):** `npm run lint` runs Biome accessibility (`a11y`) rules across the entire frontend with zero errors and zero warnings.
 - **Component tests:** Frontend tests in `apps/web` prioritize accessible Testing Library queries (`getByRole`, `getByLabelText`) to catch missing labels and broken semantics.
 - **Browser tests:** End-to-end Playwright checks in `scripts/` interact with the UI through ARIA roles and accessible names.
 

@@ -1,38 +1,43 @@
-# Kanbrix · Open-source Jira alternative
+# Kanbrix · Open-Source Jira Alternative & Self-Hosted Software Forge (v1.3.0)
 
 [![CI](https://github.com/toozuuu/kanbrix/actions/workflows/ci.yml/badge.svg)](https://github.com/toozuuu/kanbrix/actions/workflows/ci.yml)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Container Images](https://github.com/toozuuu/kanbrix/actions/workflows/publish.yml/badge.svg)](https://github.com/toozuuu/kanbrix/pkgs/container/kanbrix-api)
 [![GitHub Pages Demo](https://img.shields.io/badge/Demo-Live-brightgreen.svg)](https://toozuuu.github.io/kanbrix/#demo)
 
-Self-hosted issue tracking for software teams. Kanban and Scrum boards, sprints, project docs, imports, and an MCP connector—on your own infrastructure.
+Self-hosted agile project management **and** software forge for engineering teams — Kanban & Scrum boards, sprints, project docs, native Git hosting, pull requests with AI code review, self-hosted CI/CD Actions, built-in OCI/npm/Cargo/generic package registry, ForgeFed federation, and an MCP connector on your own infrastructure.
 
-[Try the demo](https://toozuuu.github.io/kanbrix/#demo) · [Install](#quick-start) · [Import from Jira](docs/IMPORT-FROM-JIRA.md) · [Roadmap](docs/ROADMAP.md) · [Buy Me a Coffee](https://buymeacoffee.com/toozuuu)
+[Try the demo](https://toozuuu.github.io/kanbrix/#demo) · [Install](#quick-start) · [Compare](docs/COMPARE.md) · [Import from Jira](docs/IMPORT-FROM-JIRA.md) · [Roadmap](docs/ROADMAP.md) · [Buy Me a Coffee](https://buymeacoffee.com/toozuuu)
 
-## Why Kanbrix?
+## Why Kanbrix v1.3.0?
 
-| Capability | Kanbrix | Jira Cloud | Linear | Plane (CE) |
-| --- | :---: | :---: | :---: | :---: |
-| Self-hosted single Docker Compose | Yes | No | No | Yes |
-| Lightweight Rust + React stack | Yes | — | — | Python/Next |
-| Kanban, Scrum, List, Timeline, Calendar, Releases | Yes | Yes | Partial | Yes |
-| Built-in Project Docs + public share links | Yes | Confluence ($$) | No | Pages |
-| Public Roadmap & feature voting portal | Yes | Add-on ($$) | No | Paid |
-| SLA countdown badges & recurring issues | Yes | JSM ($$) | No | Paid |
-| Native AI Bot + MCP OAuth 2.1 server | Yes | Rovo ($$) | Limited | Paid |
-| OIDC / Keycloak SSO + 2FA + Audit export | Yes | Enterprise ($$) | Enterprise ($$) | Paid |
-| Open-source license | AGPL-3.0 | Proprietary | Proprietary | AGPL-3.0 |
+| Capability | Kanbrix v1.3.0 | Jira Cloud | Linear | Plane (CE) | Forgejo |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| Self-hosted single Docker Compose & Helm | Yes | No | No | Yes | Yes |
+| Lightweight Rust + React stack | Yes | — | — | Python/Next | Go |
+| Kanban, Scrum, List, Timeline, Calendar, Releases | Yes | Yes | Partial | Yes | Basic |
+| Built-in Project Docs + public share links | Yes | Confluence ($$) | No | Pages | Wiki |
+| Native Git Hosting (Smart HTTP, Code Browser, SSH Keys) | Yes | Bitbucket ($$) | No | No | Yes |
+| Pull Requests, Inline Diff Review & AI Code Reviewer | Yes | Bitbucket ($$) | No | No | Yes (no AI) |
+| Self-Hosted CI/CD Actions Runners & AI Failure Triage | Yes | Pipelines ($$) | No | No | Yes (no AI) |
+| Built-In Package & OCI Container Registry (`/v2/`) | Yes | External | No | No | Yes |
+| Milestones, Org Teams & SHA-256 Release Assets | Yes | Partial | Cycles | Cycles | Yes |
+| Public Roadmap, SLA Countdowns & Recurring Issues | Yes | JSM ($$) | No | Paid | No |
+| ForgeFed / ActivityPub & Enterprise SCIM 2.0 | Yes | Atlassian Guard ($$) | Enterprise | Paid | Beta |
+| Native AI Bot + MCP OAuth 2.1 server | Yes | Rovo ($$) | Limited | Paid | No |
+| Open-source license | AGPL-3.0 | Proprietary | Proprietary | AGPL-3.0 | GPL-3.0 |
 
 ## Features
 
-- **Boards & sprints** — Multiple boards per project with dedicated tickets and per-board Dashboards, **Workspace Portfolio executive dashboard**, drag-and-drop Kanban with **live SLA countdown badges**, inline quick-edit List, Timeline, Calendar, Summary, Releases views, one-click board Release modal with AI-drafted notes, **public customer Roadmap & feature voting portal** (`/roadmap/:slug`), **recurring scheduled issues**, backlog planning, sprint lifecycle, Epic progress rollups, JQL-style filters (`OR`, lists, `points:>=5`), custom quick filters, CSV/JSON export, and live board refresh
-- **Issues** — Tasks, bugs, stories, and epics with multiple assignees, impediment flags, **per-priority SLA policies**, **inbound email-to-ticket & reply-by-email webhooks**, priorities, due dates, labels, linked issue autocomplete, comments, attachments, Markdown/dark-mode Mermaid, hover copy-key, undo move toasts, and one-click **Copy for AI**
-- **Docs & My Work** — Project docs in the same workspace with version history, conflict protection, **public share links** (`View only`, `Can comment`, or `Can edit` with guest version history attribution), **highlight-to-comment** inline discussions, and **highlight-to-create-issue**; one view of your open assignments
-- **Organization** — Roles, **private projects & member picker**, **audit log viewer + CSV/JSON export**, invitations, custom issue forms, workflow templates, and draft → publish settings
-- **Integrations** — Import from Jira, GitHub, Linear, or CSV/JSON; Git PR auto-linking; webhooks with native **Slack Block Kit**, **Discord Embed**, & **Microsoft Teams Adaptive Card** formatting and automation rules
-- **AI Bot & MCP** — Built-in workspace **AI Bot** (OpenAI, Grok/xAI, OpenRouter, or custom OpenAI-compatible endpoints) for ticket Summarize/Triage/Break down → one-click subtasks, AI release notes, and `@bot` auto-replies, plus OAuth 2.1 + DCR and stdio MCP connector ([MCP guide](docs/MCP.md) · [Remote HTTPS OAuth](docs/MCP-OAUTH-HTTPS.md))
-- **Auth** — Sessions, 2FA, personal access tokens, OAuth 2.1 connected apps, password reset, and OIDC SSO with ready-to-run **Keycloak** integration (Single Logout, workspace role sync, optional SSO-only mode; [Keycloak guide](docs/KEYCLOAK.md))
-- **Self-hosting** — Docker Compose, optional Caddy TLS, local or S3-compatible attachment storage
+- **Boards, sprints & milestones** — Multiple boards per project with dedicated tickets and per-board Dashboards, **Workspace Portfolio executive dashboard**, drag-and-drop Kanban with **live SLA countdown badges**, inline quick-edit List, Timeline, Calendar, Summary, **Releases & Milestones** (with downloadable SHA-256 binary assets), one-click board Release modal with AI-drafted notes, **public customer Roadmap & feature voting portal** (`/roadmap/:slug`), **recurring scheduled issues**, backlog planning, sprint lifecycle, Epic progress rollups, JQL-style filters (`OR`, lists, `points:>=5`), custom quick filters, CSV/JSON export, and live board refresh
+- **Native Git hosting & Code Browser (`/code`)** — Self-hosted bare Git repositories with **Smart HTTP v1** (`git clone`/`push`/`pull` via PATs or credentials), branch/tag switcher, file tree & line-numbered code viewer, inline `README.md` preview, commit log with `Verified` signature badges and colored diffs, `.tar.gz` archives, **Branch Protection Rules**, and **OpenSSH public key management** (SHA-256 fingerprints)
+- **Pull Requests & AI Code Review** — Native PR workflow with changed-file stats, unified diff, resolvable inline line comments, **Merge / Squash / Rebase** merge strategies, automatic `Closes KEY-123` issue closing on merge, branch protection approval & CI status enforcement, and one-click **Review with AI Bot**
+- **Kanbrix Actions (CI/CD)** — Self-hosted workspace runners (`kbx_run_...`), `FOR UPDATE SKIP LOCKED` job dispatch, workflow runs & terminal job logs, commit check statuses, write-only masked CI secrets, and one-click **Explain failure with AI Bot**
+- **Package & OCI Container Registry (`/packages`)** — Built-in **OCI / Docker Registry v2** (`/v2/`), **npm** metadata, **Cargo Sparse Index**, **PyPI**, and **Generic** artifact hosting with zero-copy streaming Local/S3 storage and SHA-256 digests
+- **Issues & Docs** — Tasks, bugs, stories, and epics with multiple assignees, impediment flags, **per-priority SLA policies**, **inbound email-to-ticket webhooks**, Markdown/dark-mode Mermaid, **Copy for AI**; project docs with version history, conflict protection, **public share links** (`View only`, `Can comment`, `Can edit`), **highlight-to-comment**, and **highlight-to-create-issue**
+- **Organization, Federation & Enterprise** — **Organization Teams**, **Enterprise SCIM 2.0 provisioning** (`/api/v1/scim/v2/Users`), **ForgeFed / ActivityPub & WebFinger** federation for public repos, private projects & member picker, **audit log viewer + CSV/JSON export**, live **System Status & Prometheus `/metrics`**, and **one-click Load Sample Project** seeding every feature end to end
+- **Integrations, AI Bot & MCP** — Import from **Jira**, **GitHub**, **Forgejo / Gitea**, **Linear**, or CSV/JSON; native **Slack**, **Discord**, & **Microsoft Teams** webhook cards; built-in workspace **AI Bot** (OpenAI, Grok/xAI, OpenRouter, custom OpenAI-compatible) plus OAuth 2.1 + DCR and stdio MCP connector ([MCP guide](docs/MCP.md) · [Remote HTTPS OAuth](docs/MCP-OAUTH-HTTPS.md))
+- **Auth & Self-hosting** — Sessions, TOTP 2FA, PATs, OAuth 2.1, OIDC SSO with ready-to-run **Keycloak** ([Keycloak guide](docs/KEYCLOAK.md)), Docker Compose, optional Caddy TLS, **Kubernetes Helm chart** (`deploy/helm/kanbrix/`), Render Blueprint (`render.yaml`), and Local or S3-compatible storage
 
 ## Screenshots
 
@@ -84,7 +89,9 @@ Open [http://localhost:5173](http://localhost:5173).
 | Service | URL |
 | --- | --- |
 | Web UI | http://localhost:5173 |
-| API readiness | http://localhost:8080/ready |
+| Code & Git Smart HTTP | http://localhost:5173/code · `http://localhost:5173/git/<workspace>/<repo>.git` |
+| Package & OCI Registry | http://localhost:5173/packages · `http://localhost:5173/v2/` |
+| API readiness & Prometheus metrics | http://localhost:8080/ready · http://localhost:8080/metrics |
 | Swagger UI | http://localhost:8080/swagger-ui |
 
 ## Production
@@ -121,8 +128,12 @@ Prebuilt multi-arch images and full VPS/backup/upgrade steps: [Deployment guide]
 | Attachments | Drop files on an issue (up to 100 MiB each) |
 | Share / AI context | **Copy issue link**, **Ask AI Bot**, or **Copy for AI** in the ticket header |
 | Export issues | **CSV** / **JSON** in the board Display menu |
-| Invite teammates | Settings → Team Members |
+| Invite teammates & teams / SCIM | Team Members (`/members`) |
+| Git, PRs & CI Actions | Code (`/code`) |
+| OCI / npm / Cargo / Generic packages | Packages (`/packages`) |
 | Import / AI Bot / sync | Settings → Integrations |
+| Live System Status | Settings → System (`/settings?view=system`) |
+| Try everything in one click | **Load sample project** on the Projects page |
 | MCP for coding agents | [docs/MCP.md](docs/MCP.md) |
 
 Boards refresh when teammates change issues. Dashboard reports cover up to 90 days of workflow history (lead time from creation, cycle time from first In Progress). The UI is English-only.

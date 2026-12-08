@@ -8,7 +8,7 @@ Use the local stack to try Kanbrix on one computer. Use the production stack for
 | Browser address | `http://localhost:5173` | Your public HTTPS origin |
 | Initial database | Includes development fixtures | Empty installation, then application migrations |
 | Host ports | Loopback 5173, 8080, 5432 | Loopback 5173 behind a TLS proxy |
-| Persistent data | PostgreSQL and uploads in Docker volumes | Separate production PostgreSQL and upload volumes |
+| Persistent data | PostgreSQL, uploads, and bare Git repos (`GIT_REPOS_PATH=/app/repos`) in Docker volumes | Separate production PostgreSQL, uploads, and Git repository volumes |
 
 ## 1. Prepare the machine
 
@@ -31,9 +31,9 @@ docker compose ps
 docker compose logs --tail=100 api
 ```
 
-Open [Kanbrix](http://localhost:5173), select Register, and create an account. Visit [API readiness](http://localhost:8080/ready) to check the backend and [Swagger UI](http://localhost:8080/swagger-ui/) to explore the API. Create or select a workspace, create a project, then create an issue and reopen it. Refresh the page to confirm it was saved.
+Open [Kanbrix](http://localhost:5173), select Register, and create an account. Visit [API readiness](http://localhost:8080/ready) to check the backend, [Prometheus metrics](http://localhost:8080/metrics) for telemetry, and [Swagger UI](http://localhost:8080/swagger-ui/) to explore the API. Create or select a workspace, create a project (or click **Load sample project** to spin up a full Kanbrix + Forge+ showcase with issues, sprints, docs, a live Git repository, Pull Request, CI runs, and registry packages), then create an issue and reopen it. Refresh the page to confirm it was saved.
 
-Stop with `docker compose stop` and resume with `docker compose up -d`. Docker retains the database and uploads across these operations. To modify the application with Vite and Cargo, see the [development guide](DEVELOPMENT.md).
+Stop with `docker compose stop` and resume with `docker compose up -d`. Docker retains the database, uploads (`/app/uploads`), and bare Git repositories (`/app/repos`) across these operations. To modify the application with Vite and Cargo, see the [development guide](DEVELOPMENT.md).
 
 ## 2B. Run on a virtual server
 
@@ -60,7 +60,7 @@ kb logs --tail=100 api web
 curl -I http://127.0.0.1:5173/
 ```
 
-5. Add this site block to the host's Caddyfile (typically `/etc/caddy/Caddyfile`). Replace the domain here too. The bundled web container forwards API requests and WebSocket upgrades to the private API service.
+5. Add this site block to the host's Caddyfile (typically `/etc/caddy/Caddyfile`). Replace the domain here too. The bundled Nginx web container (`deploy/nginx.conf`) automatically proxies API requests (`/api/`), WebSocket upgrades, Git Smart HTTP (`/git/`), OCI Container Registry (`/v2/`), ForgeFed ActivityPub (`/ap/`), WebFinger (`/.well-known/webfinger`), and Prometheus `/metrics` to the private API service.
 
 ```caddyfile
 board.example.com {
@@ -90,7 +90,7 @@ docker compose --env-file .env.production -f docker-compose.production.yml -f do
 
 ### 2D. Optional: run prebuilt images from GHCR
 
-Pushing a `v*` tag (or running the **Publish images** workflow manually) publishes multi-arch (`linux/amd64`, `linux/arm64`) images to `ghcr.io/<owner>/kanbrix-api`, `kanbrix-web`, `kanbrix-postgres` and `kanbrix-redis`. Tags are the version (for example `1.2.3`) and `latest`. Images are private by default; make the packages public or run `docker login ghcr.io`. Use a lowercase owner name.
+Pushing a `v*` tag (or running the **Publish images** workflow manually) publishes multi-arch (`linux/amd64`, `linux/arm64`) images to `ghcr.io/<owner>/kanbrix-api`, `kanbrix-web`, `kanbrix-postgres` and `kanbrix-redis`. Tags are the version (for example `1.3.0`) and `latest`. Images are private by default; make the packages public or run `docker login ghcr.io`. Use a lowercase owner name.
 
 ```sh
 export KANBRIX_IMAGE_OWNER=toozuuu KANBRIX_VERSION=latest
@@ -101,13 +101,23 @@ kb up -d
 
 Add `-f docker-compose.caddy.yml` to combine this with 2C. Needs Docker Compose 2.24 or newer. The prebuilt web image is built without `SITE_URL`, so build from source if you need it baked into the web bundle.
 
+### 2E. Optional: Kubernetes (Helm) & Render Blueprint (v1.3.0)
+
+- **Kubernetes / Helm:** Kanbrix ships a production Helm chart in [`deploy/helm/kanbrix/`](../deploy/helm/kanbrix/) (`Chart.yaml` v1.3.0) with configurable persistent volume claims for PostgreSQL, `/app/uploads`, and `/app/repos` (`GIT_REPOS_PATH`), TLS ingress, liveness/readiness probes (`/health`, `/ready`), and Prometheus scraping annotations (`/metrics`).
+- **Render Blueprint:** One-click managed deployment is defined in [`render.yaml`](../render.yaml) (API web service, static web frontend, managed PostgreSQL, and Redis).
+
+### 2F. Monitoring & Live System Status (v1.3.0)
+
+- Visit **Settings → System** (`/settings?view=system`) for live API uptime, PostgreSQL pool metrics, Redis status, storage backend health, and backup controls.
+- Point Prometheus or Grafana Agent at `/metrics` on the API service to scrape request counts, latency, and connection pool metrics.
+
 ## 3. Back up and restore
 
 To manage **Settings → System → Instance backups**, set `KANBRIX_BACKUP_ADMIN_USER_ID` to the trusted operator's account UUID and restart the API. The operator can obtain their account UUID from `GET /api/v1/auth/me` while signed in. Backup controls are disabled when the variable is empty. You can optionally configure **Google Drive** (OAuth Bearer token with `drive.file` scope) or **Microsoft OneDrive** (OAuth Bearer token with `Files.ReadWrite` scope) and a destination folder in the backup settings to automatically sync archives off-server, or upload existing backups on demand. The archives contain the entire instance database and uploads, so keep a protected off-server copy and use the restore steps below on a fresh host.
 
 People who already have a matching Kanbrix account receive invitations in Notifications. New users open their invitation link before signing in or registering. Custom email webhooks must use HTTPS and resolve to public addresses. Mailgun accepts the official US, EU, and AU API origins.
 
-For production, keep the database, attachments, private environment file and deployed Git revision together. The commands below use the `kb` function from step 2B. Run during a maintenance window. Stopping the API pauses writes so the database and files represent the same point in time.
+For production, keep the database, attachments (`/app/uploads`), bare Git repositories (`/app/repos`), private environment file and deployed Git revision together. The commands below use the `kb` function from step 2B. Run during a maintenance window. Stopping the API pauses writes so the database, uploads, and Git repositories represent the same point in time.
 
 ```sh
 (
@@ -121,8 +131,10 @@ For production, keep the database, attachments, private environment file and dep
   trap 'kb up -d api' EXIT
   kb exec -T postgres pg_dump -U postgres -Fc kanbrix > "$backup/database.dump"
   kb run --rm -T --no-deps --entrypoint tar api -C /app/uploads -czf - . > "$backup/uploads.tar.gz"
+  kb run --rm -T --no-deps --entrypoint tar api -C /app/repos -czf - . > "$backup/repos.tar.gz"
   kb exec -T postgres pg_restore --list < "$backup/database.dump" > /dev/null
   tar -tzf "$backup/uploads.tar.gz" > /dev/null
+  tar -tzf "$backup/repos.tar.gz" > /dev/null
 )
 ```
 
@@ -138,6 +150,9 @@ Store a protected copy off the server. Preserve any local source changes separat
   kb build api
   kb exec -T postgres sh -c 'exec pg_restore --exit-on-error --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$backup/database.dump"
   kb run --rm -T --no-deps --entrypoint tar api -C /app/uploads -xzf - < "$backup/uploads.tar.gz"
+  if [ -f "$backup/repos.tar.gz" ]; then
+    kb run --rm -T --no-deps --entrypoint tar api -C /app/repos -xzf - < "$backup/repos.tar.gz"
+  fi
   kb up -d --build
 )
 ```

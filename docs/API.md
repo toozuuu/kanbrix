@@ -1,7 +1,7 @@
 # Kanbrix API Reference
 
-All Kanbrix API endpoints are versioned under `/api/v1`.
-The API accepts and returns JSON with standard HTTP status codes.
+All Kanbrix REST API endpoints are versioned under `/api/v1` (with protocol endpoints for Git Smart HTTP at `/git/...`, OCI Container Registry at `/v2/...`, ActivityPub/ForgeFed at `/ap/...`, WebFinger at `/.well-known/webfinger`, and Prometheus metrics at `/metrics`).
+The API accepts and returns JSON with standard HTTP status codes. An interactive OpenAPI specification is served at `/swagger-ui/` (`/api/v1/openapi.json`).
 
 ## Authentication & Sessions
 
@@ -54,6 +54,11 @@ Revokes the current session and clears the session cookie. For OIDC/Keycloak ses
 ### GET /api/v1/auth/me
 Returns current authenticated user details.
 
+### SSH Public Keys (v1.3.0)
+- `GET /api/v1/auth/ssh-keys` — Lists the authenticated user's SSH public keys (`id`, `title`, `key_type`, `fingerprint`, `created_at`).
+- `POST /api/v1/auth/ssh-keys` — Registers a validated `ssh-ed25519`, `ssh-rsa`, or `ecdsa-sha2-*` public key (`{ "title": "Work laptop", "public_key": "ssh-ed25519 ..." }`) and computes its unique SHA-256 fingerprint.
+- `DELETE /api/v1/auth/ssh-keys/{key_id}` — Removes an SSH key owned by the authenticated user.
+
 ### OAuth 2.1 + DCR (Remote MCP)
 - `GET /.well-known/oauth-authorization-server` — RFC 8414 OAuth authorization server metadata.
 - `POST /api/v1/oauth/register` — RFC 7591 Dynamic Client Registration for MCP clients.
@@ -92,6 +97,17 @@ Lists all members and their roles (`Owner`, `Admin`, `Member`, `Viewer`).
 
 ### POST /api/v1/workspaces/{workspace_id}/invitations
 Invites a new member by email (Owner or Admin role required).
+
+### Organization Teams (v1.3.0)
+- `GET/POST /api/v1/workspaces/{workspace_id}/teams` — Lists or creates workspace teams (`name`, `slug`, `description`, `permission`: `read` | `write` | `admin`).
+- `PATCH/DELETE /api/v1/workspaces/{workspace_id}/teams/{team_id}` — Updates or deletes a team (Admin/Owner).
+- `GET/POST /api/v1/workspaces/{workspace_id}/teams/{team_id}/members` — Lists or adds workspace members to a team.
+- `DELETE /api/v1/workspaces/{workspace_id}/teams/{team_id}/members/{member_id}` — Removes a member from a team.
+
+### External Importers & Full Sample Project (v1.3.0)
+- `POST /api/v1/workspaces/{workspace_id}/sync/preview` — Previews issues and metadata from **Jira**, **GitHub**, **Linear**, or **Forgejo / Gitea** (including Codeberg) before importing.
+- `POST /api/v1/workspaces/{workspace_id}/sync/import` — Imports projects, issues, labels, and milestones from Jira, GitHub, Linear, or Forgejo/Gitea.
+- `POST /api/v1/workspaces/{workspace_id}/sync/seed-demo` — Seeds a comprehensive sample project (`Kanbrix Forge+ Demo`) spanning enriched issues, sprints, Bug Triage board, saved filters, SLA policies, Public Roadmap, Docs with Mermaid diagrams, milestones, releases + SHA-256 binary asset, components, intake form, team, live bare Git repo with branches/tag, Pull Request with reviews & inline comment, CI runner + workflow runs + secret, OCI/npm/generic packages, and ForgeFed outbox.
 
 ---
 
@@ -167,7 +183,15 @@ Moves a documentation page and its version history to another active project in 
 
 ---
 
-## System Backups
+## System Status, Metrics & Backups
+
+### GET /health, GET /ready & GET /metrics
+- `GET /health` — Lightweight liveness check (`{ "status": "ok", "service": "kanbrix-api" }`).
+- `GET /ready` — Database readiness check (`SELECT 1`).
+- `GET /metrics` — Prometheus text exposition format metrics (HTTP request counters, DB pool status, active connections).
+
+### GET /api/v1/system/status (v1.3.0)
+Returns live system health (API uptime, PostgreSQL latency/pool connections, Redis status, storage backend, and instance metadata) for the **Settings → System** status view.
 
 ### POST /api/v1/system/backups/{id}/upload-cloud
 Uploads a ready instance backup archive to the configured Google Drive or Microsoft OneDrive destination (instance backup admin only).
@@ -228,6 +252,14 @@ Updates release metadata/status (`unreleased`, `released`, `archived`) or delete
 
 ### GET /api/v1/projects/{project_id}/releases/{release_id}/notes
 Generates Markdown release notes for all non-archived issues assigned to the release.
+
+### Release Binary Assets (v1.3.0)
+- `GET/POST /api/v1/projects/{project_id}/releases/{release_id}/assets` — Lists or uploads binary release artifacts (multipart upload up to 100 MiB; automatically computes SHA-256 checksums and stores via the configured Local/S3 storage backend).
+- `GET/DELETE /api/v1/projects/{project_id}/releases/{release_id}/assets/{asset_id}` — Streams a binary release asset (incrementing `download_count`) or deletes it.
+
+### Project Milestones (v1.3.0)
+- `GET/POST /api/v1/projects/{project_id}/milestones` — Lists or creates project milestones (`title`, `description`, `due_date`, `state`: `open` | `closed`) with live open/closed issue progress counts.
+- `PATCH/DELETE /api/v1/projects/{project_id}/milestones/{milestone_id}` — Updates or deletes a milestone. Issues can reference a milestone via `milestone_id`.
 
 ---
 
@@ -299,3 +331,92 @@ Resolves/reopens a comment (`resolved`), edits own comment text, or deletes a co
 - `GET /api/v1/public/docs/{token}` — Fetches a publicly shared doc, its comments, and its revision history list.
 - `PATCH /api/v1/public/docs/{token}` — Updates title/content when `share_access = "edit"` (requires `author_name`) and automatically records a version snapshot in `project_doc_versions`.
 - `POST /api/v1/public/docs/{token}/comments` — Posts a general or highlighted-section (`quote`) comment when `share_access` is `"comment"` or `"edit"` (requires `author_name`).
+
+---
+
+## Native Git Hosting & Code Browser (v1.3.0)
+
+### Repository Management & Browsing
+- `GET/POST /api/v1/projects/{project_id}/repositories` — Lists or creates bare Git repositories scoped to a project (optionally initialized with a default `README.md` commit).
+- `GET/PATCH/DELETE /api/v1/repositories/{repo_id}` — Fetches, updates (`description`, `default_branch`, `visibility`), or deletes a repository and its on-disk bare Git directory.
+- `GET /api/v1/repositories/{repo_id}/branches` & `GET /api/v1/repositories/{repo_id}/tags` — Lists branches (with HEAD commit SHA) and tags.
+- `GET /api/v1/repositories/{repo_id}/tree?ref=<ref>&path=<dir>` — Lists files and subdirectories for a ref/path.
+- `GET /api/v1/repositories/{repo_id}/blob?ref=<ref>&path=<file>` — Fetches UTF-8 file contents (up to 1 MiB, binary-safe detection).
+- `GET /api/v1/repositories/{repo_id}/commits?ref=<ref>&limit=<n>` — Lists commits with verified GPG/SSH signature badges (`signature_status`).
+- `GET /api/v1/repositories/{repo_id}/commits/{oid}` — Fetches commit metadata, signature verification status, and unified diff.
+- `GET /api/v1/repositories/{repo_id}/archive?ref=<ref>` — Downloads a `.tar.gz` source archive of a branch, tag, or commit.
+
+### Branch Protection Rules
+- `GET/POST /api/v1/repositories/{repo_id}/branch-protection` — Lists or upserts branch protection patterns (`pattern`, `require_pr`, `block_force_push`, `block_deletion`, `required_approvals`).
+- `DELETE /api/v1/repositories/{repo_id}/branch-protection/{rule_id}` — Deletes a branch protection rule.
+
+### Git Smart HTTP v1 Transport
+Standard `git clone`, `git fetch`, and `git push` work over HTTPS/HTTP using HTTP Basic auth with a Kanbrix email + Personal Access Token (`kbx_pat_...`):
+- `GET /git/{workspace_slug}/{repo_slug}.git/info/refs?service=git-upload-pack|git-receive-pack`
+- `POST /git/{workspace_slug}/{repo_slug}.git/git-upload-pack`
+- `POST /git/{workspace_slug}/{repo_slug}.git/git-receive-pack` (up to 250 MiB pack payload; enforces branch protection rules and auto-triggers Kanbrix Actions & issue linking)
+
+---
+
+## Pull Requests & AI Code Reviewer (v1.3.0)
+
+- `GET/POST /api/v1/repositories/{repo_id}/pulls` — Lists or opens Pull Requests (`title`, `description`, `source_branch`, `target_branch`, `is_draft`, `linked_issue_ids`). Auto-parses `Fixes KEY-123` / `Closes KEY-123` references.
+- `GET/PATCH /api/v1/repositories/{repo_id}/pulls/{pr_id}` — Reads full PR detail (commits, reviews, inline comments, linked issues) or updates title/description/state.
+- `GET /api/v1/repositories/{repo_id}/pulls/{pr_id}/diff` — Returns the live unified diff (`base...head`) between target and source branches.
+- `POST /api/v1/repositories/{repo_id}/pulls/{pr_id}/merge` — Merges a PR with `merge`, `squash`, or `rebase` strategy, enforces required approvals from branch protection, and auto-transitions linked Kanbrix issues to Done.
+- `POST /api/v1/repositories/{repo_id}/pulls/{pr_id}/reviews` — Submits a PR review (`approve`, `request_changes`, `comment`).
+- `POST /api/v1/repositories/{repo_id}/pulls/{pr_id}/comments` & `PATCH/DELETE .../comments/{comment_id}` — Creates, edits, resolves, or deletes inline diff comments (`file_path`, `line_number`, `body`).
+- `POST /api/v1/repositories/{repo_id}/pulls/{pr_id}/ai-review` — Runs the workspace's configured AI Bot against the PR diff to produce structured security, correctness, and maintainability review feedback.
+
+---
+
+## Kanbrix Actions CI/CD & Self-Hosted Runners (v1.3.0)
+
+### Workspace Runners
+- `GET/POST /api/v1/workspaces/{workspace_id}/runners` — Lists or registers self-hosted CI runners (returns a one-time `kbx_run_...` runner token; SHA-256 hash stored server-side).
+- `DELETE /api/v1/workspaces/{workspace_id}/runners/{runner_id}` — Revokes and removes a runner.
+
+### Workflow Runs, Commit Statuses & Secrets
+- `GET/POST /api/v1/repositories/{repo_id}/runs` — Lists workflow runs or manually dispatches a workflow run (`workflow_name`, `workflow_path`, `git_ref`, `job_names`).
+- `GET /api/v1/repositories/{repo_id}/runs/{run_id}` — Fetches run metadata and per-job logs, exit codes, and timestamps.
+- `POST /api/v1/repositories/{repo_id}/runs/{run_id}/cancel` — Cancels a queued or running workflow.
+- `POST /api/v1/repositories/{repo_id}/runs/{run_id}/ai-triage` — Analyzes failed job logs with the workspace AI Bot and suggests root-cause fixes.
+- `GET/POST /api/v1/repositories/{repo_id}/statuses/{sha}` — Lists or upserts commit statuses (`context`, `state`: `pending` | `success` | `failure` | `error`, `description`, `target_url`).
+- `GET/POST /api/v1/repositories/{repo_id}/secrets` & `DELETE /api/v1/repositories/{repo_id}/secrets/{secret_id}` — Manages write-only repository CI secrets (AES-256-GCM encrypted at rest; values are never returned).
+
+### Runner Polling Protocol (`Authorization: Bearer kbx_run_...`)
+- `POST /api/v1/runners/heartbeat` — Reports runner online status and labels.
+- `POST /api/v1/runners/poll` — Atomically claims the next matching queued job (`FOR UPDATE SKIP LOCKED`) and injects decrypted repository secrets.
+- `POST /api/v1/runners/jobs/{job_id}/complete` — Uploads job execution logs, exit code, and final status (`success`, `failure`, `cancelled`).
+
+---
+
+## Package & OCI Container Registry (v1.3.0)
+
+### Workspace Registry Management
+- `GET /api/v1/workspaces/{workspace_id}/packages?ecosystem=<oci|npm|cargo|pypi|generic>&project_id=<uuid>` — Lists packages with version counts and download totals.
+- `POST /api/v1/workspaces/{workspace_id}/packages/upload` — Multipart upload (up to 100 MiB) for any supported ecosystem; computes SHA-256 digest and stores via Local/S3 storage.
+- `GET /api/v1/workspaces/{workspace_id}/packages/{package_id}/versions` — Lists versions, digests, sizes, and download counts.
+- `GET /api/v1/workspaces/{workspace_id}/packages/{package_id}/versions/{version_id}/download` — Streams a package artifact and increments `download_count`.
+- `DELETE /api/v1/workspaces/{workspace_id}/packages/{package_id}` & `DELETE .../versions/{version_id}` — Deletes a package or specific version.
+
+### Native Ecosystem & OCI Protocol Endpoints
+- `GET /v2` & `GET /v2/` — OCI Distribution Spec v2 ping/challenge (`Docker-Distribution-Api-Version: registry/2.0`).
+- `PUT/GET /v2/{workspace_slug}/{name}/manifests/{reference}` — Pushes or fetches OCI container image manifests (authenticated via PAT).
+- `PUT/GET /api/v1/packages/{workspace_slug}/generic/{name}/{version}/{filename}` — Generic artifact upload and download.
+- `GET /api/v1/packages/{workspace_slug}/npm/{name}` — npm package registry metadata document.
+- `GET /api/v1/packages/{workspace_slug}/cargo/config.json` & `GET /api/v1/packages/{workspace_slug}/cargo/index/{crate_name}` — Cargo sparse registry protocol endpoints.
+
+---
+
+## ForgeFed Federation & Enterprise SCIM 2.0 (v1.3.0)
+
+### ForgeFed / ActivityPub & WebFinger
+- `GET /.well-known/webfinger?resource=acct:{workspace}.{repo}@{host}` — Discovers public federated repositories (`application/jrd+json`).
+- `GET /ap/repos/{workspace_slug}/{repo_slug}` — Returns the ForgeFed `Repository` ActivityPub actor (`application/activity+json`).
+- `POST /ap/repos/{workspace_slug}/{repo_slug}/inbox` — Accepts incoming federated ActivityPub activities (e.g., `Follow`, `Create`) into `federation_inbox_events`.
+- `GET /ap/repos/{workspace_slug}/{repo_slug}/outbox` — Serves the repository's `OrderedCollection` of recent commits, PRs, and release events.
+
+### Enterprise SCIM 2.0 Directory Sync
+- `GET/POST /api/v1/workspaces/{workspace_id}/scim-tokens` & `DELETE /api/v1/workspaces/{workspace_id}/scim-tokens/{token_id}` — Manages workspace-scoped SCIM Bearer tokens (`kbx_scim_...`, Admin/Owner only).
+- `GET/POST /api/v1/scim/v2/Users` — RFC 7644 SCIM 2.0 user listing and automatic provisioning/membership sync authenticated with `Authorization: Bearer kbx_scim_...` (compatible with Okta, Microsoft Entra ID, and Keycloak).
