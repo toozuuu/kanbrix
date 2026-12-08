@@ -92,7 +92,7 @@ export function extractWorkspaceSlugCode(slug: string, length = WORKSPACE_SLUG_C
   return match?.[1] ?? null;
 }
 
-/** Builds `{name-slug}-{uniqueCode}` e.g. `wmp-xxxsfd`. */
+/** Builds `{name-slug}-{uniqueCode}` e.g. `acme-xxxsfd`. */
 export function workspaceSlugFromName(
   name: string,
   uniqueCode: string,

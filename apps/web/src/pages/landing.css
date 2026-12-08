@@ -18,9 +18,9 @@
 .launch-nav,
 .launch main,
 .launch-footer-inner {
-  max-width: 1220px;
+  max-width: 1320px;
   margin-inline: auto;
-  padding-inline: clamp(18px, 4.5vw, 48px);
+  padding-inline: clamp(18px, 4vw, 48px);
 }
 
 .launch-nav {
@@ -368,6 +368,66 @@
   box-shadow: 0 18px 40px -28px rgb(15 23 42 / 0.35);
 }
 
+.launch-demo.demo-theme-dark {
+  color-scheme: dark;
+  --background: 218 20% 9%;
+  --foreground: 210 22% 94%;
+  --card: 218 16% 14%;
+  --card-foreground: 210 22% 94%;
+  --popover: 216 15% 18%;
+  --popover-foreground: 210 22% 94%;
+  --primary: 215 100% 67.06%;
+  --primary-foreground: 218 20% 9%;
+  --primary-hover: 214.92 100% 76.08%;
+  --secondary: 216 14% 22%;
+  --secondary-foreground: 210 22% 94%;
+  --muted: 216 13% 19%;
+  --muted-foreground: 214 15% 75%;
+  --accent: 215.68 39.78% 18.24%;
+  --accent-foreground: 210 22% 94%;
+  --success: 150 43% 70%;
+  --warning: 38 78% 69%;
+  --destructive: 3 75% 73%;
+  --border: 216 14% 25%;
+  --input: 216 14% 34%;
+  --nav-surface: 218 16% 14%;
+  --field-surface: 218 20% 9%;
+}
+
+.launch-demo.demo-theme-dark .select-box > select {
+  color-scheme: dark;
+}
+
+.launch-demo.demo-theme-light {
+  color-scheme: light;
+  --background: 210 20% 96%;
+  --foreground: 215 23% 15%;
+  --card: 0 0% 100%;
+  --card-foreground: 215 23% 15%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 215 23% 15%;
+  --primary: 215 90% 47.06%;
+  --primary-foreground: 0 0% 100%;
+  --primary-hover: 215 100% 40%;
+  --secondary: 210 16% 93%;
+  --secondary-foreground: 215 23% 15%;
+  --muted: 210 14% 94%;
+  --muted-foreground: 215 12% 36%;
+  --accent: 215.45 100% 95.69%;
+  --accent-foreground: 215 23% 15%;
+  --success: 148 52% 27%;
+  --warning: 35 85% 29%;
+  --destructive: 4 64% 40%;
+  --border: 214 18% 86%;
+  --input: 214 16% 76%;
+  --nav-surface: 0 0% 100%;
+  --field-surface: 0 0% 100%;
+}
+
+.launch-demo.demo-theme-light .select-box > select {
+  color-scheme: light;
+}
+
 .demo-chrome {
   display: flex;
   align-items: center;
@@ -558,11 +618,11 @@
 }
 
 .demo-notice:not(:empty),
-.launch-demo input {
+.demo-share-input {
   margin: 0 24px 16px;
 }
 
-.launch-demo input {
+.demo-share-input {
   width: calc(100% - 48px);
   padding: 8px 10px;
   border-radius: 7px;

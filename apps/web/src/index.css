@@ -113,6 +113,7 @@
 
   .dark {
     --field-surface: var(--background);
+    --nav-surface: var(--card);
     color-scheme: dark;
     --chart-main: #579dff;
     --chart-secondary: #e7a0b7;
