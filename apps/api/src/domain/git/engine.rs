@@ -849,7 +849,7 @@ pub fn parse_receive_pack_updates(body: &[u8]) -> Vec<ReceivePackUpdate> {
         let Ok(line) = std::str::from_utf8(cmd_bytes) else {
             continue;
         };
-        let mut parts = line.trim().split_whitespace();
+        let mut parts = line.split_whitespace();
         if let (Some(old_oid), Some(new_oid), Some(ref_name)) =
             (parts.next(), parts.next(), parts.next())
         {

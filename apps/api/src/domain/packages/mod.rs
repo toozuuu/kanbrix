@@ -1,5 +1,5 @@
 use axum::{
-    body::Bytes,
+    body::{Body, Bytes},
     extract::{DefaultBodyLimit, Multipart, Path, Query, State},
     http::{header, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
@@ -400,7 +400,10 @@ pub async fn download_package_version(
         row.ok_or_else(|| AppError::NotFound("Package version not found".into()))?;
 
     let store = storage::from_env().map_err(map_storage_err)?;
-    let bytes = store.get(&storage_key).await.map_err(map_storage_err)?;
+    let obj = store
+        .get_stream(&storage_key)
+        .await
+        .map_err(map_storage_err)?;
 
     let _ = sqlx::query(
         "UPDATE registry_package_versions SET download_count = download_count + 1 WHERE id = $1",
@@ -409,7 +412,7 @@ pub async fn download_package_version(
     .execute(&state.pool)
     .await;
 
-    let mut resp = (StatusCode::OK, bytes).into_response();
+    let mut resp = Response::new(Body::from_stream(obj.stream));
     let headers = resp.headers_mut();
     if let Ok(ct) = HeaderValue::from_str(&content_type) {
         headers.insert(header::CONTENT_TYPE, ct);
@@ -580,7 +583,10 @@ pub async fn get_generic_package(
     let (ver_id, storage_key, content_type) =
         row.ok_or_else(|| AppError::NotFound("Package file not found".into()))?;
     let store = storage::from_env().map_err(map_storage_err)?;
-    let data = store.get(&storage_key).await.map_err(map_storage_err)?;
+    let obj = store
+        .get_stream(&storage_key)
+        .await
+        .map_err(map_storage_err)?;
 
     let _ = sqlx::query(
         "UPDATE registry_package_versions SET download_count = download_count + 1 WHERE id = $1",
@@ -589,7 +595,7 @@ pub async fn get_generic_package(
     .execute(&state.pool)
     .await;
 
-    let mut resp = (StatusCode::OK, data).into_response();
+    let mut resp = Response::new(Body::from_stream(obj.stream));
     if let Ok(ct) = HeaderValue::from_str(&content_type) {
         resp.headers_mut().insert(header::CONTENT_TYPE, ct);
     }
@@ -800,9 +806,12 @@ pub async fn oci_get_manifest(
     let (storage_key, content_type, digest) =
         row.ok_or_else(|| AppError::NotFound("OCI manifest not found".into()))?;
     let store = storage::from_env().map_err(map_storage_err)?;
-    let bytes = store.get(&storage_key).await.map_err(map_storage_err)?;
+    let obj = store
+        .get_stream(&storage_key)
+        .await
+        .map_err(map_storage_err)?;
 
-    let mut resp = (StatusCode::OK, bytes).into_response();
+    let mut resp = Response::new(Body::from_stream(obj.stream));
     let headers = resp.headers_mut();
     headers.insert(
         "Docker-Distribution-Api-Version",

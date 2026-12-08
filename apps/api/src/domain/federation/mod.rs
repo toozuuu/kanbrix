@@ -25,7 +25,6 @@ pub struct WebFingerQuery {
 
 #[derive(Debug, sqlx::FromRow)]
 struct PublicRepoActor {
-    id: Uuid,
     name: String,
     slug: String,
     description: String,
@@ -134,7 +133,7 @@ pub async fn webfinger(
 
     let repo = sqlx::query_as::<_, PublicRepoActor>(
         r#"
-        SELECT r.id, r.name, r.slug, r.description, w.slug AS workspace_slug, r.visibility
+        SELECT r.name, r.slug, r.description, w.slug AS workspace_slug, r.visibility
         FROM repositories r
         JOIN workspaces w ON w.id = r.workspace_id
         WHERE LOWER(w.slug) = LOWER($1) AND LOWER(r.slug) = LOWER($2)
@@ -177,7 +176,7 @@ pub async fn repo_actor(
 ) -> Result<Response, AppError> {
     let repo = sqlx::query_as::<_, PublicRepoActor>(
         r#"
-        SELECT r.id, r.name, r.slug, r.description, w.slug AS workspace_slug, r.visibility
+        SELECT r.name, r.slug, r.description, w.slug AS workspace_slug, r.visibility
         FROM repositories r
         JOIN workspaces w ON w.id = r.workspace_id
         WHERE LOWER(w.slug) = LOWER($1) AND LOWER(r.slug) = LOWER($2)

@@ -559,8 +559,10 @@ mod tests {
     #[test]
     fn project_overrides_preserve_required_fields_and_validate_option_keys() {
         let id = Uuid::new_v4();
-        let mut cfg = Configuration::default();
-        cfg.allow_form_overrides = true;
+        let mut cfg = Configuration {
+            allow_form_overrides: true,
+            ..Default::default()
+        };
         cfg.fields.push(Field {
             id,
             label: "Impact".into(),
