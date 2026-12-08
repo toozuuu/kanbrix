@@ -3,7 +3,7 @@
 #   .\scripts\sqlx-prepare.ps1
 # sqlx macros read apps/api/.sqlx; the Dockerfile copies ./.sqlx there.
 
-FROM rust:1.94.0-alpine AS builder
+FROM rust:1.100.1-alpine AS builder
 
 RUN --mount=type=bind,source=deploy/upgrade-alpine-openssl.sh,target=/tmp/upgrade-openssl.sh \
     apk add --no-cache musl-dev pkgconfig && sh /tmp/upgrade-openssl.sh openssl-dev openssl-libs-static
