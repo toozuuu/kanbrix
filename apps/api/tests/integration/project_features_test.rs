@@ -86,5 +86,5 @@ async fn project_detail_and_extended_endpoints_return_ok() {
     .await;
     assert!(members.is_array());
 
-    cleanup(&pool, owner).await;
+    cleanup(&pool, &[owner]).await;
 }
