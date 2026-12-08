@@ -81,7 +81,7 @@ jobs:
       - name: Scan published image with Trivy
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.name }}:${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'main' }}
+          image-ref: ${{ fromJSON(steps.meta.outputs.json).tags[0] }}
           format: table
           severity: CRITICAL,HIGH
           ignore-unfixed: true
@@ -95,14 +95,16 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      - id: ver
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
           body: |
             ## Container Images
-            - `ghcr.io/${{ github.repository_owner }}/kanbrix-api:${{ github.ref_name }}`
-            - `ghcr.io/${{ github.repository_owner }}/kanbrix-web:${{ github.ref_name }}`
-            - `ghcr.io/${{ github.repository_owner }}/kanbrix-mcp:${{ github.ref_name }}`
+            - `ghcr.io/${{ github.repository_owner }}/kanbrix-api:${{ steps.ver.outputs.version }}`
+            - `ghcr.io/${{ github.repository_owner }}/kanbrix-web:${{ steps.ver.outputs.version }}`
+            - `ghcr.io/${{ github.repository_owner }}/kanbrix-mcp:${{ steps.ver.outputs.version }}`
 
             See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md) for detailed migration and release notes.
