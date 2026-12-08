@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM alpine:3.24 AS runtime
+FROM alpine:3.25 AS runtime
 
 RUN --mount=type=bind,source=deploy/upgrade-alpine-openssl.sh,target=/tmp/upgrade-openssl.sh \
     apk add --no-cache 'nodejs~24' ca-certificates && sh /tmp/upgrade-openssl.sh
