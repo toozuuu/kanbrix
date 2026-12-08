@@ -94,9 +94,9 @@ pub async fn get_settings(
     Path(project_id): Path<Uuid>,
 ) -> Result<Json<InboundEmailSettings>, AppError> {
     let mut conn = state.pool.acquire().await?;
-    require_project_role(&mut conn, project_id, user.id).await?;
+    let role = require_project_role(&mut conn, project_id, user.id).await?;
 
-    let settings = sqlx::query_as::<_, InboundEmailSettings>(
+    let mut settings = sqlx::query_as::<_, InboundEmailSettings>(
         "SELECT id AS project_id, inbound_email_enabled, inbound_email_token
          FROM projects
          WHERE id = $1",
@@ -104,6 +104,10 @@ pub async fn get_settings(
     .bind(project_id)
     .fetch_one(&mut *conn)
     .await?;
+
+    if !matches!(role.as_str(), "Owner" | "Admin") {
+        settings.inbound_email_token = None;
+    }
 
     Ok(Json(settings))
 }

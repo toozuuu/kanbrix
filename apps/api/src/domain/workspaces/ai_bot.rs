@@ -229,10 +229,19 @@ async fn call_chat_completion(
         format!("{base}/chat/completions")
     };
 
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(45))
-        .build()
-        .map_err(|e| AppError::Internal(format!("HTTP client error: {e}")))?;
+    let parsed_url = reqwest::Url::parse(&endpoint)
+        .map_err(|_| AppError::ValidationError("Invalid AI provider API base URL".into()))?;
+    if !matches!(parsed_url.scheme(), "http" | "https") || parsed_url.host_str().is_none() {
+        return Err(AppError::ValidationError(
+            "API base URL must be a valid http:// or https:// URL".into(),
+        ));
+    }
+
+    let client = crate::common::outbound::pin_public_destination(
+        &parsed_url,
+        reqwest::Client::builder().timeout(Duration::from_secs(45)),
+    )
+    .await?;
 
     let body = json!({
         "model": cfg.model,
