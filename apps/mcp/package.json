@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "jose": "^6.2.19",
+    "jose": "^6.3.0",
     "zod": "^4.1.0"
   },
   "devDependencies": {
