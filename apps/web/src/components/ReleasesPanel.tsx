@@ -5,6 +5,8 @@ import { api } from "../lib/api";
 import { copyTextToClipboard } from "../lib/utils";
 import type { Release, ReleaseNotes } from "../types";
 import { Button } from "./ui/Button";
+import { MilestonesPanel } from "./MilestonesPanel";
+import { ReleaseAssetsSection } from "./ReleaseAssetsSection";
 import { DateField } from "./ui/DateField";
 import { Input } from "./ui/Input";
 import { Modal } from "./ui/Modal";
@@ -336,6 +338,7 @@ export function ReleasesPanel({ projectId, onFilterByRelease }: ReleasesPanelPro
                         {release.completed_issues}/{release.total_issues} ({pct}%)
                       </span>
                     </div>
+                    <ReleaseAssetsSection projectId={projectId} releaseId={release.id} />
                   </li>
                 );
               })}
@@ -343,6 +346,8 @@ export function ReleasesPanel({ projectId, onFilterByRelease }: ReleasesPanelPro
           )}
         </>
       )}
+
+      <MilestonesPanel projectId={projectId} />
 
       <Modal
         isOpen={Boolean(notesModal)}

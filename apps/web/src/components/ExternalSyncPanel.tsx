@@ -15,7 +15,7 @@ import {
   type SyncPreviewData,
 } from "../lib/syncParsers";
 
-type Provider = "jira" | "github" | "linear" | "file";
+type Provider = "jira" | "github" | "forgejo" | "linear" | "file";
 type DestinationWorkflow = Pick<Workflow, "revision" | "columns">;
 
 const DEFAULT_STATUS_TARGETS = ["Todo", "In Progress", "In Review", "Done"];
@@ -111,7 +111,10 @@ export function ExternalSyncPanel({ workspaceId, jiraOnly = false }: { workspace
           method: "POST",
           body: JSON.stringify({
             provider,
-            base_url: provider === "jira" ? baseUrl.trim() : undefined,
+            base_url:
+              provider === "jira" || provider === "forgejo"
+                ? baseUrl.trim() || undefined
+                : undefined,
             email: provider === "jira" && email.trim() ? email.trim() : undefined,
             token: token.trim(),
             target: target.trim(),
@@ -252,7 +255,7 @@ export function ExternalSyncPanel({ workspaceId, jiraOnly = false }: { workspace
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 ref={heading} tabIndex={jiraOnly ? -1 : undefined} className="text-base font-semibold tracking-tight text-foreground">
-            {jiraOnly ? "Import from Jira" : "Sync & Import Projects (Jira, GitHub, Linear, CSV/JSON)"}
+            {jiraOnly ? "Import from Jira" : "Sync & Import Projects (Jira, GitHub, Forgejo/Gitea, Linear, CSV/JSON)"}
           </h3>
           <p className="mt-1 text-sm text-muted-foreground">
             {jiraOnly
@@ -298,6 +301,7 @@ export function ExternalSyncPanel({ workspaceId, jiraOnly = false }: { workspace
           [
             ["jira", "Jira"],
             ["github", "GitHub Issues"],
+            ["forgejo", "Forgejo / Gitea"],
             ["linear", "Linear"],
             ["file", "CSV / JSON File"],
           ] as const
@@ -371,6 +375,17 @@ export function ExternalSyncPanel({ workspaceId, jiraOnly = false }: { workspace
               />
             </>
           )}
+          {provider === "forgejo" && (
+            <Input
+              label="Forgejo / Gitea Instance URL"
+              name="forgejo-url"
+              type="url"
+              disabled={busy}
+              placeholder="https://codeberg.org"
+              value={baseUrl}
+              onChange={(e) => setBaseUrl(e.target.value)}
+            />
+          )}
           <Input
             key={provider}
             label={
@@ -378,7 +393,9 @@ export function ExternalSyncPanel({ workspaceId, jiraOnly = false }: { workspace
                 ? "Jira API Token"
                 : provider === "github"
                   ? "GitHub Personal Access Token"
-                  : "Linear API Key"
+                  : provider === "forgejo"
+                    ? "Forgejo / Gitea Access Token"
+                    : "Linear API Key"
             }
             type="password"
             name="import-token"
@@ -393,7 +410,7 @@ export function ExternalSyncPanel({ workspaceId, jiraOnly = false }: { workspace
             label={
               provider === "jira"
                 ? "Jira Project Key"
-                : provider === "github"
+                : provider === "github" || provider === "forgejo"
                   ? "Repository (owner/repo)"
                   : "Linear Team Key"
             }
@@ -402,7 +419,9 @@ export function ExternalSyncPanel({ workspaceId, jiraOnly = false }: { workspace
                 ? "ENG"
                 : provider === "github"
                   ? "octocat/hello-world"
-                  : "ENG"
+                  : provider === "forgejo"
+                    ? "forgejo/forgejo"
+                    : "ENG"
             }
             name="source-project"
             disabled={busy}

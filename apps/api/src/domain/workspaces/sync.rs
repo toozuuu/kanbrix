@@ -164,9 +164,10 @@ pub async fn preview(
         }
         "github" => preview_github(&client, token, target).await?,
         "linear" => preview_linear(&client, token, target).await?,
+        "forgejo" | "gitea" => preview_forgejo(req.base_url.as_deref(), token, target).await?,
         _ => {
             return Err(AppError::BadRequest(
-                "Unsupported sync provider. Use jira, github, or linear.".into(),
+                "Unsupported sync provider. Use jira, github, linear, forgejo, or gitea.".into(),
             ))
         }
     };
@@ -495,6 +496,197 @@ async fn preview_jira_with_client(
                 .unwrap_or(project_key),
         ),
         description: proj_json
+            .get("description")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string),
+        statuses: statuses.into_iter().collect(),
+        issues,
+    })
+}
+
+async fn preview_forgejo(
+    base_url: Option<&str>,
+    token: &str,
+    repo: &str,
+) -> Result<SyncPreviewResponse, AppError> {
+    let raw_base = base_url
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("https://codeberg.org")
+        .trim_end_matches('/');
+    let parsed = reqwest::Url::parse(raw_base)
+        .map_err(|_| AppError::BadRequest("Invalid Forgejo/Gitea instance URL".into()))?;
+    if !matches!(parsed.scheme(), "https" | "http") || parsed.host_str().is_none() {
+        return Err(AppError::BadRequest(
+            "Forgejo/Gitea URL must use http:// or https://".into(),
+        ));
+    }
+    let client = pin_public_destination(
+        &parsed,
+        reqwest::Client::builder()
+            .timeout(Duration::from_secs(20))
+            .user_agent("kanbrix-sync/1.0"),
+    )
+    .await?;
+
+    let (owner, name) = repo
+        .split_once('/')
+        .map(|(o, n)| (o.trim(), n.trim()))
+        .filter(|(o, n)| !o.is_empty() && !n.is_empty())
+        .ok_or_else(|| {
+            AppError::BadRequest("Forgejo/Gitea target must be in owner/repo format".into())
+        })?;
+
+    let api_base = format!("{raw_base}/api/v1");
+    let auth_header = format!("token {token}");
+
+    let repo_resp = client
+        .get(format!("{api_base}/repos/{owner}/{name}"))
+        .header(reqwest::header::AUTHORIZATION, &auth_header)
+        .send()
+        .await
+        .map_err(|e| AppError::BadRequest(format!("Could not reach Forgejo/Gitea: {e}")))?;
+
+    if !repo_resp.status().is_success() {
+        return Err(AppError::BadRequest(format!(
+            "Forgejo/Gitea repository lookup failed (HTTP {})",
+            repo_resp.status()
+        )));
+    }
+    let repo_json: Value = repo_resp
+        .json()
+        .await
+        .map_err(|_| AppError::BadRequest("Invalid Forgejo/Gitea repository response".into()))?;
+    let repository_id = repo_json
+        .get("id")
+        .and_then(Value::as_u64)
+        .map(|id| id.to_string())
+        .unwrap_or_else(|| format!("{owner}/{name}"));
+
+    let mut statuses = BTreeSet::new();
+    let mut issues = Vec::new();
+    for page in 1..=MAX_SYNC_PAGES {
+        let issues_resp = client
+            .get(format!("{api_base}/repos/{owner}/{name}/issues"))
+            .query(&[
+                ("state", "all".to_string()),
+                ("type", "issues".to_string()),
+                ("limit", "50".to_string()),
+                ("page", page.to_string()),
+            ])
+            .header(reqwest::header::AUTHORIZATION, &auth_header)
+            .send()
+            .await
+            .map_err(|e| {
+                AppError::BadRequest(format!("Could not fetch Forgejo/Gitea issues: {e}"))
+            })?;
+
+        if !issues_resp.status().is_success() {
+            return Err(AppError::BadRequest(format!(
+                "Forgejo/Gitea issues lookup failed (HTTP {})",
+                issues_resp.status()
+            )));
+        }
+        let items: Vec<Value> = issues_resp
+            .json()
+            .await
+            .map_err(|_| AppError::BadRequest("Invalid Forgejo/Gitea issues response".into()))?;
+
+        if items.is_empty() {
+            break;
+        }
+
+        for item in &items {
+            if item.get("pull_request").is_some_and(|v| !v.is_null()) {
+                continue;
+            }
+            let num = item.get("number").and_then(Value::as_u64).ok_or_else(|| {
+                AppError::BadRequest("Forgejo/Gitea returned an issue without a number".into())
+            })?;
+            let title = item
+                .get("title")
+                .and_then(Value::as_str)
+                .unwrap_or("Untitled issue")
+                .to_string();
+            let description = item
+                .get("body")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
+            let state = item.get("state").and_then(Value::as_str).unwrap_or("open");
+            let labels: Vec<String> = item
+                .get("labels")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|l| l.get("name").and_then(Value::as_str))
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+
+            let status = if state.eq_ignore_ascii_case("closed") {
+                "Done".to_string()
+            } else {
+                "Todo".to_string()
+            };
+            let priority = labels
+                .iter()
+                .find_map(|label| {
+                    let lower = label.to_ascii_lowercase();
+                    if lower.contains("urgent") || lower.contains("critical") || lower == "p0" {
+                        Some("critical".to_string())
+                    } else if lower.contains("high") || lower == "p1" {
+                        Some("high".to_string())
+                    } else if lower.contains("low") || lower == "p3" {
+                        Some("low".to_string())
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or_else(|| "medium".to_string());
+            let issue_type = if labels
+                .iter()
+                .any(|l| l.to_ascii_lowercase().contains("bug"))
+            {
+                "bug".to_string()
+            } else if labels.iter().any(|l| {
+                let lower = l.to_ascii_lowercase();
+                lower.contains("feature") || lower.contains("enhancement")
+            }) {
+                "story".to_string()
+            } else {
+                "task".to_string()
+            };
+
+            statuses.insert(status.clone());
+            issues.push(SyncIssueItem {
+                external_id: format!("forgejo-{num}"),
+                title,
+                description,
+                issue_type,
+                priority,
+                status,
+                labels,
+            });
+        }
+
+        if items.len() < 50 {
+            break;
+        }
+    }
+
+    Ok(SyncPreviewResponse {
+        provider: "forgejo".into(),
+        source_id: format!("forgejo:{raw_base}:{repository_id}"),
+        project_name: repo_json
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or(name)
+            .to_string(),
+        project_key: normalize_key(name),
+        description: repo_json
             .get("description")
             .and_then(Value::as_str)
             .filter(|s| !s.is_empty())

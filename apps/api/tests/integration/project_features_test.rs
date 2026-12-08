@@ -97,5 +97,79 @@ async fn project_detail_and_extended_endpoints_return_ok() {
     .await;
     assert_eq!(status["database"]["status"], json!("connected"));
 
+    // Phase 1 Forge+ checks: Milestones & Organization Teams
+    let milestone = json_request(
+        &app,
+        &owner.token,
+        Method::POST,
+        &format!("/api/v1/projects/{project_id}/milestones"),
+        json!({ "title": "Q1 Delivery", "description": "Core milestones" }),
+        StatusCode::CREATED,
+    )
+    .await;
+    let milestone_id = milestone["id"].as_str().unwrap();
+    assert_eq!(milestone["state"], json!("open"));
+
+    let closed_milestone = json_request(
+        &app,
+        &owner.token,
+        Method::PATCH,
+        &format!("/api/v1/projects/{project_id}/milestones/{milestone_id}"),
+        json!({ "state": "closed" }),
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(closed_milestone["state"], json!("closed"));
+
+    let milestones = json_request(
+        &app,
+        &owner.token,
+        Method::GET,
+        &format!("/api/v1/projects/{project_id}/milestones"),
+        Value::Null,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(milestones.as_array().unwrap().len(), 1);
+
+    let team = json_request(
+        &app,
+        &owner.token,
+        Method::POST,
+        &format!("/api/v1/workspaces/{}/teams", owner.workspace_id),
+        json!({ "name": "Platform Core", "permission": "admin" }),
+        StatusCode::CREATED,
+    )
+    .await;
+    let team_id = team["id"].as_str().unwrap();
+    assert_eq!(team["slug"], json!("platform-core"));
+
+    json_request(
+        &app,
+        &owner.token,
+        Method::POST,
+        &format!(
+            "/api/v1/workspaces/{}/teams/{team_id}/members",
+            owner.workspace_id
+        ),
+        json!({ "user_id": owner.user_id }),
+        StatusCode::CREATED,
+    )
+    .await;
+
+    let team_members = json_request(
+        &app,
+        &owner.token,
+        Method::GET,
+        &format!(
+            "/api/v1/workspaces/{}/teams/{team_id}/members",
+            owner.workspace_id
+        ),
+        Value::Null,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(team_members.as_array().unwrap().len(), 1);
+
     cleanup(&pool, &[owner]).await;
 }

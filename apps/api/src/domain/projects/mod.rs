@@ -5,6 +5,7 @@ pub mod dto;
 pub mod handlers;
 pub mod inbound_email;
 pub mod intake;
+pub mod milestones;
 pub mod recurring;
 pub mod releases;
 pub mod roadmap;
@@ -77,6 +78,26 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/{project_id}/releases/{release_id}/notes",
             get(releases::release_notes),
+        )
+        .route(
+            "/{project_id}/releases/{release_id}/assets",
+            get(releases::list_assets)
+                .post(releases::upload_asset)
+                .layer(axum::extract::DefaultBodyLimit::max(
+                    releases::MAX_ASSET_BYTES + 65536,
+                )),
+        )
+        .route(
+            "/{project_id}/releases/{release_id}/assets/{asset_id}",
+            get(releases::download_asset).delete(releases::delete_asset),
+        )
+        .route(
+            "/{project_id}/milestones",
+            get(milestones::list_milestones).post(milestones::create_milestone),
+        )
+        .route(
+            "/{project_id}/milestones/{milestone_id}",
+            axum::routing::patch(milestones::update_milestone).delete(milestones::delete_milestone),
         )
         .route(
             "/{project_id}/roadmap",

@@ -10,6 +10,7 @@ pub mod my_work;
 pub mod portfolio;
 pub mod search;
 pub mod sync;
+pub mod teams;
 pub mod webhooks;
 
 use crate::common::state::AppState;
@@ -96,6 +97,22 @@ pub fn routes() -> Router<AppState> {
         .route("/{workspace_id}/sync/preview", post(sync::preview))
         .route("/{workspace_id}/sync/import", post(sync::import_project))
         .route("/{workspace_id}/sync/seed-demo", post(sync::seed_demo))
+        .route(
+            "/{workspace_id}/teams",
+            get(teams::list_teams).post(teams::create_team),
+        )
+        .route(
+            "/{workspace_id}/teams/{team_id}",
+            axum::routing::patch(teams::update_team).delete(teams::delete_team),
+        )
+        .route(
+            "/{workspace_id}/teams/{team_id}/members",
+            get(teams::list_team_members).post(teams::add_team_member),
+        )
+        .route(
+            "/{workspace_id}/teams/{team_id}/members/{member_id}",
+            axum::routing::delete(teams::remove_team_member),
+        )
         .route("/{workspace_id}/email", get(email::read).put(email::save))
         .route("/{workspace_id}/email/test", post(email::send_test))
         .route(

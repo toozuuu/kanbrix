@@ -15,6 +15,7 @@ import { useToast } from "../components/ui/Toast";
 import { copyTextToClipboard, formatDate } from "../lib/utils";
 import { UserPlus, Shield, UserMinus, Crown } from "lucide-react";
 import type { WorkspaceMember } from "../types";
+import { WorkspaceTeamsPanel } from "../components/WorkspaceTeamsPanel";
 
 type EditableRole = Exclude<WorkspaceMember["role"], "Owner">;
 const roleOptions: Record<EditableRole, string> = {
@@ -247,6 +248,14 @@ export function MembersPage() {
           </tbody>
         </table>
       </div>
+
+      {workspaceId && (
+        <WorkspaceTeamsPanel
+          workspaceId={workspaceId}
+          workspaceMembers={members}
+          canManage={currentWorkspace?.role === "Owner" || currentWorkspace?.role === "Admin"}
+        />
+      )}
 
       <Modal
         isOpen={isModalOpen}
