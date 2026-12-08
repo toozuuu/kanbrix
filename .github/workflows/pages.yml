@@ -9,6 +9,10 @@ on:
       - 'apps/web/**'
       - 'docs/DEPLOYMENT.md'
       - 'docs/IMPORT-FROM-JIRA.md'
+      - 'docs/COMPARE.md'
+      - 'docs/MCP.md'
+      - 'docs/KEYCLOAK.md'
+      - 'docs/ARCHITECTURE.md'
       - 'docs/screenshots/kanban-board.png'
   workflow_dispatch:
 

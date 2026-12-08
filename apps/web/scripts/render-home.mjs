@@ -13,6 +13,8 @@ if ((pages && !site) || (site && (
   throw new Error(pages ? "Set SITE_URL to the GitHub Pages URL" : "SITE_URL must be the public HTTP(S) origin");
 }
 
+const pkg = JSON.parse(await readFile("package.json", "utf8"));
+const today = new Date().toISOString().slice(0, 10);
 const shell = await readFile("dist/index.html", "utf8");
 const vite = await createServer({
   ...(pages ? { mode: "pages" } : {}),
@@ -33,14 +35,27 @@ try {
     basename: base,
   }, createElement(LandingPage, { marketingOnly: pages })));
   let home = shell.replace('<div id="root"></div>', () => `<div id="root">${markup}</div>`);
+  const image = canonical ? new URL(pages ? "kanban-board.png" : "kanbrix.svg", canonical).href : undefined;
   const softwareApp = {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     name: "Kanbrix",
+    softwareVersion: pkg.version,
     applicationCategory: "BusinessApplication",
-    operatingSystem: "Web, Linux, Docker",
+    applicationSubCategory: "ProjectManagementApplication",
+    operatingSystem: "Web, Linux, Docker, Kubernetes",
     isAccessibleForFree: true,
+    license: "https://www.gnu.org/licenses/agpl-3.0.en.html",
+    codeRepository: "https://github.com/toozuuu/kanbrix",
+    downloadUrl: "https://github.com/toozuuu/kanbrix/releases",
+    keywords:
+      "open source jira alternative, self-hosted kanban, scrum board, rust issue tracker, docker compose project management, mcp server, keycloak sso, agpl-3.0",
     description: LANDING_DESCRIPTION,
+    author: {
+      "@type": "Organization",
+      name: "Kanbrix",
+      url: "https://github.com/toozuuu/kanbrix",
+    },
     offers: {
       "@type": "Offer",
       price: "0",
@@ -48,6 +63,7 @@ try {
     },
     featureList: LANDING_FEATURES.map(({ title }) => title),
     ...(canonical ? { url: canonical.href } : {}),
+    ...(image ? { screenshot: image } : {}),
   };
   const faqPage = {
     "@context": "https://schema.org",
@@ -64,14 +80,27 @@ try {
     `<script type="application/ld+json">${serializeLd(faqPage)}</script>`,
   ];
   let robots = "User-agent: *\nAllow: /\n";
-  if (canonical) {
-    const image = new URL(pages ? "kanban-board.png" : "kanbrix.svg", canonical).href;
+  const llmsLines = [
+    "# Kanbrix",
+    "",
+    "> Open-source, self-hosted Jira alternative built with Rust (Axum), PostgreSQL, and React (AGPL-3.0).",
+    "",
+    "Kanbrix gives engineering teams multi-board Kanban and Scrum, sprints, milestones, downloadable release assets, project docs with public sharing and highlight comments, SLA policies, public customer roadmaps, a built-in AI Bot, Keycloak OIDC SSO, and a native OAuth 2.1 / stdio Model Context Protocol (MCP) connector.",
+    "",
+    "## Key Links",
+    `- Repository: https://github.com/toozuuu/kanbrix`,
+    `- Releases: https://github.com/toozuuu/kanbrix/releases`,
+    ...(canonical ? [`- Live Demo & Docs: ${canonical.href}`] : []),
+  ];
+
+  if (canonical && image) {
     const website = serializeLd({
       "@context": "https://schema.org",
       "@type": "WebSite",
       name: "Kanbrix",
       url: canonical.href,
       inLanguage: "en",
+      description: LANDING_DESCRIPTION,
     });
     headTags.unshift(
       `<link rel="canonical" href="${canonical.href}">`,
@@ -80,31 +109,106 @@ try {
       `<meta name="twitter:image" content="${image}">`,
       `<script type="application/ld+json">${website}</script>`,
     );
-    const paths = [canonical.href];
+    const sitemapEntries = [
+      { loc: canonical.href, priority: "1.0", changefreq: "weekly" },
+    ];
     if (pages) {
       await copyFile(new URL("../../../docs/screenshots/kanban-board.png", import.meta.url), "dist/kanban-board.png");
       const guideLinks = {
         "DEPLOYMENT.md": "../install/",
         "IMPORT-FROM-JIRA.md": "../import-from-jira/",
+        "COMPARE.md": "../compare/",
+        "MCP.md": "../mcp/",
+        "KEYCLOAK.md": "../keycloak-sso/",
+        "ARCHITECTURE.md": "../architecture/",
         "screenshots/kanban-board.png": "../kanban-board.png",
       };
-      for (const guide of [
-        { path: "install", file: "DEPLOYMENT.md", title: "Self-host Kanbrix with Docker Compose",
-          description: "Install Kanbrix with Docker Compose, create your first project, and check that the app is ready." },
-        { path: "import-from-jira", file: "IMPORT-FROM-JIRA.md", title: "Import Jira issues into Kanbrix",
-          description: "Preview a Jira import, map workflow statuses, and verify the imported issues on your Kanban board." },
-      ]) {
-        const url = new URL(guide.path + "/", canonical).href;
-        const markdown = await readFile(new URL("../../../docs/" + guide.file, import.meta.url), "utf8");
+      const guides = [
+        {
+          path: "install",
+          file: "DEPLOYMENT.md",
+          title: "Self-host Kanbrix with Docker Compose & Kubernetes",
+          description:
+            "Install Kanbrix with Docker Compose, prebuilt GHCR images, Caddy HTTPS, or Helm in minutes.",
+          priority: "0.9",
+        },
+        {
+          path: "compare",
+          file: "COMPARE.md",
+          title: "Kanbrix vs Jira Cloud, Linear, Plane & Forgejo",
+          description:
+            "Side-by-side comparison of Kanbrix against Jira Cloud, Linear, Plane, and Forgejo for self-hosted engineering teams.",
+          priority: "0.9",
+        },
+        {
+          path: "import-from-jira",
+          file: "IMPORT-FROM-JIRA.md",
+          title: "Import Jira, GitHub, Linear & Forgejo issues into Kanbrix",
+          description:
+            "Preview external tickets, map workflow statuses, and migrate projects to Kanbrix with zero lock-in.",
+          priority: "0.8",
+        },
+        {
+          path: "mcp",
+          file: "MCP.md",
+          title: "Connect ChatGPT, Claude, Cursor & Copilot via MCP",
+          description:
+            "Use Kanbrix's built-in Model Context Protocol (MCP) server over stdio or remote HTTPS OAuth 2.1.",
+          priority: "0.8",
+        },
+        {
+          path: "keycloak-sso",
+          file: "KEYCLOAK.md",
+          title: "Keycloak OIDC SSO & Role Sync for Kanbrix",
+          description:
+            "Run Kanbrix with Keycloak OIDC single sign-on, Single Logout, and automatic workspace role synchronization.",
+          priority: "0.7",
+        },
+        {
+          path: "architecture",
+          file: "ARCHITECTURE.md",
+          title: "Kanbrix Architecture (Rust Axum, PostgreSQL, React)",
+          description:
+            "Technical overview of Kanbrix's high-performance Rust backend, PostgreSQL schema, Redis cache, and WebSocket sync.",
+          priority: "0.7",
+        },
+      ];
+
+      llmsLines.push("", "## Guides");
+      for (const guide of guides) {
+        const url = new URL(`${guide.path}/`, canonical).href;
+        const markdown = await readFile(new URL(`../../../docs/${guide.file}`, import.meta.url), "utf8");
         const content = renderToStaticMarkup(createElement("main", {
           className: "mx-auto max-w-3xl px-5 py-10",
         },
-        createElement("a", { href: base, className: "mb-8 inline-block underline" }, "Kanbrix home"),
+        createElement("nav", { "aria-label": "Breadcrumb", className: "mb-8 flex items-center gap-2 text-sm text-muted-foreground" },
+          createElement("a", { href: base, className: "underline hover:text-foreground" }, "Kanbrix Home"),
+          createElement("span", { "aria-hidden": "true" }, "/"),
+          createElement("span", null, guide.title),
+        ),
         createElement("article", { className: "prose max-w-none dark:prose-invert" },
           createElement(ReactMarkdown, {
-            urlTransform: url => guideLinks[url] ?? defaultUrlTransform(url),
+            urlTransform: (u) => guideLinks[u] ?? defaultUrlTransform(u),
           }, markdown),
         )));
+        const breadcrumbLd = serializeLd({
+          "@context": "https://schema.org",
+          "@type": "BreadcrumbList",
+          itemListElement: [
+            { "@type": "ListItem", position: 1, name: "Kanbrix", item: canonical.href },
+            { "@type": "ListItem", position: 2, name: guide.title, item: url },
+          ],
+        });
+        const articleLd = serializeLd({
+          "@context": "https://schema.org",
+          "@type": "TechArticle",
+          headline: guide.title,
+          description: guide.description,
+          url,
+          image,
+          dateModified: today,
+          author: { "@type": "Organization", name: "Kanbrix" },
+        });
         const html = shell
           .replace(/<script type="module"[^>]*><\/script>/g, "")
           .replace(/<link rel="modulepreload"[^>]*>/g, "")
@@ -112,20 +216,30 @@ try {
           .replace(/<title>[^<]*<\/title>/, `<title>${guide.title} | Kanbrix</title>`)
           .replace(/(<meta (?:name|property)="(?:og:title|twitter:title)" content=")[^"]*"/g, `$1${guide.title} | Kanbrix"`)
           .replace(/(<meta (?:name|property)="(?:description|og:description|twitter:description)" content=")[^"]*"/g, `$1${guide.description}"`)
-          .replace("</head>", `<link rel="canonical" href="${url}">\n<meta property="og:url" content="${url}">\n<meta property="og:image" content="${image}">\n</head>`);
-        await mkdir("dist/" + guide.path, { recursive: true });
+          .replace(
+            "</head>",
+            `<link rel="canonical" href="${url}">\n<meta property="og:url" content="${url}">\n<meta property="og:image" content="${image}">\n<meta name="twitter:image" content="${image}">\n<script type="application/ld+json">${breadcrumbLd}</script>\n<script type="application/ld+json">${articleLd}</script>\n</head>`,
+          );
+        await mkdir(`dist/${guide.path}`, { recursive: true });
         await writeFile(`dist/${guide.path}/index.html`, html);
-        paths.push(url);
+        sitemapEntries.push({ loc: url, priority: guide.priority, changefreq: "weekly" });
+        llmsLines.push(`- [${guide.title}](${url}): ${guide.description}`);
       }
     }
     await writeFile(
       "dist/sitemap.xml",
-      `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map(url => `  <url><loc>${url}</loc></url>`).join("\n")}\n</urlset>\n`,
+      `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapEntries
+        .map(
+          (e) =>
+            `  <url><loc>${e.loc}</loc><lastmod>${today}</lastmod><changefreq>${e.changefreq}</changefreq><priority>${e.priority}</priority></url>`,
+        )
+        .join("\n")}\n</urlset>\n`,
     );
     robots += `Sitemap: ${new URL("sitemap.xml", canonical).href}\n`;
   }
   home = home.replace("</head>", () => `${headTags.join("\n")}\n</head>`);
   await writeFile("dist/robots.txt", robots);
+  await writeFile("dist/llms.txt", `${llmsLines.join("\n")}\n`);
   const appHtml = shell.includes('name="robots"')
     ? shell.replace(/<meta\s+name="robots"\s+content="[^"]*"\s*\/?>/i, '<meta name="robots" content="noindex, nofollow" />')
     : shell.replace("</head>", '<meta name="robots" content="noindex, nofollow" /></head>');

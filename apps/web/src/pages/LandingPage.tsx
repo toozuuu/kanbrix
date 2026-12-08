@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DemoBoard, initial, stages, tasks, type BoardProps } from "./DemoBoard";
+import { LandingBoardPreview } from "./LandingBoardPreview";
 import type { ComponentType } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowDown, ArrowRight, Check, ChevronDown, ClipboardList, Columns3, Copy, FileText,
-  GitBranch, List, RotateCcw, Server, Share2, SlidersHorizontal, Terminal,
+  GitBranch, RotateCcw, Server, SlidersHorizontal, Terminal,
 } from "lucide-react";
 import { useDocumentMeta } from "../lib/useDocumentMeta";
 import { copyTextToClipboard } from "../lib/utils";
@@ -15,7 +16,7 @@ const stableVersion = "1.3.0";
 const dockerQuickstart = `git clone https://github.com/toozuuu/kanbrix.git\ncd kanbrix\ndocker compose up --build --wait`;
 
 export const LANDING_DESCRIPTION =
-  "Self-host Kanbrix, an open-source Jira alternative with multi-board Kanban and Scrum, public shared docs with highlight comments, a built-in AI Bot, Keycloak SSO, and an MCP connector.";
+  "Self-host Kanbrix, a fast Rust + React open-source Jira alternative (AGPL-3.0) with multi-board Kanban and Scrum, project docs, SLA policies, public roadmaps, milestones, release assets, built-in AI Bot, Keycloak SSO, and an MCP connector.";
 
 export const LANDING_FEATURES = [
   {
@@ -66,9 +67,14 @@ export const LANDING_FEATURES = [
 
 export const LANDING_FAQS = [
   {
-    question: "Is Kanbrix a free, open-source Jira alternative?",
+    question: "Is Kanbrix a free, open-source Jira alternative for companies?",
     answer:
-      "Yes. Kanbrix is open-source issue tracking and project management software you can self-host for personal and non-commercial use on your own servers or Docker.",
+      "Yes. Kanbrix is licensed under the GNU Affero General Public License v3.0 (AGPL-3.0). Personal users and commercial companies can self-host Kanbrix for free on their own servers, Docker, or Kubernetes with zero per-seat fees.",
+  },
+  {
+    question: "How does Kanbrix compare to Jira Cloud, Linear, Plane, and Forgejo?",
+    answer:
+      "Unlike Jira Cloud or Linear, Kanbrix runs on your own hardware in a single Rust binary + PostgreSQL with no per-seat billing. Compared to Plane CE and Forgejo boards, Kanbrix includes project docs with public sharing and highlight comments, SLA countdown badges, public roadmaps, milestones, release binary assets, Keycloak OIDC SSO, a built-in AI Bot, and an OAuth 2.1 MCP server out of the box.",
   },
   {
     question: "Can external users view, comment on, or edit shared docs without an account?",
@@ -108,7 +114,7 @@ const useBoardLayoutEffect = typeof window === "undefined" ? useEffect : useLayo
 
 export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean }) {
   useDocumentMeta({
-    title: "Kanbrix | Self-Hosted Jira Alternative",
+    title: "Kanbrix | Open-Source Self-Hosted Jira Alternative",
     description: LANDING_DESCRIPTION,
   });
   const [positions, setPositions] = useState(initial);
@@ -313,48 +319,18 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
           </div>
         </section>
 
-        <section ref={demo} id="demo" className="board-surface launch-demo" aria-label="Interactive sample board">
-          <div className="demo-chrome">
-            <div className="demo-dots" aria-hidden="true"><i /><i /><i /></div>
-            <span className="demo-chrome-path">kanbrix.local / release-board</span>
-          </div>
-          <div className="demo-title">
-            <div>
-              <h2>Release board</h2>
-              <p>Interactive preview synced with the hero workflow above.</p>
-            </div>
-            <div className="demo-tools">
-              <button type="button" aria-pressed={!list} onClick={() => changeView(false)}>
-                <Columns3 size={15} aria-hidden="true" />Board
-              </button>
-              <button type="button" aria-pressed={list} onClick={() => changeView(true)}>
-                <List size={15} aria-hidden="true" />List
-              </button>
-              <button type="button" onClick={share}>
-                <Share2 size={15} aria-hidden="true" />Share
-              </button>
-            </div>
-          </div>
-          <div className="demo-progress">
-            <Check size={14} aria-hidden="true" />
-            <span>{done} of {tasks.length} issues done</span>
-            <progress className="sr-only" aria-label="Demo completion" value={done} max={tasks.length} />
-            <span className="demo-meter" aria-hidden="true">
-              <span style={{ transform: `scaleX(${done / tasks.length})` }} />
-            </span>
-          </div>
-          <p className="demo-help">Drag an issue by its title, or use its action button to change status.</p>
-          <Board positions={positions} list={list} move={move} />
-          <p className="demo-notice" role="status">{notice}</p>
-          {shareUrl && (
-            <input
-              aria-label="Shareable demo link"
-              value={shareUrl}
-              readOnly
-              onFocus={e => e.target.select()}
-            />
-          )}
-        </section>
+        <LandingBoardPreview
+          demoRef={demo}
+          Board={Board}
+          positions={positions}
+          list={list}
+          done={done}
+          notice={notice}
+          shareUrl={shareUrl}
+          onChangeView={changeView}
+          onMove={move}
+          onShare={share}
+        />
 
         <section id="features" className="launch-section" aria-labelledby="features-heading">
           <div className="launch-section-head">
@@ -462,8 +438,11 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
             </a>
             {marketingOnly && (
               <>
+                <a href={`${import.meta.env.BASE_URL}compare/`}>Kanbrix vs Jira &amp; Linear</a>
                 <a href={`${import.meta.env.BASE_URL}install/`}>Install with Docker</a>
                 <a href={`${import.meta.env.BASE_URL}import-from-jira/`}>Import from Jira</a>
+                <a href={`${import.meta.env.BASE_URL}mcp/`}>MCP for AI Agents</a>
+                <a href={`${import.meta.env.BASE_URL}keycloak-sso/`}>Keycloak SSO</a>
               </>
             )}
           </div>
