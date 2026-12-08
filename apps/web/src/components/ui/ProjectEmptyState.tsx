@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ClipboardList, FileDown, Plus } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
@@ -26,6 +27,7 @@ export function canCreateProject(workspace: Workspace | null, configuration?: Co
 
 export function LoadSampleProjectButton({ disabled }: { disabled?: boolean }) {
   const { currentWorkspace, refreshProjects, setCurrentProject } = useWorkspace();
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
@@ -41,7 +43,11 @@ export function LoadSampleProjectButton({ disabled }: { disabled?: boolean }) {
       await refreshProjects();
       const project = await api.projects.get(result.project_id);
       setCurrentProject(project);
-      toast(`Loaded sample project (${result.project_key}) with ${result.imported_count} issues`, "success");
+      await queryClient.invalidateQueries();
+      toast(
+        `Loaded full sample project (${result.project_key}) with ${result.imported_count} issues, sprints, docs, Git repo, PR #1, CI Actions & packages`,
+        "success",
+      );
       navigate("/kanban");
     } catch (error) {
       toast(error instanceof Error ? error.message : "Failed to load sample project", "error");
@@ -120,7 +126,9 @@ export function ProjectEmptyState({ onCreate }: { onCreate?: () => void } = {}) 
         </li>
         <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-4 sm:px-6">
           <ClipboardList className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true"/>
-          <p className="min-w-44 flex-1 text-sm text-muted-foreground">Explore a board with example issues.</p>
+          <p className="min-w-44 flex-1 text-sm text-muted-foreground">
+            Explore a full Forge+ showcase project with issues, sprints, docs, Git, PRs, CI Actions, and packages.
+          </p>
           <LoadSampleProjectButton/>
         </li>
       </>}

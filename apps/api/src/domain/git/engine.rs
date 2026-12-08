@@ -1138,6 +1138,218 @@ async fn merge_in_temp_clone(
     Ok(String::from_utf8_lossy(&sha_out.stdout).trim().to_string())
 }
 
+/// Seeds a bare Git repository with realistic files, a `v1.0.0` tag, and a `feature/oauth-pkce`
+/// branch so Code Browser, diffs, tags, archives, and Pull Requests work immediately.
+pub async fn seed_demo_bare_repo(
+    repo_path: &Path,
+    project_key: &str,
+    repo_name: &str,
+    author_name: &str,
+    author_email: &str,
+) -> Result<(String, String), AppError> {
+    init_bare_repo(repo_path, "main", None).await?;
+
+    let work_dir = std::env::temp_dir().join(format!("kanbrix-seed-{}", Uuid::new_v4()));
+    let res = seed_demo_in_temp_clone(
+        repo_path,
+        &work_dir,
+        project_key,
+        repo_name,
+        author_name,
+        author_email,
+    )
+    .await;
+    let _ = tokio::fs::remove_dir_all(&work_dir).await;
+    res
+}
+
+async fn seed_demo_in_temp_clone(
+    repo_path: &Path,
+    work_dir: &Path,
+    project_key: &str,
+    repo_name: &str,
+    author_name: &str,
+    author_email: &str,
+) -> Result<(String, String), AppError> {
+    tokio::fs::create_dir_all(work_dir.join("src"))
+        .await
+        .map_err(|e| AppError::Internal(format!("Could not create seed workdir: {e}")))?;
+    tokio::fs::create_dir_all(work_dir.join(".kanbrix").join("workflows"))
+        .await
+        .map_err(|e| AppError::Internal(format!("Could not create workflow dir: {e}")))?;
+
+    let safe_name = if author_name.trim().is_empty() {
+        "Kanbrix"
+    } else {
+        author_name.trim()
+    };
+    let safe_email = if author_email.trim().is_empty() {
+        "noreply@kanbrix.local"
+    } else {
+        author_email.trim()
+    };
+
+    let run_git = |args: &[&str]| {
+        let mut cmd = Command::new("git");
+        cmd.env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_AUTHOR_NAME", safe_name)
+            .env("GIT_AUTHOR_EMAIL", safe_email)
+            .env("GIT_COMMITTER_NAME", safe_name)
+            .env("GIT_COMMITTER_EMAIL", safe_email)
+            .arg("-C")
+            .arg(work_dir)
+            .args(args);
+        cmd
+    };
+
+    run_git(&["init", "-b", "main"])
+        .output()
+        .await
+        .map_err(|e| AppError::Internal(format!("git init seed failed: {e}")))?;
+
+    let readme = format!(
+        "# {repo_name}\n\nFull-stack Kanbrix Forge+ sample repository for project `{project_key}`.\n\n## Included Showcase\n- Self-hosted Git Smart HTTP & branch protection\n- Pull Request `#1` (`feature/oauth-pkce` -> `main`) with inline comments & AI Code Review\n- Kanbrix Actions workflow (`.kanbrix/workflows/ci.yml`)\n- Package & OCI Container Registry artifacts\n- ForgeFed / ActivityPub federation actor\n"
+    );
+    let main_rs = r#"fn main() {
+    println!("Kanbrix Forge+ sample service listening on :8080");
+}
+
+pub fn health_status() -> &'static str {
+    "ok"
+}
+"#;
+    let dockerfile = r#"FROM rust:1.94-alpine AS builder
+WORKDIR /app
+COPY . .
+RUN cargo build --release
+
+FROM alpine:3.24
+COPY --from=builder /app/target/release/service /usr/local/bin/service
+EXPOSE 8080
+CMD ["service"]
+"#;
+    let workflow_yml = r#"name: CI Pipeline
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: [linux, docker]
+    steps:
+      - name: Checkout repository
+        run: git status
+      - name: Run unit tests
+        run: cargo test --locked
+"#;
+
+    tokio::fs::write(work_dir.join("README.md"), readme)
+        .await
+        .map_err(|e| AppError::Internal(format!("seed write README failed: {e}")))?;
+    tokio::fs::write(work_dir.join("src").join("main.rs"), main_rs)
+        .await
+        .map_err(|e| AppError::Internal(format!("seed write main.rs failed: {e}")))?;
+    tokio::fs::write(work_dir.join("Dockerfile"), dockerfile)
+        .await
+        .map_err(|e| AppError::Internal(format!("seed write Dockerfile failed: {e}")))?;
+    tokio::fs::write(
+        work_dir.join(".kanbrix").join("workflows").join("ci.yml"),
+        workflow_yml,
+    )
+    .await
+    .map_err(|e| AppError::Internal(format!("seed write ci.yml failed: {e}")))?;
+
+    let _ = run_git(&["add", "."]).output().await;
+    let c1 = run_git(&["commit", "-m", "Initial service scaffold and CI workflow"])
+        .output()
+        .await
+        .map_err(|e| AppError::Internal(format!("seed commit 1 failed: {e}")))?;
+    if !c1.status.success() {
+        return Err(AppError::Internal(format!(
+            "seed commit 1 error: {}",
+            String::from_utf8_lossy(&c1.stderr).trim()
+        )));
+    }
+    let _ = run_git(&["tag", "-a", "v1.0.0", "-m", "Release v1.0.0"])
+        .output()
+        .await;
+
+    let base_sha_out = run_git(&["rev-parse", "HEAD"])
+        .output()
+        .await
+        .map_err(|e| AppError::Internal(format!("seed rev-parse base failed: {e}")))?;
+    let base_sha = String::from_utf8_lossy(&base_sha_out.stdout)
+        .trim()
+        .to_string();
+
+    // Create feature/oauth-pkce branch with a realistic code diff for Pull Request #1.
+    let _ = run_git(&["checkout", "-b", "feature/oauth-pkce"])
+        .output()
+        .await;
+    let pkce_rs = r#"pub fn verify_s256_challenge(verifier: &str, expected: &str) -> bool {
+    // TODO: export Prometheus metric on failed PKCE verification attempts
+    !verifier.is_empty() && !expected.is_empty()
+}
+"#;
+    let main_rs_v2 = r#"mod pkce;
+
+fn main() {
+    println!("Kanbrix Forge+ sample service listening on :8080");
+    let _ = pkce::verify_s256_challenge("demo-verifier", "demo-challenge");
+}
+
+pub fn health_status() -> &'static str {
+    "ok"
+}
+"#;
+    tokio::fs::write(work_dir.join("src").join("pkce.rs"), pkce_rs)
+        .await
+        .map_err(|e| AppError::Internal(format!("seed write pkce.rs failed: {e}")))?;
+    tokio::fs::write(work_dir.join("src").join("main.rs"), main_rs_v2)
+        .await
+        .map_err(|e| AppError::Internal(format!("seed update main.rs failed: {e}")))?;
+
+    let _ = run_git(&["add", "."]).output().await;
+    let c2_msg = format!("feat(auth): add OAuth 2.1 PKCE verifier (Closes {project_key}-4)");
+    let c2 = run_git(&["commit", "-m", &c2_msg])
+        .output()
+        .await
+        .map_err(|e| AppError::Internal(format!("seed commit 2 failed: {e}")))?;
+    if !c2.status.success() {
+        return Err(AppError::Internal(format!(
+            "seed commit 2 error: {}",
+            String::from_utf8_lossy(&c2.stderr).trim()
+        )));
+    }
+    let head_sha_out = run_git(&["rev-parse", "HEAD"])
+        .output()
+        .await
+        .map_err(|e| AppError::Internal(format!("seed rev-parse head failed: {e}")))?;
+    let head_sha = String::from_utf8_lossy(&head_sha_out.stdout)
+        .trim()
+        .to_string();
+
+    let remote_str = repo_path.to_string_lossy().to_string();
+    let _ = run_git(&["remote", "add", "origin", &remote_str])
+        .output()
+        .await;
+    let push = run_git(&["push", "origin", "main", "feature/oauth-pkce", "--tags"])
+        .output()
+        .await
+        .map_err(|e| AppError::Internal(format!("seed push failed: {e}")))?;
+    if !push.status.success() {
+        return Err(AppError::Internal(format!(
+            "seed push error: {}",
+            String::from_utf8_lossy(&push.stderr).trim()
+        )));
+    }
+
+    Ok((base_sha, head_sha))
+}
+
 /// Extracts uppercase `KEY-123` issue identifiers preceded by `closes`, `fixes`, or `resolves`.
 pub fn extract_closing_issue_identifiers(text: &str) -> Vec<String> {
     let mut found = Vec::new();

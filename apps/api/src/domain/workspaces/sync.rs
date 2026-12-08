@@ -1396,6 +1396,10 @@ pub async fn seed_demo(
     State(state): State<AppState>,
     Path(ws): Path<Uuid>,
 ) -> Result<Json<SyncImportResponse>, AppError> {
+    let suffix = &Uuid::new_v4().simple().to_string()[..4].to_uppercase();
+    let suffix_lower = suffix.to_ascii_lowercase();
+    let project_key = format!("DM{suffix}");
+
     let demo_issues = vec![
         SyncIssueItem {
             external_id: "DEMO-1".into(),
@@ -1404,12 +1408,12 @@ pub async fn seed_demo(
             issue_type: "task".into(),
             priority: "high".into(),
             status: "Done".into(),
-            labels: vec!["backend".into()],
+            labels: vec!["backend".into(), "devops".into()],
         },
         SyncIssueItem {
             external_id: "DEMO-2".into(),
-            title: "Configure organization workflow templates".into(),
-            description: Some("Create default Kanban and Support Desk templates.".into()),
+            title: "Configure organization workflow templates & RBAC teams".into(),
+            description: Some("Create default Kanban, Scrum, and Support Desk templates.".into()),
             issue_type: "feature".into(),
             priority: "medium".into(),
             status: "Done".into(),
@@ -1418,60 +1422,982 @@ pub async fn seed_demo(
         SyncIssueItem {
             external_id: "DEMO-3".into(),
             title: "Review sprint burndown and cumulative flow reports".into(),
-            description: Some("Check daily snapshot chart on the Dashboard.".into()),
-            issue_type: "feature".into(),
+            description: Some("Check daily snapshot chart and workload balance on the Dashboard.".into()),
+            issue_type: "story".into(),
             priority: "medium".into(),
             status: "In Review".into(),
             labels: vec!["frontend".into(), "design".into()],
         },
         SyncIssueItem {
             external_id: "DEMO-4".into(),
+            title: "Add OAuth 2.1 PKCE verifier for MCP and Git Smart HTTP".into(),
+            description: Some("Linked to Pull Request #1 (`feature/oauth-pkce` -> `main`). Auto-closes on merge.".into()),
+            issue_type: "story".into(),
+            priority: "urgent".into(),
+            status: "In Review".into(),
+            labels: vec!["backend".into(), "security".into()],
+        },
+        SyncIssueItem {
+            external_id: "DEMO-5".into(),
             title: "Implement webhook retry backoff for external integrations".into(),
-            description: Some("Exponential backoff up to 5 delivery attempts.".into()),
+            description: Some("Exponential backoff up to 5 delivery attempts with dead-letter visibility.".into()),
             issue_type: "bug".into(),
             priority: "critical".into(),
             status: "In Progress".into(),
             labels: vec!["backend".into()],
         },
         SyncIssueItem {
-            external_id: "DEMO-5".into(),
+            external_id: "DEMO-6".into(),
             title: "Refine mobile Kanban column drag-and-drop".into(),
-            description: Some("Ensure smooth touch scrolling and drop targets on mobile.".into()),
+            description: Some("Ensure smooth touch scrolling and accessible drop targets on mobile.".into()),
             issue_type: "bug".into(),
             priority: "high".into(),
             status: "In Progress".into(),
             labels: vec!["frontend".into(), "design".into()],
         },
         SyncIssueItem {
-            external_id: "DEMO-6".into(),
-            title: "Import existing Jira tickets into Kanbrix".into(),
-            description: Some("Test Settings -> Integrations -> Sync & Import.".into()),
+            external_id: "DEMO-7".into(),
+            title: "Configure self-hosted Kanbrix Actions Linux runner".into(),
+            description: Some("Verify job polling, log streaming, and AI failure triage on CI runs.".into()),
+            issue_type: "task".into(),
+            priority: "high".into(),
+            status: "Todo".into(),
+            labels: vec!["devops".into(), "backend".into()],
+        },
+        SyncIssueItem {
+            external_id: "DEMO-8".into(),
+            title: "Publish OCI container image and npm SDK to built-in registry".into(),
+            description: Some("Automate artifact uploads with SHA-256 digests on release tags.".into()),
             issue_type: "task".into(),
             priority: "medium".into(),
             status: "Todo".into(),
+            labels: vec!["devops".into()],
+        },
+        SyncIssueItem {
+            external_id: "DEMO-9".into(),
+            title: "Enable ForgeFed ActivityPub federation for public repositories".into(),
+            description: Some("Expose WebFinger and ActivityPub actor/outbox endpoints for cross-forge discovery.".into()),
+            issue_type: "epic".into(),
+            priority: "medium".into(),
+            status: "Backlog".into(),
+            labels: vec!["backend".into(), "security".into()],
+        },
+        SyncIssueItem {
+            external_id: "DEMO-10".into(),
+            title: "Import existing Jira and Forgejo projects with history".into(),
+            description: Some("Test Settings -> Integrations -> Sync & Import with Jira, GitHub, Forgejo, and Linear.".into()),
+            issue_type: "task".into(),
+            priority: "low".into(),
+            status: "Backlog".into(),
             labels: vec!["backend".into(), "frontend".into()],
         },
     ];
 
-    let suffix = &Uuid::new_v4().simple().to_string()[..4].to_uppercase();
-    import_project(
-        user,
-        State(state),
+    let imported = import_project(
+        user.clone(),
+        State(state.clone()),
         Path(ws),
         Json(SyncImportRequest {
             target_project_id: None,
             source_id: None,
-            project_name: format!("Sample Product ({suffix})"),
-            project_key: format!("DM{suffix}"),
+            project_name: format!("Sample Forge+ Product ({suffix})"),
+            project_key: project_key.clone(),
             description: Some(
-                "Sample project seeded with realistic issues, labels, and workflow states.".into(),
+                "Full showcase project seeded with Kanban, Sprints, Docs, Releases, Milestones, SLA, Native Git, Pull Requests, CI Actions, Package Registry, and ForgeFed.".into(),
             ),
             status_map: HashMap::new(),
             status_mapping: None,
             issues: demo_issues,
         }),
     )
+    .await?;
+
+    let project_id = imported.0.project_id;
+    let pool = &state.pool;
+
+    let _ = seed_demo_full_showcase(pool, ws, project_id, &project_key, &suffix_lower, &user).await;
+
+    Ok(imported)
+}
+
+async fn seed_demo_full_showcase(
+    pool: &sqlx::PgPool,
+    ws: Uuid,
+    project_id: Uuid,
+    project_key: &str,
+    suffix_lower: &str,
+    user: &AuthenticatedUser,
+) -> Result<(), AppError> {
+    use chrono::Duration;
+    use sha2::{Digest, Sha256};
+
+    let now = chrono::Utc::now();
+
+    // Load seeded issues ordered by issue_number so we can wire sprints, milestones, releases, PRs, comments, links.
+    let issue_ids: Vec<(i32, Uuid)> = sqlx::query_as(
+        "SELECT issue_number, id FROM issues WHERE project_id = $1 ORDER BY issue_number ASC",
+    )
+    .bind(project_id)
+    .fetch_all(pool)
     .await
+    .unwrap_or_default();
+
+    let issue_by_num = |n: i32| -> Option<Uuid> {
+        issue_ids
+            .iter()
+            .find(|(num, _)| *num == n)
+            .map(|(_, id)| *id)
+    };
+
+    let default_status_id: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM issue_statuses WHERE project_id = $1 ORDER BY position ASC LIMIT 1",
+    )
+    .bind(project_id)
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten();
+
+    // 1. Public Roadmap + Project Theme Color
+    let _ = sqlx::query(
+        r#"
+        UPDATE projects
+        SET theme_color = '#2563eb',
+            roadmap_enabled = TRUE,
+            roadmap_slug = $2,
+            roadmap_title = $3,
+            roadmap_description = 'Public roadmap showing upcoming releases, milestones, and community-voted features.'
+        WHERE id = $1
+        "#,
+    )
+    .bind(project_id)
+    .bind(format!("sample-roadmap-{suffix_lower}"))
+    .bind(format!("{project_key} Public Roadmap"))
+    .execute(pool)
+    .await;
+
+    // 2. Sprints (completed, active, planned)
+    let sprint_done: Option<Uuid> = sqlx::query_scalar(
+        r#"
+        INSERT INTO sprints (project_id, name, goal, start_date, end_date, status)
+        VALUES ($1, 'Sprint 1 — Core Foundation', 'Ship database health checks and workflow templates', $2, $3, 'completed')
+        RETURNING id
+        "#,
+    )
+    .bind(project_id)
+    .bind(now - Duration::days(21))
+    .bind(now - Duration::days(8))
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten();
+
+    let sprint_active: Option<Uuid> = sqlx::query_scalar(
+        r#"
+        INSERT INTO sprints (project_id, name, goal, start_date, end_date, status)
+        VALUES ($1, 'Sprint 2 — Forge+ Launch', 'Deliver OAuth PKCE, native PR reviews, and CI runner integration', $2, $3, 'active')
+        RETURNING id
+        "#,
+    )
+    .bind(project_id)
+    .bind(now - Duration::days(6))
+    .bind(now + Duration::days(8))
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten();
+
+    let sprint_planned: Option<Uuid> = sqlx::query_scalar(
+        r#"
+        INSERT INTO sprints (project_id, name, goal, start_date, end_date, status)
+        VALUES ($1, 'Sprint 3 — Federation & Scale', 'Enable ForgeFed federation and multi-forge migrations', $2, $3, 'planned')
+        RETURNING id
+        "#,
+    )
+    .bind(project_id)
+    .bind(now + Duration::days(9))
+    .bind(now + Duration::days(23))
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten();
+
+    // 3. Phase 1: Milestones, Releases (+ downloadable binary asset), Components, Intake Form, Org Team
+    let milestone_closed: Option<Uuid> = sqlx::query_scalar(
+        r#"
+        INSERT INTO project_milestones (project_id, title, description, due_date, state, closed_at, created_by)
+        VALUES ($1, 'M1 — Beta Foundation', 'Initial workspace, auth, and Kanban milestone', $2, 'closed', NOW(), $3)
+        RETURNING id
+        "#,
+    )
+    .bind(project_id)
+    .bind(now - Duration::days(5))
+    .bind(user.id)
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten();
+
+    let milestone_open: Option<Uuid> = sqlx::query_scalar(
+        r#"
+        INSERT INTO project_milestones (project_id, title, description, due_date, state, created_by)
+        VALUES ($1, 'M2 — Forge+ GA Release', 'Git hosting, Pull Requests, CI Actions, and Package Registry', $2, 'open', $3)
+        RETURNING id
+        "#,
+    )
+    .bind(project_id)
+    .bind(now + Duration::days(18))
+    .bind(user.id)
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten();
+
+    let release_v1: Option<Uuid> = sqlx::query_scalar(
+        r#"
+        INSERT INTO project_releases (project_id, name, description, status, start_date, release_date, released_at, created_by)
+        VALUES ($1, 'v1.0.0', 'Initial production release with core boards, sprints, and docs.', 'released', $2, $3, $3, $4)
+        RETURNING id
+        "#,
+    )
+    .bind(project_id)
+    .bind(now - Duration::days(21))
+    .bind(now - Duration::days(7))
+    .bind(user.id)
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten();
+
+    let release_v1_1: Option<Uuid> = sqlx::query_scalar(
+        r#"
+        INSERT INTO project_releases (project_id, name, description, status, start_date, release_date, created_by)
+        VALUES ($1, 'v1.1.0', 'Forge+ release: Native Git, Pull Requests, CI Runners, and Registry.', 'unreleased', $2, $3, $4)
+        RETURNING id
+        "#,
+    )
+    .bind(project_id)
+    .bind(now - Duration::days(6))
+    .bind(now + Duration::days(14))
+    .bind(user.id)
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten();
+
+    if let (Some(rel_id), Ok(store)) = (release_v1, crate::common::storage::from_env()) {
+        let asset_bytes =
+            format!("Kanbrix Forge+ Sample CLI v1.0.0 ({project_key})\nBuilt for linux/amd64\n")
+                .into_bytes();
+        let sha = hex::encode(Sha256::digest(&asset_bytes));
+        let asset_id = Uuid::new_v4();
+        let storage_key = format!("release-assets/{asset_id}");
+        if store
+            .put(&storage_key, bytes::Bytes::from(asset_bytes.clone()))
+            .await
+            .is_ok()
+        {
+            let _ = sqlx::query(
+                r#"
+                INSERT INTO release_assets (
+                    id, release_id, project_id, filename, content_type, size_bytes, sha256, storage_key, uploaded_by
+                )
+                VALUES ($1, $2, $3, 'kanbrix-cli-v1.0.0-linux-amd64.txt', 'text/plain', $4, $5, $6, $7)
+                "#,
+            )
+            .bind(asset_id)
+            .bind(rel_id)
+            .bind(project_id)
+            .bind(asset_bytes.len() as i64)
+            .bind(&sha)
+            .bind(&storage_key)
+            .bind(user.id)
+            .execute(pool)
+            .await;
+        }
+    }
+
+    let comp_backend: Option<Uuid> = sqlx::query_scalar(
+        r#"
+        INSERT INTO project_components (project_id, name, description, lead_user_id)
+        VALUES ($1, 'Backend API', 'Rust/Axum REST, Smart HTTP, and Postgres services', $2)
+        ON CONFLICT (project_id, name) DO NOTHING
+        RETURNING id
+        "#,
+    )
+    .bind(project_id)
+    .bind(user.id)
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten();
+
+    let comp_frontend: Option<Uuid> = sqlx::query_scalar(
+        r#"
+        INSERT INTO project_components (project_id, name, description, lead_user_id)
+        VALUES ($1, 'Web Frontend', 'React/Vite Kanban boards, Docs, and Code Browser', $2)
+        ON CONFLICT (project_id, name) DO NOTHING
+        RETURNING id
+        "#,
+    )
+    .bind(project_id)
+    .bind(user.id)
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten();
+
+    let _ = sqlx::query(
+        r#"
+        INSERT INTO project_intake_forms (
+            project_id, slug, title, description, default_status_id, default_type, default_priority, is_public, enabled, created_by
+        )
+        VALUES ($1, $2, 'Bug & Feature Intake Form', 'Submit bug reports or feature requests directly into this sample project.', $3, 'Bug', 'Medium', TRUE, TRUE, $4)
+        ON CONFLICT (slug) DO NOTHING
+        "#,
+    )
+    .bind(project_id)
+    .bind(format!("sample-intake-{suffix_lower}"))
+    .bind(default_status_id)
+    .bind(user.id)
+    .execute(pool)
+    .await;
+
+    let team_id: Option<Uuid> = sqlx::query_scalar(
+        r#"
+        INSERT INTO workspace_teams (workspace_id, name, slug, description, permission)
+        VALUES ($1, 'Core Engineering', 'core-engineering', 'Maintainers with push and release access across core repositories.', 'write')
+        ON CONFLICT (workspace_id, slug) DO NOTHING
+        RETURNING id
+        "#,
+    )
+    .bind(ws)
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten();
+
+    if let Some(tid) = team_id {
+        let _ = sqlx::query(
+            "INSERT INTO workspace_team_members (team_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+        )
+        .bind(tid)
+        .bind(user.id)
+        .execute(pool)
+        .await;
+    }
+
+    // 4. Enrich seeded issues with assignees, story points, due dates, flags, sprints, milestones, releases, components, links & comments
+    type DemoEnrichment<'a> = (
+        i32,
+        i32,
+        i64,
+        bool,
+        Option<&'a str>,
+        Option<Uuid>,
+        Option<Uuid>,
+        Option<Uuid>,
+        Option<Uuid>,
+    );
+    let issue_enrichments: [DemoEnrichment<'_>; 10] = [
+        (
+            1,
+            3,
+            -10,
+            false,
+            None,
+            sprint_done,
+            milestone_closed,
+            release_v1,
+            comp_backend,
+        ),
+        (
+            2,
+            5,
+            -8,
+            false,
+            None,
+            sprint_done,
+            milestone_closed,
+            release_v1,
+            comp_frontend,
+        ),
+        (
+            3,
+            3,
+            2,
+            false,
+            None,
+            sprint_active,
+            milestone_open,
+            release_v1_1,
+            comp_frontend,
+        ),
+        (
+            4,
+            8,
+            0,
+            false,
+            None,
+            sprint_active,
+            milestone_open,
+            release_v1_1,
+            comp_backend,
+        ),
+        (
+            5,
+            5,
+            -1,
+            true,
+            Some("Waiting on external webhook sandbox credentials"),
+            sprint_active,
+            milestone_open,
+            release_v1_1,
+            comp_backend,
+        ),
+        (
+            6,
+            3,
+            3,
+            false,
+            None,
+            sprint_active,
+            milestone_open,
+            release_v1_1,
+            comp_frontend,
+        ),
+        (
+            7,
+            5,
+            5,
+            false,
+            None,
+            sprint_active,
+            milestone_open,
+            release_v1_1,
+            comp_backend,
+        ),
+        (
+            8,
+            2,
+            7,
+            false,
+            None,
+            sprint_active,
+            milestone_open,
+            release_v1_1,
+            comp_backend,
+        ),
+        (
+            9,
+            8,
+            14,
+            false,
+            None,
+            sprint_planned,
+            milestone_open,
+            None,
+            comp_backend,
+        ),
+        (
+            10,
+            2,
+            16,
+            false,
+            None,
+            sprint_planned,
+            milestone_open,
+            None,
+            comp_frontend,
+        ),
+    ];
+
+    for (num, pts, due_offset_days, flagged, flag_reason, sp, ms, rel, comp) in issue_enrichments {
+        if let Some(iid) = issue_by_num(num) {
+            let _ = sqlx::query(
+                r#"
+                UPDATE issues
+                SET assignee_id = $2,
+                    story_points = $3,
+                    due_date = $4,
+                    flagged = $5,
+                    flag_reason = $6,
+                    sprint_id = $7,
+                    milestone_id = $8,
+                    release_id = $9,
+                    component_id = $10
+                WHERE id = $1
+                "#,
+            )
+            .bind(iid)
+            .bind(if num == 10 { None } else { Some(user.id) })
+            .bind(pts)
+            .bind(now + Duration::days(due_offset_days))
+            .bind(flagged)
+            .bind(flag_reason)
+            .bind(sp)
+            .bind(ms)
+            .bind(rel)
+            .bind(comp)
+            .execute(pool)
+            .await;
+        }
+    }
+
+    if let (Some(i4), Some(i5)) = (issue_by_num(4), issue_by_num(5)) {
+        let _ = sqlx::query(
+            "INSERT INTO issue_links (source_issue_id, target_issue_id, link_type) VALUES ($1, $2, 'relates_to') ON CONFLICT DO NOTHING",
+        )
+        .bind(i4)
+        .bind(i5)
+        .execute(pool)
+        .await;
+
+        let _ = sqlx::query(
+            "INSERT INTO comments (issue_id, author_id, body) VALUES ($1, $2, $3)",
+        )
+        .bind(i4)
+        .bind(user.id)
+        .bind("Opened Pull Request #1 (`feature/oauth-pkce` -> `main`) with S256 PKCE verifier. Ready for final merge!")
+        .execute(pool)
+        .await;
+
+        let _ = sqlx::query("INSERT INTO comments (issue_id, author_id, body) VALUES ($1, $2, $3)")
+            .bind(i5)
+            .bind(user.id)
+            .bind("Flagged as blocked while waiting on staging webhook replay credentials.")
+            .execute(pool)
+            .await;
+    }
+
+    // 5. Extra Board, Saved Filters & SLA Policies
+    let _ = sqlx::query(
+        r#"
+        INSERT INTO project_boards (project_id, name, description, position, filter_params, is_default, created_by)
+        VALUES ($1, 'Bug Triage Board', 'Focused view showing only open bugs and defects', 2000.0, '{"type":"Bug"}'::jsonb, FALSE, $2)
+        "#,
+    )
+    .bind(project_id)
+    .bind(user.id)
+    .execute(pool)
+    .await;
+
+    let _ = sqlx::query(
+        r#"
+        INSERT INTO project_saved_filters (project_id, user_id, name, query_params)
+        VALUES
+            ($1, $2, 'High & Urgent', '{"priority":"High"}'::jsonb),
+            ($1, $2, 'Flagged Blockers', '{"flagged":"true"}'::jsonb)
+        "#,
+    )
+    .bind(project_id)
+    .bind(user.id)
+    .execute(pool)
+    .await;
+
+    let _ = sqlx::query(
+        r#"
+        INSERT INTO project_sla_policies (project_id, priority, first_response_minutes, resolution_minutes, enabled)
+        VALUES
+            ($1, 'Urgent', 60, 240, TRUE),
+            ($1, 'High', 240, 1440, TRUE)
+        ON CONFLICT (project_id, priority) DO NOTHING
+        "#,
+    )
+    .bind(project_id)
+    .execute(pool)
+    .await;
+
+    // 6. Rich Project Docs (with GFM table + Mermaid diagram + nested child doc)
+    let arch_doc_id: Option<Uuid> = sqlx::query_scalar(
+        r#"
+        INSERT INTO project_docs (project_id, title, content, position, created_by, updated_by)
+        VALUES ($1, 'Architecture Overview', $2, 1000.0, $3, $3)
+        RETURNING id
+        "#,
+    )
+    .bind(project_id)
+    .bind(format!(
+        "# {project_key} Architecture Overview\n\nThis sample project demonstrates the complete **Kanbrix Forge+** platform.\n\n## System Flow\n\n```mermaid\nflowchart LR\n    Board[\"Kanban & Sprints\"] --> Git[\"Native Git & PRs\"]\n    Git --> CI[\"Kanbrix Actions CI\"]\n    CI --> Reg[\"OCI & Package Registry\"]\n    Reg --> Rel[\"Releases & Roadmap\"]\n```\n\n## Included Capabilities\n\n| Module | What to Explore |\n| --- | --- |\n| **Board & Sprints** | 10 issues across all columns, story points, SLA badges, flagged blocker, Bug Triage board |\n| **Code & PRs** | Bare Git repo with `main` & `feature/oauth-pkce`, PR #1 with inline diff & AI Code Review |\n| **Actions CI** | Workflow runs (success + failure ready for AI triage), runner, and masked secret |\n| **Packages** | OCI manifest, npm metadata, and downloadable generic CLI artifact |\n"
+    ))
+    .bind(user.id)
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten();
+
+    if let Some(parent_id) = arch_doc_id {
+        let _ = sqlx::query(
+            r#"
+            INSERT INTO project_docs (project_id, parent_id, title, content, position, created_by, updated_by)
+            VALUES ($1, $2, 'Forge+ Developer Quickstart', $3, 1000.0, $4, $4)
+            "#,
+        )
+        .bind(project_id)
+        .bind(parent_id)
+        .bind("## Quickstart\n\n1. Open **Code** in the sidebar to browse files, commits, and Pull Request `#1`.\n2. Click **Review with AI Bot** on PR `#1` or **Explain failure with AI Bot** under **Actions**.\n3. Open **Packages** to inspect OCI, npm, and generic registry artifacts.\n4. Visit **Members** to see Organization Teams and Enterprise SCIM 2.0 provisioning.\n")
+        .bind(user.id)
+        .execute(pool)
+        .await;
+    }
+
+    let _ = sqlx::query(
+        r#"
+        INSERT INTO project_docs (project_id, title, content, position, created_by, updated_by)
+        VALUES ($1, 'Release & Incident Runbook', $2, 2000.0, $3, $3)
+        "#,
+    )
+    .bind(project_id)
+    .bind("## Pre-Release Checklist\n\n- [x] Verify PostgreSQL migrations and health checks\n- [x] Confirm CI pipeline status checks pass on `main`\n- [ ] Merge Pull Request `#1` to auto-close linked OAuth issue\n- [ ] Publish `v1.1.0` release notes and binary checksums\n")
+    .bind(user.id)
+    .execute(pool)
+    .await;
+
+    // 7. Phase 2, 3, 4 & 6: Native Bare Git Repo + Branch Protection + PR #1 + Reviews + CI Actions + ForgeFed
+    let repo_slug = format!("forge-service-{suffix_lower}");
+    let repo_name = format!("Forge Service ({project_key})");
+    let repo_id: Option<Uuid> = sqlx::query_scalar(
+        r#"
+        INSERT INTO repositories (
+            workspace_id, project_id, name, slug, description, default_branch, visibility, created_by
+        )
+        VALUES ($1, $2, $3, $4, 'Sample bare Git repository with branches, tags, PR #1, and CI workflows.', 'main', 'public', $5)
+        RETURNING id
+        "#,
+    )
+    .bind(ws)
+    .bind(project_id)
+    .bind(&repo_name)
+    .bind(&repo_slug)
+    .bind(user.id)
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten();
+
+    if let Some(rid) = repo_id {
+        let author_email: String = sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
+            .bind(user.id)
+            .fetch_optional(pool)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| "noreply@kanbrix.local".into());
+
+        let disk_path = crate::domain::git::engine::repo_disk_path(ws, rid);
+        let (base_sha, head_sha) = crate::domain::git::engine::seed_demo_bare_repo(
+            &disk_path,
+            project_key,
+            &repo_name,
+            &user.name,
+            &author_email,
+        )
+        .await
+        .unwrap_or_else(|_| (String::new(), String::new()));
+
+        let size_bytes = crate::domain::git::engine::compute_dir_size_bytes(disk_path).await;
+        let _ = sqlx::query("UPDATE repositories SET size_bytes = $1 WHERE id = $2")
+            .bind(size_bytes)
+            .bind(rid)
+            .execute(pool)
+            .await;
+
+        let _ = sqlx::query(
+            r#"
+            INSERT INTO branch_protection_rules (
+                repository_id, branch_pattern, require_pr, required_approvals,
+                require_status_checks, block_force_push, block_deletion
+            )
+            VALUES ($1, 'main', FALSE, 1, FALSE, TRUE, TRUE)
+            ON CONFLICT (repository_id, branch_pattern) DO NOTHING
+            "#,
+        )
+        .bind(rid)
+        .execute(pool)
+        .await;
+
+        // Phase 3: Pull Request #1 with human approval, AI Bot review, inline comment, and auto-close link
+        let pr_id: Option<Uuid> = sqlx::query_scalar(
+            r#"
+            INSERT INTO pull_requests (
+                repository_id, number, title, body, state, is_draft,
+                source_branch, target_branch, head_sha, base_sha, author_id
+            )
+            VALUES ($1, 1, 'Add OAuth 2.1 PKCE verifier', $2, 'open', FALSE, 'feature/oauth-pkce', 'main', $3, $4, $5)
+            RETURNING id
+            "#,
+        )
+        .bind(rid)
+        .bind(format!(
+            "Implements S256 PKCE verification helper for OAuth 2.1 and Git Smart HTTP clients.\n\nCloses {project_key}-4"
+        ))
+        .bind(&head_sha)
+        .bind(&base_sha)
+        .bind(user.id)
+        .fetch_optional(pool)
+        .await
+        .ok()
+        .flatten();
+
+        if let Some(pid) = pr_id {
+            if let Some(i4) = issue_by_num(4) {
+                let _ = sqlx::query(
+                    "INSERT INTO pull_request_issues (pull_request_id, issue_id, auto_close) VALUES ($1, $2, TRUE) ON CONFLICT DO NOTHING",
+                )
+                .bind(pid)
+                .bind(i4)
+                .execute(pool)
+                .await;
+            }
+            let _ = sqlx::query(
+                r#"
+                INSERT INTO pull_request_reviews (pull_request_id, reviewer_id, state, body, commit_sha)
+                VALUES ($1, $2, 'approved', 'Clean scaffold — ready to merge once CI checks finish.', $3)
+                "#,
+            )
+            .bind(pid)
+            .bind(user.id)
+            .bind(&head_sha)
+            .execute(pool)
+            .await;
+
+            let _ = sqlx::query(
+                r#"
+                INSERT INTO pull_request_reviews (pull_request_id, reviewer_id, reviewer_label, state, body, commit_sha)
+                VALUES ($1, NULL, 'Kanbrix AI Bot', 'commented', $2, $3)
+                "#,
+            )
+            .bind(pid)
+            .bind("### Kanbrix AI Code Review\n\nChecked **2** file(s).\n\n**Findings:**\n- **Open TODOs:** `src/pkce.rs` contains a `TODO` for Prometheus metrics — track as a follow-up issue.\n- **Test coverage:** Add a unit test for RFC 7636 S256 vectors before shipping to production.")
+            .bind(&head_sha)
+            .execute(pool)
+            .await;
+
+            let _ = sqlx::query(
+                r#"
+                INSERT INTO pull_request_line_comments (pull_request_id, path, side, line, body, author_id)
+                VALUES ($1, 'src/pkce.rs', 'new', 2, 'Let us wire this Prometheus counter into /metrics in Sprint 3.', $2)
+                "#,
+            )
+            .bind(pid)
+            .bind(user.id)
+            .execute(pool)
+            .await;
+        }
+
+        // Phase 4: Self-hosted runner, CI runs (success + failure for AI triage), commit status & secret
+        let (_, runner_hash) = crate::common::auth::generate_prefixed_token(
+            crate::domain::actions::RUNNER_TOKEN_PREFIX,
+            24,
+        );
+        let runner_id: Option<Uuid> = sqlx::query_scalar(
+            r#"
+            INSERT INTO ci_runners (workspace_id, name, token_hash, token_prefix, labels, status, last_heartbeat_at, created_by)
+            VALUES ($1, $2, $3, 'kbx_run_demo', ARRAY['linux', 'docker']::TEXT[], 'online', NOW(), $4)
+            RETURNING id
+            "#,
+        )
+        .bind(ws)
+        .bind(format!("linux-docker-runner-{suffix_lower}"))
+        .bind(&runner_hash)
+        .bind(user.id)
+        .fetch_optional(pool)
+        .await
+        .ok()
+        .flatten();
+
+        let run1_id: Option<Uuid> = sqlx::query_scalar(
+            r#"
+            INSERT INTO ci_workflow_runs (
+                repository_id, run_number, workflow_name, workflow_path, event, git_ref,
+                commit_sha, status, triggered_by, started_at, completed_at
+            )
+            VALUES ($1, 1, 'CI Pipeline', '.kanbrix/workflows/ci.yml', 'push', 'main', $2, 'success', $3, $4, NOW())
+            RETURNING id
+            "#,
+        )
+        .bind(rid)
+        .bind(&base_sha)
+        .bind(user.id)
+        .bind(now - Duration::minutes(4))
+        .fetch_optional(pool)
+        .await
+        .ok()
+        .flatten();
+
+        if let Some(r1) = run1_id {
+            let _ = sqlx::query(
+                r#"
+                INSERT INTO ci_jobs (run_id, name, runner_id, status, logs, exit_code, started_at, completed_at)
+                VALUES ($1, 'build-and-test', $2, 'success', $3, 0, $4, NOW())
+                "#,
+            )
+            .bind(r1)
+            .bind(runner_id)
+            .bind("[kanbrix-runner] Checked out main\n[kanbrix-runner] Running cargo test --locked\ntest health_status ... ok\ntest result: ok. 12 passed; 0 failed; finished in 0.41s\n")
+            .bind(now - Duration::minutes(4))
+            .execute(pool)
+            .await;
+        }
+
+        let run2_id: Option<Uuid> = sqlx::query_scalar(
+            r#"
+            INSERT INTO ci_workflow_runs (
+                repository_id, run_number, workflow_name, workflow_path, event, git_ref,
+                commit_sha, status, triggered_by, started_at, completed_at
+            )
+            VALUES ($1, 2, 'Integration & Lint Check', '.kanbrix/workflows/ci.yml', 'pull_request', 'feature/oauth-pkce', $2, 'failure', $3, $4, NOW())
+            RETURNING id
+            "#,
+        )
+        .bind(rid)
+        .bind(&head_sha)
+        .bind(user.id)
+        .bind(now - Duration::minutes(1))
+        .fetch_optional(pool)
+        .await
+        .ok()
+        .flatten();
+
+        if let Some(r2) = run2_id {
+            let _ = sqlx::query(
+                r#"
+                INSERT INTO ci_jobs (run_id, name, runner_id, status, logs, exit_code, started_at, completed_at)
+                VALUES ($1, 'clippy-and-e2e', $2, 'failure', $3, 1, $4, NOW())
+                "#,
+            )
+            .bind(r2)
+            .bind(runner_id)
+            .bind("[kanbrix-runner] Checked out feature/oauth-pkce\n[kanbrix-runner] Running cargo clippy --locked -- -D warnings\nerror[E0599]: sample integration test connection refused on redis:6379\nProcess exited with code 1\n")
+            .bind(now - Duration::minutes(1))
+            .execute(pool)
+            .await;
+        }
+
+        if !head_sha.is_empty() {
+            let _ = sqlx::query(
+                r#"
+                INSERT INTO ci_commit_statuses (repository_id, commit_sha, context, state, description)
+                VALUES ($1, $2, 'CI Pipeline', 'success', 'All unit tests passed')
+                ON CONFLICT (repository_id, commit_sha, context) DO NOTHING
+                "#,
+            )
+            .bind(rid)
+            .bind(&head_sha)
+            .execute(pool)
+            .await;
+        }
+
+        let _ = sqlx::query(
+            r#"
+            INSERT INTO ci_secrets (repository_id, name, encrypted_value, created_by)
+            VALUES ($1, 'REGISTRY_DEPLOY_KEY', 'masked-sample-secret', $2)
+            ON CONFLICT (repository_id, name) DO NOTHING
+            "#,
+        )
+        .bind(rid)
+        .bind(user.id)
+        .execute(pool)
+        .await;
+
+        // Phase 6: ForgeFed outbox activity
+        let _ = sqlx::query(
+            r#"
+            INSERT INTO federation_activities (repository_id, direction, activity_type, actor_uri, payload)
+            VALUES ($1, 'outbound', 'Create', 'https://kanbrix.local/ap/system', $2)
+            "#,
+        )
+        .bind(rid)
+        .bind(json!({
+            "type": "Create",
+            "summary": format!("Published tag v1.0.0 on {repo_name}"),
+            "tag": "v1.0.0"
+        }))
+        .execute(pool)
+        .await;
+    }
+
+    // 8. Phase 5: Package & OCI Container Registry samples (stored in Kanbrix storage)
+    if let Ok(store) = crate::common::storage::from_env() {
+        let sample_packages = [
+            (
+                "oci",
+                format!("forge-service-{suffix_lower}"),
+                "1.0.0",
+                "manifest.json",
+                "application/vnd.oci.image.manifest.v1+json",
+                "Sample OCI container image manifest",
+                br#"{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","layers":[]}"#.to_vec(),
+            ),
+            (
+                "npm",
+                format!("forge-sdk-{suffix_lower}"),
+                "1.2.0",
+                "forge-sdk-1.2.0.tgz",
+                "application/gzip",
+                "TypeScript client SDK for Kanbrix Forge+",
+                b"Kanbrix Forge+ Sample npm SDK v1.2.0\n".to_vec(),
+            ),
+            (
+                "generic",
+                format!("forge-cli-{suffix_lower}"),
+                "1.0.0",
+                "forge-cli-1.0.0.bin",
+                "application/octet-stream",
+                "Prebuilt Forge+ command-line utility",
+                b"Kanbrix Forge+ Sample Generic CLI Package v1.0.0\n".to_vec(),
+            ),
+        ];
+
+        for (eco, pkg_name, ver, fname, ctype, desc, data) in sample_packages {
+            let blob_id = Uuid::new_v4();
+            let digest = format!("sha256:{}", hex::encode(Sha256::digest(&data)));
+            let size = data.len() as i64;
+            let key = format!("registry/{ws}/{eco}/{blob_id}");
+            if store.put(&key, bytes::Bytes::from(data)).await.is_ok() {
+                if let Ok(Some(pkg_id)) = sqlx::query_scalar::<_, Uuid>(
+                    r#"
+                    INSERT INTO registry_packages (workspace_id, project_id, ecosystem, name, description)
+                    VALUES ($1, $2, $3, $4, $5)
+                    ON CONFLICT (workspace_id, ecosystem, name) DO NOTHING
+                    RETURNING id
+                    "#,
+                )
+                .bind(ws)
+                .bind(project_id)
+                .bind(eco)
+                .bind(&pkg_name)
+                .bind(desc)
+                .fetch_optional(pool)
+                .await
+                {
+                    let _ = sqlx::query(
+                        r#"
+                        INSERT INTO registry_package_versions (
+                            id, package_id, version, filename, content_type,
+                            digest_sha256, size_bytes, storage_key, uploaded_by
+                        )
+                        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                        ON CONFLICT DO NOTHING
+                        "#,
+                    )
+                    .bind(blob_id)
+                    .bind(pkg_id)
+                    .bind(ver)
+                    .bind(fname)
+                    .bind(ctype)
+                    .bind(&digest)
+                    .bind(size)
+                    .bind(&key)
+                    .bind(user.id)
+                    .execute(pool)
+                    .await;
+                }
+            }
+        }
+    }
+
+    Ok(())
 }
 
 fn extract_issue_refs(text: &str) -> Vec<(String, i32)> {

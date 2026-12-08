@@ -501,3 +501,112 @@ async fn forge_plus_phases_3_to_6_prs_actions_packages_and_federation() {
 
     cleanup(&pool, &[owner]).await;
 }
+
+#[tokio::test]
+async fn seed_demo_populates_full_kanbrix_and_forge_plus_showcase() {
+    let pool = test_pool().await;
+    let owner = fixture(&pool, "Owner").await;
+    let app = test_router(pool.clone());
+
+    let seeded = json_request(
+        &app,
+        &owner.token,
+        Method::POST,
+        &format!("/api/v1/workspaces/{}/sync/seed-demo", owner.workspace_id),
+        Value::Null,
+        StatusCode::OK,
+    )
+    .await;
+    let project_id = seeded["project_id"].as_str().unwrap();
+    assert_eq!(seeded["imported_count"], json!(10));
+
+    let docs = json_request(
+        &app,
+        &owner.token,
+        Method::GET,
+        &format!("/api/v1/projects/{project_id}/docs"),
+        Value::Null,
+        StatusCode::OK,
+    )
+    .await;
+    assert!(docs.as_array().unwrap().len() >= 3);
+
+    let milestones = json_request(
+        &app,
+        &owner.token,
+        Method::GET,
+        &format!("/api/v1/projects/{project_id}/milestones"),
+        Value::Null,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(milestones.as_array().unwrap().len(), 2);
+
+    let repos = json_request(
+        &app,
+        &owner.token,
+        Method::GET,
+        &format!("/api/v1/projects/{project_id}/repositories"),
+        Value::Null,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(repos.as_array().unwrap().len(), 1);
+    let repo_id = repos[0]["id"].as_str().unwrap();
+
+    let branches = json_request(
+        &app,
+        &owner.token,
+        Method::GET,
+        &format!("/api/v1/repositories/{repo_id}/branches"),
+        Value::Null,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(branches.as_array().unwrap().len(), 2);
+
+    let pulls = json_request(
+        &app,
+        &owner.token,
+        Method::GET,
+        &format!("/api/v1/repositories/{repo_id}/pulls"),
+        Value::Null,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(pulls.as_array().unwrap().len(), 1);
+
+    let runs = json_request(
+        &app,
+        &owner.token,
+        Method::GET,
+        &format!("/api/v1/repositories/{repo_id}/runs"),
+        Value::Null,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(runs.as_array().unwrap().len(), 2);
+
+    let packages = json_request(
+        &app,
+        &owner.token,
+        Method::GET,
+        &format!("/api/v1/workspaces/{}/packages", owner.workspace_id),
+        Value::Null,
+        StatusCode::OK,
+    )
+    .await;
+    assert!(packages.as_array().unwrap().len() >= 3);
+
+    json_request(
+        &app,
+        &owner.token,
+        Method::DELETE,
+        &format!("/api/v1/repositories/{repo_id}"),
+        Value::Null,
+        StatusCode::NO_CONTENT,
+    )
+    .await;
+
+    cleanup(&pool, &[owner]).await;
+}
