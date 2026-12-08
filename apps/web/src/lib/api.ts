@@ -212,6 +212,26 @@ export const api = {
           { method: "POST" },
         ),
     },
+    inboundEmail: {
+      get: (projectId: string) =>
+        request<{
+          project_id: string;
+          inbound_email_enabled: boolean;
+          inbound_email_token?: string | null;
+        }>(`/projects/${projectId}/inbound-email`),
+      update: (
+        projectId: string,
+        body: { inbound_email_enabled?: boolean; regenerate_token?: boolean },
+      ) =>
+        request<{
+          project_id: string;
+          inbound_email_enabled: boolean;
+          inbound_email_token?: string | null;
+        }>(`/projects/${projectId}/inbound-email`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+    },
     filters: {
       list: (projectId: string) =>
         request<import("../types").SavedFilter[]>(`/projects/${projectId}/filters`),

@@ -12,6 +12,34 @@ import { Calendar, Check, CheckCircle2, Clock, Copy, Flag, GripVertical, ListChe
 
 export type BoardDensity = "comfortable" | "compact";
 
+export type SlaBadgeInfo = {
+  remaining_minutes: number;
+  state: "on_track" | "at_risk" | "breached";
+};
+
+export function formatSlaBadge(sla: SlaBadgeInfo): { label: string; className: string } {
+  if (sla.state === "breached") {
+    return {
+      label: "SLA Breached",
+      className: "bg-destructive/15 text-destructive",
+    };
+  }
+  const mins = Math.max(1, sla.remaining_minutes);
+  const label =
+    mins >= 1440
+      ? `SLA ${Math.floor(mins / 1440)}d left`
+      : mins >= 60
+        ? `SLA ${Math.floor(mins / 60)}h ${mins % 60}m`
+        : `SLA ${mins}m left`;
+  return {
+    label,
+    className:
+      sla.state === "at_risk"
+        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+        : "bg-secondary text-muted-foreground",
+  };
+}
+
 interface IssueCardProps {
   issue: Issue;
   onClick?: (issue: Issue) => void;
@@ -24,6 +52,7 @@ interface IssueCardProps {
   onToggleSelect?: (issueId: string) => void;
   density?: BoardDensity;
   dimmed?: boolean;
+  sla?: SlaBadgeInfo;
 }
 
 export function IssueStatusSelect({ issue, statuses, onMove, moving, compact = false }: {
@@ -60,6 +89,7 @@ export function IssueCard({
   onToggleSelect,
   density = "comfortable",
   dimmed = false,
+  sla,
 }: IssueCardProps) {
   const [copiedKey, setCopiedKey] = useState(false);
   const compact = density === "compact";
@@ -241,6 +271,20 @@ export function IssueCard({
             Flagged
           </span>
         )}
+        {sla && (() => {
+          const badge = formatSlaBadge(sla);
+          return (
+            <span
+              className={cn(
+                "inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
+                badge.className,
+              )}
+              title={badge.label}
+            >
+              {badge.label}
+            </span>
+          );
+        })()}
         {issue.resolution && (
           <span
             className="inline-flex items-center gap-1 rounded bg-emerald-500/12 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400"

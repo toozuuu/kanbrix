@@ -1197,9 +1197,15 @@ mod tests {
     fn guest_name_and_comment_validation() {
         assert_eq!(validate_guest_name("  Alex  ").unwrap(), "Alex");
         assert!(validate_guest_name("   ").is_err());
-        assert_eq!(validate_comment_body("Looks great!").unwrap(), "Looks great!");
+        assert_eq!(
+            validate_comment_body("Looks great!").unwrap(),
+            "Looks great!"
+        );
         assert!(validate_comment_body("  ").is_err());
-        assert_eq!(normalize_quote(Some("  hello  ".into())).unwrap(), Some("hello".into()));
+        assert_eq!(
+            normalize_quote(Some("  hello  ".into())).unwrap(),
+            Some("hello".into())
+        );
         assert_eq!(normalize_quote(Some("   ".into())).unwrap(), None);
     }
 }

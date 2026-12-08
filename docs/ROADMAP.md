@@ -67,4 +67,5 @@ Board filter acceptance checks cover a project with issues assigned to different
 - [x] Public shared project docs (`view`/`comment`/`edit`) with guest-attributed version history, conflict protection, highlight-to-comment, and highlight-to-create-issue
 - [x] Public customer roadmap and feature voting portal (`/roadmap/:slug`)
 - [x] AI Epic/Story breakdown with one-click subtask creation and AI-drafted release notes
-- [x] Inline quick-edit in List view, native Slack/Discord webhook cards, private projects, and prebuilt GHCR Docker overlay
+- [x] Inline quick-edit in List view, native Slack/Discord/Teams webhook cards, private projects + members picker, and prebuilt GHCR Docker overlay
+- [x] SLA policies with live board countdown badges, recurring scheduled issues, Workspace Portfolio dashboard, Audit Log CSV/JSON export, and inbound email-to-ticket webhooks

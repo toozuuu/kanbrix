@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import type { Issue, IssuePriority, IssueStatus } from "../../types";
 import { cn, formatDate, getPriorityColor } from "../../lib/utils";
-import { IssueStatusSelect } from "./IssueCard";
+import { formatSlaBadge, IssueStatusSelect, type SlaBadgeInfo } from "./IssueCard";
 import { Avatar } from "../ui/Avatar";
 
 const PRIORITIES: readonly IssuePriority[] = ["Lowest", "Low", "Medium", "High", "Urgent"];
@@ -13,6 +13,7 @@ interface IssueListProps {
   onIssueClick: (issue: Issue) => void;
   onMoveIssue?: (issue: Issue, statusId: string) => void;
   onQuickUpdate?: (issue: Issue, patch: { priority?: IssuePriority; due_date?: string | null }) => void;
+  slaByIssueId?: ReadonlyMap<string, SlaBadgeInfo>;
   virtualizeThreshold?: number;
 }
 
@@ -29,6 +30,7 @@ interface StatusListSectionProps {
   onIssueClick: (issue: Issue) => void;
   onMoveIssue?: (issue: Issue, statusId: string) => void;
   onQuickUpdate?: (issue: Issue, patch: { priority?: IssuePriority; due_date?: string | null }) => void;
+  slaByIssueId?: ReadonlyMap<string, SlaBadgeInfo>;
   virtualizeThreshold: number;
 }
 
@@ -39,6 +41,7 @@ function IssueRow({
   onIssueClick,
   onMoveIssue,
   onQuickUpdate,
+  sla,
 }: {
   issue: Issue;
   statuses: IssueStatus[];
@@ -46,6 +49,7 @@ function IssueRow({
   onIssueClick: (issue: Issue) => void;
   onMoveIssue?: (issue: Issue, statusId: string) => void;
   onQuickUpdate?: (issue: Issue, patch: { priority?: IssuePriority; due_date?: string | null }) => void;
+  sla?: SlaBadgeInfo;
 }) {
   return (
     <li className="grid min-w-0 gap-2 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-3">
@@ -58,6 +62,14 @@ function IssueRow({
         <span className="mt-1 block font-mono text-xs text-muted-foreground">{issue.identifier}</span>
       </button>
       <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs sm:justify-end">
+        {sla && (() => {
+          const badge = formatSlaBadge(sla);
+          return (
+            <span className={cn("rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums", badge.className)}>
+              {badge.label}
+            </span>
+          );
+        })()}
         {onQuickUpdate ? (
           <select
             aria-label={`Priority for ${issue.identifier}`}
@@ -118,6 +130,7 @@ function StatusListSection({
   onIssueClick,
   onMoveIssue,
   onQuickUpdate,
+  slaByIssueId,
   virtualizeThreshold,
 }: StatusListSectionProps) {
   const [scrollTop, setScrollTop] = useState(0);
@@ -144,6 +157,7 @@ function StatusListSection({
               onIssueClick={onIssueClick}
               onMoveIssue={onMoveIssue}
               onQuickUpdate={onQuickUpdate}
+              sla={slaByIssueId?.get(issue.id)}
             />
           ))}
         </ul>
@@ -183,6 +197,7 @@ function StatusListSection({
               onIssueClick={onIssueClick}
               onMoveIssue={onMoveIssue}
               onQuickUpdate={onQuickUpdate}
+              sla={slaByIssueId?.get(issue.id)}
             />
           ))}
         </ul>
@@ -198,6 +213,7 @@ export function IssueList({
   onIssueClick,
   onMoveIssue,
   onQuickUpdate,
+  slaByIssueId,
   virtualizeThreshold = DEFAULT_VIRTUALIZE_THRESHOLD,
 }: IssueListProps) {
   const byStatus = new Map<string, Issue[]>();
@@ -222,6 +238,7 @@ export function IssueList({
             onIssueClick={onIssueClick}
             onMoveIssue={onMoveIssue}
             onQuickUpdate={onQuickUpdate}
+            slaByIssueId={slaByIssueId}
             virtualizeThreshold={virtualizeThreshold}
           />
         );

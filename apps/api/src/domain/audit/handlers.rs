@@ -153,7 +153,8 @@ pub async fn export_workspace_activity(
             .into_response());
     }
 
-    let mut csv = String::from("id,created_at,actor_name,entity_type,entity_id,action,metadata\r\n");
+    let mut csv =
+        String::from("id,created_at,actor_name,entity_type,entity_id,action,metadata\r\n");
     for row in rows {
         let meta = serde_json::to_string(&row.metadata).unwrap_or_default();
         csv.push_str(&format!(

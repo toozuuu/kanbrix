@@ -2,7 +2,7 @@ import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Issue, IssueStatus } from "../../types";
-import { IssueCard, type BoardDensity } from "./IssueCard";
+import { IssueCard, type BoardDensity, type SlaBadgeInfo } from "./IssueCard";
 import { InlineIssueCreate } from "./InlineIssueCreate";
 import { cn } from "../../lib/utils";
 import { Plus, Pencil } from "lucide-react";
@@ -36,6 +36,7 @@ interface KanbanColumnProps {
   onToggleSelect?: (issueId: string) => void;
   density?: BoardDensity;
   highlightAssigneeId?: string | null;
+  slaByIssueId?: ReadonlyMap<string, SlaBadgeInfo>;
 }
 
 const ticketsBeforeScrolling = 20;
@@ -55,6 +56,7 @@ export function KanbanColumn({
   onToggleSelect,
   density = "comfortable",
   highlightAssigneeId,
+  slaByIssueId,
 }: KanbanColumnProps) {
   const configuration = useConfiguration().data?.configuration;
   const { setNodeRef, isOver } = useDroppable({
@@ -211,6 +213,7 @@ export function KanbanColumn({
                     highlightAssigneeId &&
                     (issue.assignee_id ?? "__unassigned__") !== highlightAssigneeId,
                   )}
+                  sla={slaByIssueId?.get(issue.id)}
                 />
               </div>
             ))}

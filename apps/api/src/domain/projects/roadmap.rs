@@ -321,13 +321,12 @@ pub async fn toggle_public_vote(
         return Err(AppError::NotFound("Roadmap item not found".into()));
     };
 
-    let deleted = sqlx::query(
-        "DELETE FROM issue_public_votes WHERE issue_id = $1 AND voter_key = $2",
-    )
-    .bind(issue_id)
-    .bind(&voter_hash)
-    .execute(&mut *tx)
-    .await?;
+    let deleted =
+        sqlx::query("DELETE FROM issue_public_votes WHERE issue_id = $1 AND voter_key = $2")
+            .bind(issue_id)
+            .bind(&voter_hash)
+            .execute(&mut *tx)
+            .await?;
 
     let voted = if deleted.rows_affected() > 0 {
         false

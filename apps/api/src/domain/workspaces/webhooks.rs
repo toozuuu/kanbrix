@@ -532,17 +532,13 @@ mod format_tests {
             }
         });
 
-        let slack = format_payload_for_destination(
-            "https://hooks.slack.com/services/T00/B00/XXX",
-            &raw,
-        );
+        let slack =
+            format_payload_for_destination("https://hooks.slack.com/services/T00/B00/XXX", &raw);
         assert!(slack.get("blocks").is_some());
         assert!(slack["text"].as_str().unwrap().contains("[CP-12]"));
 
-        let discord = format_payload_for_destination(
-            "https://discord.com/api/webhooks/12345/token",
-            &raw,
-        );
+        let discord =
+            format_payload_for_destination("https://discord.com/api/webhooks/12345/token", &raw);
         assert_eq!(discord["username"], "Kanbrix");
         assert_eq!(discord["embeds"][0]["title"], "[CP-12] Fix OAuth redirect");
 

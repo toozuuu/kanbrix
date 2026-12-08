@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Native Slack, Discord & Microsoft Teams Webhooks**: Outgoing webhooks to `hooks.slack.com`, `discord.com/api/webhooks`, and Microsoft Teams (`*.webhook.office.com` / `*.logic.azure.com`) automatically format as rich Slack Block Kit cards, Discord Embeds, and Teams Adaptive Cards.
 - **Private Projects (`is_private`) & Project Members Manager**: Restrict sensitive projects to workspace Owners/Admins and explicit project members, with a per-project Members picker modal.
 - **Prebuilt Multi-Arch GHCR Compose Overlay**: Added `docker-compose.prebuilt.yml` and automatic `:main` multi-arch image publishing in `.github/workflows/publish.yml` for ~15-second production deployments without compiling on the server.
+- **SLA Policies & Live Countdown Badges**: Configure per-priority first-response and resolution SLA targets per project, view live compliance % / breached counts, and see live SLA countdown / breach badges directly on Kanban cards and List view rows.
+- **Recurring / Scheduled Issues**: Schedule repeating tasks (`daily`, `weekly`, `monthly`) per project with a 60-second background worker and one-click **Run now** trigger.
+- **Workspace Portfolio Dashboard & Audit Log Export**: Added a cross-project `/portfolio` executive dashboard (project health, overdue alerts, team workload, upcoming releases) plus an **Audit Log** tab with search/filter and one-click **CSV / JSON** export.
+- **Inbound Email-to-Ticket Webhook**: Enable a secret per-project webhook (`POST /api/v1/public/inbound-email/{token}`) to turn incoming support emails (Resend, Postmark, Mailgun, custom) into tickets or thread email replies by issue key (`KEY-123`).
 
 ### Changed
 

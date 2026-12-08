@@ -49,8 +49,8 @@ export const LANDING_FEATURES = [
   },
   {
     icon: ClipboardList,
-    title: "My Work & Epic rollups",
-    body: "Track open assignments across every project in one view, with rolled-up Epic progress and Control Charts.",
+    title: "Portfolio, SLA & Recurring Tasks",
+    body: "Track cross-project health, live SLA countdown badges, recurring scheduled issues, inbound email-to-ticket, and CSV/JSON audit log export.",
   },
   {
     icon: SlidersHorizontal,

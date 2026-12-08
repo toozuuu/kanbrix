@@ -14,7 +14,7 @@ import { useToast } from "../components/ui/Toast";
 import { useCalendar } from "./PersonalSettings";
 import { ConfirmModal } from "../components/ui/ConfirmModal";
 import { ManageBoardsModal } from "../components/kanban/ManageBoardsModal";
-import { Plus, Layers, ArrowRight, Pencil, Trash2, Workflow, LayoutGrid, Compass, Copy, ExternalLink, Lock, Users, ShieldAlert, Repeat, Play } from "lucide-react";
+import { Plus, Layers, ArrowRight, Pencil, Trash2, Workflow, LayoutGrid, Compass, Copy, ExternalLink, Lock, Users, ShieldAlert, Repeat, Play, Mail, RefreshCw } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import type { Project, ProjectRoadmapSettings, WorkspaceMember } from "../types";
 import { copyTextToClipboard } from "../lib/utils";
@@ -91,6 +91,51 @@ export function ProjectsPage() {
   const [recurringCadence, setRecurringCadence] = useState<"daily" | "weekly" | "monthly">("weekly");
   const [recurringPriority, setRecurringPriority] = useState("Medium");
   const [recurringBusy, setRecurringBusy] = useState(false);
+  const [emailProject, setEmailProject] = useState<Project | null>(null);
+  const [emailSettings, setEmailSettings] = useState<{
+    inbound_email_enabled: boolean;
+    inbound_email_token?: string | null;
+  } | null>(null);
+  const [emailLoading, setEmailLoading] = useState(false);
+  const [emailSaving, setEmailSaving] = useState(false);
+
+  const openInboundEmailModal = async (proj: Project) => {
+    setEmailProject(proj);
+    setEmailLoading(true);
+    try {
+      const s = await api.projects.inboundEmail.get(proj.id);
+      setEmailSettings(s);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not load inbound email settings", "error");
+      setEmailProject(null);
+    } finally {
+      setEmailLoading(false);
+    }
+  };
+
+  const updateInboundEmail = async (patch: {
+    inbound_email_enabled?: boolean;
+    regenerate_token?: boolean;
+  }) => {
+    if (!emailProject || emailSaving) return;
+    setEmailSaving(true);
+    try {
+      const updated = await api.projects.inboundEmail.update(emailProject.id, patch);
+      setEmailSettings(updated);
+      toast(
+        patch.regenerate_token
+          ? "Inbound email webhook token regenerated"
+          : updated.inbound_email_enabled
+            ? "Inbound email webhook enabled"
+            : "Inbound email webhook disabled",
+        "success",
+      );
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not update inbound email settings", "error");
+    } finally {
+      setEmailSaving(false);
+    }
+  };
 
   const openSlaModal = async (proj: Project) => {
     setSlaProject(proj);
@@ -473,6 +518,15 @@ export function ProjectsPage() {
                     <div className="relative z-10 flex items-center gap-1">
                       <button
                         type="button"
+                        aria-label={`Manage inbound email for ${proj.name}`}
+                        title="Inbound email-to-ticket"
+                        onClick={() => void openInboundEmailModal(proj)}
+                        className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+                      >
+                        <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
                         aria-label={`Manage SLA policies for ${proj.name}`}
                         title="SLA policies"
                         onClick={() => void openSlaModal(proj)}
@@ -698,6 +752,99 @@ export function ProjectsPage() {
         confirmText="Delete Project"
         isLoading={isLoading}
       />
+
+      {emailProject && (
+        <Modal
+          isOpen={true}
+          onClose={() => !emailSaving && setEmailProject(null)}
+          title={`Inbound Email · ${emailProject.name}`}
+          description="Forward support emails (Resend, Postmark, Mailgun, or custom) to automatically create tickets or append replies by issue key."
+          maxWidth="md"
+        >
+          {emailLoading || !emailSettings ? (
+            <ProjectSpinner size="sm" message="Loading inbound email settings…" />
+          ) : (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-border/75 bg-secondary/25 p-3">
+                <div>
+                  <p className="text-sm font-semibold text-foreground">Email-to-ticket webhook</p>
+                  <p className="text-xs text-muted-foreground">
+                    {emailSettings.inbound_email_enabled
+                      ? "Active — POST JSON { from, subject, text } to create tickets or reply."
+                      : "Disabled for this project."}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={emailSettings.inbound_email_enabled ? "secondary" : "default"}
+                  isLoading={emailSaving}
+                  onClick={() =>
+                    void updateInboundEmail({
+                      inbound_email_enabled: !emailSettings.inbound_email_enabled,
+                    })
+                  }
+                >
+                  {emailSettings.inbound_email_enabled ? "Disable" : "Enable"}
+                </Button>
+              </div>
+
+              {emailSettings.inbound_email_enabled && emailSettings.inbound_email_token && (
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <span className="block text-xs font-semibold text-foreground">
+                      Webhook endpoint (POST)
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        readOnly
+                        value={`${window.location.origin}/api/v1/public/inbound-email/${emailSettings.inbound_email_token}`}
+                        className="h-9 min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 font-mono text-[11px] text-foreground"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="shrink-0 gap-1.5"
+                        onClick={async () => {
+                          const url = `${window.location.origin}/api/v1/public/inbound-email/${emailSettings.inbound_email_token}`;
+                          if (await copyTextToClipboard(url)) {
+                            toast("Inbound email webhook URL copied", "success");
+                          }
+                        }}
+                      >
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        Copy
+                      </Button>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      Tip: Subjects containing <code className="font-mono">{emailProject.project_key}-123</code> append as comments on that ticket; all other subjects create a new ticket.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-3">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      isLoading={emailSaving}
+                      onClick={() => void updateInboundEmail({ regenerate_token: true })}
+                      className="gap-1.5"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                      Regenerate token
+                    </Button>
+                    <Button type="button" size="sm" onClick={() => setEmailProject(null)}>
+                      Done
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </Modal>
+      )}
 
       {slaProject && (
         <Modal

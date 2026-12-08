@@ -671,7 +671,9 @@ pub async fn draft_release_notes(
                 format!(" — {snippet}")
             })
             .unwrap_or_default();
-        items.push_str(&format!("- [{identifier}] ({issue_type}) {title}{short_desc}\n"));
+        items.push_str(&format!(
+            "- [{identifier}] ({issue_type}) {title}{short_desc}\n"
+        ));
     }
 
     let version_label = req

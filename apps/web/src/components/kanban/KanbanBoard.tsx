@@ -17,7 +17,7 @@ import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Issue, IssueStatus } from "../../types";
 import { KanbanColumn } from "./KanbanColumn";
-import { IssueCard, type BoardDensity } from "./IssueCard";
+import { IssueCard, type BoardDensity, type SlaBadgeInfo } from "./IssueCard";
 import { api } from "../../lib/api";
 import { cn } from "../../lib/utils";
 import { useToast } from "../ui/Toast";
@@ -43,6 +43,7 @@ interface KanbanBoardProps {
   onToggleSelect?: (issueId: string) => void;
   density?: BoardDensity;
   highlightAssigneeId?: string | null;
+  slaByIssueId?: ReadonlyMap<string, SlaBadgeInfo>;
 }
 
 export function KanbanBoard({
@@ -62,6 +63,7 @@ export function KanbanBoard({
   onToggleSelect,
   density = "comfortable",
   highlightAssigneeId,
+  slaByIssueId,
 }: KanbanBoardProps) {
   const [issues, setIssues] = useState<Issue[]>(initialIssues);
   const [activeIssue, setActiveIssue] = useState<Issue | null>(null);
@@ -339,6 +341,7 @@ export function KanbanBoard({
               onToggleSelect={onToggleSelect}
               density={density}
               highlightAssigneeId={highlightAssigneeId}
+              slaByIssueId={slaByIssueId}
             />
           );
         })}

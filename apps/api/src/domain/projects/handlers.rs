@@ -35,7 +35,7 @@ struct ProjectRow {
 
 #[derive(sqlx::FromRow)]
 struct ProjectDetailRow {
-    workflow_revision: i32,
+    workflow_revision: i64,
     id: Uuid,
     workspace_id: Uuid,
     name: String,

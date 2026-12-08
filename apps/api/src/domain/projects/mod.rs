@@ -3,6 +3,7 @@ pub mod components;
 pub mod docs;
 pub mod dto;
 pub mod handlers;
+pub mod inbound_email;
 pub mod intake;
 pub mod recurring;
 pub mod releases;
@@ -107,6 +108,10 @@ pub fn routes() -> Router<AppState> {
             axum::routing::post(recurring::run_now),
         )
         .route(
+            "/{project_id}/inbound-email",
+            get(inbound_email::get_settings).patch(inbound_email::update_settings),
+        )
+        .route(
             "/{project_id}/templates",
             get(templates::list_templates).post(templates::create_template),
         )
@@ -166,6 +171,13 @@ pub fn public_roadmap_routes() -> Router<AppState> {
             "/{slug}/issues/{issue_id}/vote",
             axum::routing::post(roadmap::toggle_public_vote),
         )
+}
+
+pub fn public_inbound_email_routes() -> Router<AppState> {
+    Router::new().route(
+        "/{token}",
+        axum::routing::post(inbound_email::receive_inbound_email),
+    )
 }
 
 pub fn workspace_routes() -> Router<AppState> {

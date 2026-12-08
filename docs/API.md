@@ -261,6 +261,17 @@ Reads or updates public roadmap settings (`roadmap_enabled`, `roadmap_slug`, `ro
 
 ---
 
+## SLA Policies, Recurring Issues, Portfolio, Audit Export & Inbound Email
+
+- `GET/PUT /api/v1/projects/{project_id}/sla` & `GET /api/v1/projects/{project_id}/sla/summary` — Manage per-priority SLA targets and query live compliance/breach metrics.
+- `GET/POST /api/v1/projects/{project_id}/recurring`, `PATCH/DELETE .../recurring/{rule_id}`, `POST .../recurring/{rule_id}/run` — Manage and trigger recurring scheduled issues (`daily`, `weekly`, `monthly`).
+- `GET/POST /api/v1/projects/{project_id}/members` & `DELETE .../members/{user_id}` — Manage explicit project members for private projects.
+- `GET/PATCH /api/v1/projects/{project_id}/inbound-email` & `POST /api/v1/public/inbound-email/{token}` — Configure and receive inbound emails to create tickets or append replies by issue key.
+- `GET /api/v1/workspaces/{workspace_id}/portfolio` — Cross-project executive overview (project health, overdue counts, workload, releases).
+- `GET /api/v1/workspaces/{workspace_id}/activity/export?format=csv|json` — Export workspace audit logs (Admin/Owner only).
+
+---
+
 ## Project Docs, Public Sharing & Inline Comments
 
 ### GET/POST /api/v1/projects/{project_id}/docs

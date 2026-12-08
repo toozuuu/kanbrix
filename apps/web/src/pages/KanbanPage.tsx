@@ -167,6 +167,19 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
     queryFn: () => api.sprints.list(projectId!),
     enabled: !!projectId,
   });
+  const slaSummaryQuery = useQuery({
+    queryKey: ["project-sla-summary", projectId],
+    queryFn: () => api.projects.sla.summary(projectId!),
+    enabled: !!projectId,
+    staleTime: 30_000,
+  });
+  const slaByIssueId = useMemo(() => {
+    const map = new Map<string, { remaining_minutes: number; state: "on_track" | "at_risk" | "breached" }>();
+    for (const item of slaSummaryQuery.data?.items ?? []) {
+      map.set(item.issue_id, { remaining_minutes: item.remaining_minutes, state: item.state });
+    }
+    return map;
+  }, [slaSummaryQuery.data]);
   const releases = useQuery({
     queryKey: ["project-releases", projectId],
     queryFn: () => api.releases.list(projectId!),
@@ -1257,6 +1270,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
             movingIssueIds={movingIssueIds}
             onIssueClick={onIssueClick}
             onMoveIssue={canEdit ? moveIssue : undefined}
+            slaByIssueId={slaByIssueId}
             onQuickUpdate={
               canEdit
                 ? async (targetIssue, patch) => {
@@ -1292,6 +1306,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
           onToggleSelect={toggleSelectIssue}
           density={density}
           highlightAssigneeId={standupMode ? standupAssigneeId : null}
+          slaByIssueId={slaByIssueId}
         /> : (
           <div className="space-y-6">
             {Array.from(
@@ -1334,6 +1349,7 @@ export function KanbanPage({ onIssueClick, onAddIssueToStatus, onIssueCreated }:
                   onToggleSelect={toggleSelectIssue}
                   density={density}
                   highlightAssigneeId={standupMode ? standupAssigneeId : null}
+                  slaByIssueId={slaByIssueId}
                 />
               </div>
             ))}
