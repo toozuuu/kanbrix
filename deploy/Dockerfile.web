@@ -17,7 +17,7 @@ ENV SITE_URL=$SITE_URL
 RUN --mount=type=cache,id=kanbrix-npm-cache,target=/root/.npm,sharing=locked \
     npm run build
 
-FROM nginxinc/nginx-unprivileged:1.27-alpine
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 
 USER root
 RUN --mount=type=bind,source=deploy/upgrade-alpine-openssl.sh,target=/tmp/upgrade-openssl.sh \
