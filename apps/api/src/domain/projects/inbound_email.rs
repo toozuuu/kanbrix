@@ -202,32 +202,37 @@ pub async fn receive_inbound_email(
     let body_excerpt: String = raw_body.chars().take(50_000).collect();
 
     if let Some(key) = extract_issue_key(&project_key, subject) {
-        let existing_issue: Option<(Uuid, String)> = sqlx::query_as(
-            "SELECT id, identifier FROM issues
-             WHERE project_id = $1 AND identifier = $2 AND archived_at IS NULL",
-        )
-        .bind(project_id)
-        .bind(&key)
-        .fetch_optional(&mut *tx)
-        .await?;
+        if let Some(issue_num) = key
+            .rsplit_once('-')
+            .and_then(|(_, num)| num.parse::<i32>().ok())
+        {
+            let existing_issue: Option<Uuid> = sqlx::query_scalar(
+                "SELECT id FROM issues
+                 WHERE project_id = $1 AND issue_number = $2 AND archived_at IS NULL",
+            )
+            .bind(project_id)
+            .bind(issue_num)
+            .fetch_optional(&mut *tx)
+            .await?;
 
-        if let Some((issue_id, identifier)) = existing_issue {
-            let comment_body = format!("📧 **Email reply from {sender}**\n\n{body_excerpt}");
-            sqlx::query("INSERT INTO comments (issue_id, author_id, body) VALUES ($1, $2, $3)")
-                .bind(issue_id)
-                .bind(owner_id)
-                .bind(&comment_body)
-                .execute(&mut *tx)
-                .await?;
-            tx.commit().await?;
-            return Ok((
-                StatusCode::CREATED,
-                Json(InboundEmailResult {
-                    action: "comment_added".into(),
-                    issue_id,
-                    identifier,
-                }),
-            ));
+            if let Some(issue_id) = existing_issue {
+                let comment_body = format!("📧 **Email reply from {sender}**\n\n{body_excerpt}");
+                sqlx::query("INSERT INTO comments (issue_id, author_id, body) VALUES ($1, $2, $3)")
+                    .bind(issue_id)
+                    .bind(owner_id)
+                    .bind(&comment_body)
+                    .execute(&mut *tx)
+                    .await?;
+                tx.commit().await?;
+                return Ok((
+                    StatusCode::CREATED,
+                    Json(InboundEmailResult {
+                        action: "comment_added".into(),
+                        issue_id,
+                        identifier: key,
+                    }),
+                ));
+            }
         }
     }
 
@@ -265,13 +270,13 @@ pub async fn receive_inbound_email(
 
     let issue_id: Uuid = sqlx::query_scalar(
         "INSERT INTO issues
-            (project_id, status_id, identifier, title, description, type, priority, position, reporter_id)
+            (project_id, status_id, issue_number, title, description, type, priority, position, reporter_id)
          VALUES ($1, $2, $3, $4, $5, 'Task', 'Medium', $6, $7)
          RETURNING id",
     )
     .bind(project_id)
     .bind(status_id)
-    .bind(&identifier)
+    .bind(next_num)
     .bind(&title)
     .bind(&description)
     .bind(next_pos)

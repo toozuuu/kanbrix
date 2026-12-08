@@ -649,11 +649,11 @@ pub async fn draft_release_notes(
     }
 
     let rows: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
-        "SELECT i.identifier, i.type, i.title, i.description
+        "SELECT p.project_key || '-' || i.issue_number::text, i.type, i.title, i.description
          FROM issues i
          JOIN projects p ON p.id = i.project_id
          WHERE p.workspace_id = $1 AND i.project_id = $2 AND i.id = ANY($3)
-         ORDER BY i.identifier ASC
+         ORDER BY i.issue_number ASC
          LIMIT 100",
     )
     .bind(ws)

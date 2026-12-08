@@ -123,13 +123,13 @@ async fn spawn_issue_for_rule(
 
     let issue_id: Uuid = sqlx::query_scalar(
         "INSERT INTO issues
-            (project_id, status_id, identifier, title, description, type, priority, position, assignee_id, reporter_id)
+            (project_id, status_id, issue_number, title, description, type, priority, position, assignee_id, reporter_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          RETURNING id",
     )
     .bind(rule.project_id)
     .bind(rule.status_id)
-    .bind(&identifier)
+    .bind(next_num)
     .bind(&rule.title)
     .bind(&rule.description)
     .bind(&rule.issue_type)

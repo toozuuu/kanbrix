@@ -196,8 +196,10 @@ pub async fn summary(
     require_project_role(&mut conn, project_id, user.id).await?;
 
     let rows = sqlx::query_as::<_, OpenSlaIssueRow>(
-        "SELECT i.id, i.identifier, i.title, i.priority, p.resolution_minutes, i.created_at
+        "SELECT i.id, pr.project_key || '-' || i.issue_number::text AS identifier,
+                i.title, i.priority, p.resolution_minutes, i.created_at
          FROM issues i
+         JOIN projects pr ON pr.id = i.project_id
          JOIN issue_statuses s ON s.id = i.status_id
          JOIN project_sla_policies p ON p.project_id = i.project_id AND p.priority = i.priority
          WHERE i.project_id = $1

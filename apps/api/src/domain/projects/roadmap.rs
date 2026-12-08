@@ -264,16 +264,18 @@ pub async fn get_public_roadmap(
     .await?;
 
     let issues = sqlx::query_as::<_, PublicRoadmapIssue>(
-        "SELECT i.id, i.identifier, i.title, i.type AS issue_type, i.priority,
+        "SELECT i.id, pr.project_key || '-' || i.issue_number::text AS identifier,
+                i.title, i.type AS issue_type, i.priority,
                 s.name AS status_name, s.category AS status_category,
                 COUNT(v.id)::bigint AS vote_count,
                 BOOL_OR(v.voter_key = $2) IS TRUE AS voted_by_me,
                 i.updated_at
          FROM issues i
+         JOIN projects pr ON pr.id = i.project_id
          JOIN issue_statuses s ON s.id = i.status_id
          LEFT JOIN issue_public_votes v ON v.issue_id = i.id
          WHERE i.project_id = $1 AND i.archived_at IS NULL
-         GROUP BY i.id, s.name, s.category
+         GROUP BY i.id, pr.project_key, s.name, s.category
          ORDER BY COUNT(v.id) DESC, i.updated_at DESC
          LIMIT 250",
     )
