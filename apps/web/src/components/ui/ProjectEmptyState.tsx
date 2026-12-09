@@ -1,5 +1,5 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
+import { useContext, useState } from "react";
 import { ClipboardList, FileDown, Plus } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useConfiguration } from "../../context/useConfiguration";
@@ -27,7 +27,7 @@ export function canCreateProject(workspace: Workspace | null, configuration?: Co
 
 export function LoadSampleProjectButton({ disabled }: { disabled?: boolean }) {
   const { currentWorkspace, refreshProjects, setCurrentProject } = useWorkspace();
-  const queryClient = useQueryClient();
+  const queryClient = useContext(QueryClientContext);
   const navigate = useNavigate();
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
@@ -43,7 +43,7 @@ export function LoadSampleProjectButton({ disabled }: { disabled?: boolean }) {
       await refreshProjects();
       const project = await api.projects.get(result.project_id);
       setCurrentProject(project);
-      await queryClient.invalidateQueries();
+      await queryClient?.invalidateQueries();
       toast(
         `Loaded full sample project (${result.project_key}) with ${result.imported_count} issues, sprints, docs, Git repo, PR #1, CI Actions & packages`,
         "success",
