@@ -13,7 +13,7 @@ import { version as featuredVersion } from "../../package.json";
 import "./landing.css";
 
 const stableVersion = "1.3.0";
-const dockerQuickstart = `git clone https://github.com/toozuuu/kanbrix.git\ncd kanbrix\ndocker compose up --build --wait`;
+const dockerQuickstart = `git clone https://github.com/toozuuu/kanbrix.git\ncd kanbrix\ndocker compose -f docker-compose.yml -f docker-compose.prebuilt.yml up -d --no-build --pull always --wait`;
 
 export const LANDING_DESCRIPTION =
   "Self-host Kanbrix v1.3.0, a fast Rust + React open-source Jira alternative & software forge (AGPL-3.0) with Kanban/Scrum boards, project docs, native Git hosting, PRs with AI code review, CI/CD Actions, OCI/package registry, Keycloak SSO, SCIM 2.0, and MCP—running on as little as 1 vCPU and 1 GB RAM.";
@@ -416,10 +416,10 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
         <section id="self-host" className="launch-section" aria-labelledby="self-host-heading">
           <div className="launch-deploy">
             <div className="launch-deploy-copy">
-              <h2 id="self-host-heading">Up and running in one command.</h2>
+              <h2 id="self-host-heading">Up and running in 15 seconds.</h2>
               <p>
-                Clone the repository, start Docker Compose (or pull prebuilt multi-arch GHCR images / Helm chart),
-                and open your workspace on port 5173. Back up to local storage, S3, Google Drive, or OneDrive.
+                Pull the prebuilt multi-arch GHCR images (or deploy via Helm / 1-click Render Blueprint),
+                open port 5173, and click <strong>Load sample project</strong> to explore the full Forge+ workspace.
               </p>
               <dl className="launch-arch-list">
                 {ARCHITECTURE_SPECS.map(spec => (
@@ -432,7 +432,7 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
             </div>
             <div className="launch-terminal">
               <div className="launch-terminal-bar">
-                <span>docker-compose.yml</span>
+                <span>15s prebuilt quick start</span>
                 <button type="button" onClick={() => void copyQuickstart()}>
                   {copiedCmd ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
                   <span>{copiedCmd ? "Copied" : "Copy"}</span>
