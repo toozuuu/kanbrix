@@ -1625,14 +1625,13 @@ async fn seed_demo_full_showcase(
     // 3. Phase 1: Milestones, Releases (+ downloadable binary asset), Components, Intake Form, Org Team
     let milestone_closed: Option<Uuid> = sqlx::query_scalar(
         r#"
-        INSERT INTO project_milestones (project_id, title, description, due_date, state, closed_at, created_by)
-        VALUES ($1, 'M1 — Beta Foundation', 'Initial workspace, auth, and Kanban milestone', $2, 'closed', NOW(), $3)
+        INSERT INTO project_milestones (project_id, title, description, due_date, state, closed_at)
+        VALUES ($1, 'M1 — Beta Foundation', 'Initial workspace, auth, and Kanban milestone', $2, 'closed', NOW())
         RETURNING id
         "#,
     )
     .bind(project_id)
     .bind(now - Duration::days(5))
-    .bind(user.id)
     .fetch_optional(pool)
     .await
     .ok()
@@ -1640,14 +1639,13 @@ async fn seed_demo_full_showcase(
 
     let milestone_open: Option<Uuid> = sqlx::query_scalar(
         r#"
-        INSERT INTO project_milestones (project_id, title, description, due_date, state, created_by)
-        VALUES ($1, 'M2 — Forge+ GA Release', 'Git hosting, Pull Requests, CI Actions, and Package Registry', $2, 'open', $3)
+        INSERT INTO project_milestones (project_id, title, description, due_date, state)
+        VALUES ($1, 'M2 — Forge+ GA Release', 'Git hosting, Pull Requests, CI Actions, and Package Registry', $2, 'open')
         RETURNING id
         "#,
     )
     .bind(project_id)
     .bind(now + Duration::days(18))
-    .bind(user.id)
     .fetch_optional(pool)
     .await
     .ok()
