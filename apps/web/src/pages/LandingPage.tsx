@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DemoBoard, initial, stages, tasks, type BoardProps } from "./DemoBoard";
 import { LandingBoardPreview } from "./LandingBoardPreview";
 import type { ComponentType } from "react";
@@ -148,6 +148,10 @@ const ARCHITECTURE_SPECS = [
   { label: "Minimum VPS", value: "1 vCPU · 1 GB RAM · 10 GB SSD" },
 ];
 
+const HeroThreeScene = lazy(() =>
+  import("./HeroThreeScene").then((module) => ({ default: module.HeroThreeScene })),
+);
+
 const useBoardLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean }) {
@@ -160,7 +164,10 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
   const [notice, setNotice] = useState("");
   const [shareUrl, setShareUrl] = useState("");
   const [copiedCmd, setCopiedCmd] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const [heroPointer, setHeroPointer] = useState({ x: 0, y: 0 });
   useEffect(() => {
+    setMounted(true);
     const saved = new URLSearchParams(window.location.search).get("demo");
     if (saved && /^[012]{3}$/.test(saved)) setPositions([...saved].map(Number));
   }, []);
@@ -318,42 +325,60 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
             </section>
           </div>
 
-          <div className="release-preview">
-            <div className="release-heading">
-              <span><GitBranch size={16} aria-hidden="true" /> Release workflow</span>
-              <span className="release-key">{tasks[0].key}</span>
-            </div>
-            <fieldset className="release-track" aria-label="Release workflow stages">
-              <div className="release-track-line"><i style={{ width: `${positions[0] * 50}%` }} /></div>
-              {stages.map((stage, i) => (
+          <div
+            className="release-preview"
+            onPointerMove={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              if (!rect.width || !rect.height) return;
+              setHeroPointer({
+                x: ((e.clientX - rect.left) / rect.width) * 2 - 1,
+                y: ((e.clientY - rect.top) / rect.height) * 2 - 1,
+              });
+            }}
+            onPointerLeave={() => setHeroPointer({ x: 0, y: 0 })}
+          >
+            {mounted && (
+              <Suspense fallback={null}>
+                <HeroThreeScene stage={positions[0]} pointer={heroPointer} />
+              </Suspense>
+            )}
+            <div className="release-preview-content">
+              <div className="release-heading">
+                <span><GitBranch size={16} aria-hidden="true" /> Release workflow</span>
+                <span className="release-key">{tasks[0].key}</span>
+              </div>
+              <fieldset className="release-track" aria-label="Release workflow stages">
+                <div className="release-track-line"><i style={{ width: `${positions[0] * 50}%` }} /></div>
+                {stages.map((stage, i) => (
+                  <button
+                    type="button"
+                    key={stage}
+                    className="release-stop"
+                    data-reached={i <= positions[0]}
+                    aria-pressed={i === positions[0]}
+                    onClick={() => move(0, i)}
+                  >
+                    <span aria-hidden="true">
+                      {i < positions[0] || (i === 2 && positions[0] === 2) ? <Check size={13} /> : <i />}
+                    </span>
+                    {stage}
+                  </button>
+                ))}
+              </fieldset>
+              <div className="release-ticket">
+                <div className="release-ticket-body" key={positions[0]}>
+                  <span className="release-state">{stages[positions[0]]}</span>
+                  <h2>{tasks[0].title}</h2>
+                </div>
                 <button
                   type="button"
-                  key={stage}
-                  className="release-stop"
-                  data-reached={i <= positions[0]}
-                  aria-pressed={i === positions[0]}
-                  onClick={() => move(0, i)}
+                  onClick={() => move(0)}
+                  aria-label={`${tasks[0].title}: ${["start work", "complete work", "reopen issue"][positions[0]]}`}
                 >
-                  <span aria-hidden="true">
-                    {i < positions[0] || (i === 2 && positions[0] === 2) ? <Check size={13} /> : <i />}
-                  </span>
-                  {stage}
+                  {["Start work", "Mark done", "Reopen issue"][positions[0]]}
+                  {positions[0] === 2 ? <RotateCcw size={15} aria-hidden="true" /> : <ArrowRight size={15} aria-hidden="true" />}
                 </button>
-              ))}
-            </fieldset>
-            <div className="release-ticket">
-              <div className="release-ticket-body" key={positions[0]}>
-                <span className="release-state">{stages[positions[0]]}</span>
-                <h2>{tasks[0].title}</h2>
               </div>
-              <button
-                type="button"
-                onClick={() => move(0)}
-                aria-label={`${tasks[0].title}: ${["start work", "complete work", "reopen issue"][positions[0]]}`}
-              >
-                {["Start work", "Mark done", "Reopen issue"][positions[0]]}
-                {positions[0] === 2 ? <RotateCcw size={15} aria-hidden="true" /> : <ArrowRight size={15} aria-hidden="true" />}
-              </button>
             </div>
           </div>
         </section>

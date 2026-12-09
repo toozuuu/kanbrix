@@ -26,6 +26,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ActionsTab } from "../components/ActionsTab";
 import { PullRequestsTab } from "../components/PullRequestsTab";
+import { ActivityHeatmap, aggregateDailyCounts } from "../components/ui/ActivityHeatmap";
 import { Button } from "../components/ui/Button";
 import { ConfirmModal } from "../components/ui/ConfirmModal";
 import { Input } from "../components/ui/Input";
@@ -182,8 +183,12 @@ export function CodePage() {
   const commitsQuery = useQuery({
     queryKey: ["repo-commits", activeRepo?.id, effectiveRef],
     enabled: Boolean(activeRepo?.id) && activeTab === "commits",
-    queryFn: () => gitApi.listCommits(activeRepo!.id, effectiveRef, "", 40),
+    queryFn: () => gitApi.listCommits(activeRepo!.id, effectiveRef, "", 100),
   });
+  const commitCounts = useMemo(
+    () => aggregateDailyCounts((commitsQuery.data ?? []).map((commit) => commit.authored_at)),
+    [commitsQuery.data],
+  );
   const commitDetailQuery = useQuery<GitCommitDetail>({
     queryKey: ["repo-commit-detail", activeRepo?.id, selectedCommitOid],
     enabled: Boolean(activeRepo?.id && selectedCommitOid) && activeTab === "commits",
@@ -880,7 +885,15 @@ git push -u origin ${activeRepo.default_branch}`}
                   No commits on <code>{effectiveRef}</code> yet.
                 </div>
               ) : (
-                <ul className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/75 bg-card">
+                <div className="space-y-4">
+                  <div className="rounded-xl border border-border/75 bg-card p-4">
+                    <ActivityHeatmap
+                      counts={commitCounts}
+                      unitLabel="commits"
+                      subtitle={effectiveRef}
+                    />
+                  </div>
+                  <ul className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/75 bg-card">
                   {(commitsQuery.data ?? []).map((commit) => (
                     <li
                       key={commit.oid}
@@ -918,7 +931,8 @@ git push -u origin ${activeRepo.default_branch}`}
                       </div>
                     </li>
                   ))}
-                </ul>
+                  </ul>
+                </div>
               )}
             </div>
           )}
@@ -1013,7 +1027,15 @@ git push -u origin ${activeRepo.default_branch}`}
                   No branch protection rules configured for <strong>{activeRepo.name}</strong>.
                 </div>
               ) : (
-                <ul className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/75 bg-card">
+                <div className="space-y-4">
+                  <div className="rounded-xl border border-border/75 bg-card p-4">
+                    <ActivityHeatmap
+                      counts={commitCounts}
+                      unitLabel="commits"
+                      subtitle={effectiveRef}
+                    />
+                  </div>
+                  <ul className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/75 bg-card">
                   {(protectionQuery.data ?? []).map((rule) => (
                     <li
                       key={rule.id}
@@ -1046,7 +1068,8 @@ git push -u origin ${activeRepo.default_branch}`}
                       )}
                     </li>
                   ))}
-                </ul>
+                  </ul>
+                </div>
               )}
             </div>
           )}

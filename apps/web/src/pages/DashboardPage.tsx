@@ -26,6 +26,7 @@ import { issueAssigneeIds, issueAssignees } from "../components/issues/AssigneeP
 import { IssueTypeIcon } from "../components/issues/IssueTypeIcon";
 import type { Issue } from "../types";
 import { Avatar } from "../components/ui/Avatar";
+import { ActivityHeatmap, aggregateDailyCounts } from "../components/ui/ActivityHeatmap";
 import { Button } from "../components/ui/Button";
 import { SelectBox } from "../components/ui/SelectBox";
 import { LabelBadge } from "../components/ui/LabelBadge";
@@ -265,6 +266,11 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
     }
     return entries;
   }, [activityQuery.data, activityScope, user]);
+
+  const activityCounts = useMemo(
+    () => aggregateDailyCounts(filteredActivity.map((entry) => entry.created_at)),
+    [filteredActivity],
+  );
 
   const handleRefreshAll = () => {
     void Promise.all([
@@ -647,6 +653,11 @@ export function DashboardPage({ onOpenCreateIssue, onSelectIssue }: DashboardPag
               ))}
             </fieldset>
           </div>
+          {filteredActivity.length > 0 && (
+            <div className="border-b border-border/75 px-4 py-3.5 sm:px-5">
+              <ActivityHeatmap counts={activityCounts} unitLabel="activities" />
+            </div>
+          )}
           <ul className="max-h-72 divide-y divide-border/75 overflow-y-auto">
             {filteredActivity.map(entry => {
               const clickableIssue = entry.entity_type === "issue" && Boolean(entry.entity_id);

@@ -5,6 +5,7 @@ import { milestonesApi, type ProjectMilestone } from "../lib/api/forgeDevHub";
 import { Button } from "./ui/Button";
 import { DateField } from "./ui/DateField";
 import { Input } from "./ui/Input";
+import { ProjectSpinner } from "./ui/ProjectSpinner";
 import { useToast } from "./ui/Toast";
 
 export function MilestonesPanel({ projectId }: { projectId: string }) {
@@ -79,11 +80,11 @@ export function MilestonesPanel({ projectId }: { projectId: string }) {
   }
 
   return (
-    <div className="space-y-4 border-t border-border/75 pt-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Flag className="h-4 w-4 text-primary" aria-hidden="true" />
-          <h3 className="text-sm font-semibold text-foreground">Milestones</h3>
+    <div className="border-t border-border/75">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border/60 px-4 py-4 sm:px-5">
+        <div className="flex min-w-0 items-center gap-2">
+          <Flag className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+          <h3 className="text-base font-semibold tracking-tight text-foreground">Milestones</h3>
           <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
             {milestones.length}
           </span>
@@ -96,14 +97,14 @@ export function MilestonesPanel({ projectId }: { projectId: string }) {
           className="gap-1.5"
         >
           <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-          New milestone
+          {showCreate ? "Cancel" : "New milestone"}
         </Button>
       </div>
 
       {showCreate && (
         <form
           onSubmit={(e) => void handleCreate(e)}
-          className="grid gap-3 rounded-xl border border-border bg-secondary/20 p-3 sm:grid-cols-3"
+          className="grid gap-3 border-b border-border/75 bg-secondary/20 px-4 py-4 sm:grid-cols-3 sm:px-5"
         >
           <Input
             label="Milestone title"
@@ -127,19 +128,50 @@ export function MilestonesPanel({ projectId }: { projectId: string }) {
             <Button type="button" size="sm" variant="ghost" onClick={() => setShowCreate(false)}>
               Cancel
             </Button>
-            <Button type="submit" size="sm" isLoading={busy}>
+            <Button type="submit" size="sm" isLoading={busy} disabled={!title.trim()}>
               Create milestone
             </Button>
           </div>
         </form>
       )}
 
-      {milestones.length === 0 ? (
-        <p className="text-xs text-muted-foreground">
-          No milestones yet. Track cross-sprint delivery targets with completion progress bars.
+      {milestonesQuery.isPending ? (
+        <ProjectSpinner size="sm" message="Loading milestones…" className="px-4 py-4 sm:px-5" />
+      ) : milestonesQuery.isError ? (
+        <p role="alert" className="px-4 py-6 text-sm text-muted-foreground sm:px-5">
+          Could not load milestones.{" "}
+          <button
+            type="button"
+            className="text-primary underline"
+            onClick={() => void milestonesQuery.refetch()}
+          >
+            Retry
+          </button>
         </p>
+      ) : milestones.length === 0 ? (
+        !showCreate && (
+          <div className="flex flex-col items-center justify-center gap-2 px-4 py-8 text-center sm:px-5">
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
+              <Flag className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <p className="text-sm font-medium text-foreground">No milestones yet</p>
+            <p className="max-w-sm text-xs text-muted-foreground">
+              Track cross-sprint delivery targets with completion progress bars.
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setShowCreate(true)}
+              className="mt-1 gap-1.5"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              Create first milestone
+            </Button>
+          </div>
+        )
       ) : (
-        <ul className="space-y-2.5">
+        <ul className="divide-y divide-border/75">
           {milestones.map((m) => {
             const total = m.open_issues + m.closed_issues;
             const pct = total > 0 ? Math.round((m.closed_issues / total) * 100) : 0;
@@ -147,12 +179,12 @@ export function MilestonesPanel({ projectId }: { projectId: string }) {
             return (
               <li
                 key={m.id}
-                className="space-y-2 rounded-xl border border-border/70 bg-secondary/15 p-3"
+                className="space-y-2.5 px-4 py-3.5 transition-colors hover:bg-accent/35 sm:px-5"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-sm text-foreground">{m.title}</span>
+                      <span className="text-sm font-semibold text-foreground">{m.title}</span>
                       <span
                         className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
                           isClosed
@@ -205,7 +237,14 @@ export function MilestonesPanel({ projectId }: { projectId: string }) {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted"
+                    role="progressbar"
+                    aria-label={`${m.title} progress`}
+                    aria-valuenow={pct}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                  >
                     <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
                   </div>
                   <span className="text-xs tabular-nums text-muted-foreground">
