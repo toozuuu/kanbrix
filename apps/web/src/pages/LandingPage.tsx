@@ -323,7 +323,7 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
               <span><GitBranch size={16} aria-hidden="true" /> Release workflow</span>
               <span className="release-key">{tasks[0].key}</span>
             </div>
-            <fieldset className="release-track m-0 border-0 p-0" aria-label="Release workflow stages">
+            <fieldset className="release-track" aria-label="Release workflow stages">
               <div className="release-track-line"><i style={{ width: `${positions[0] * 50}%` }} /></div>
               {stages.map((stage, i) => (
                 <button

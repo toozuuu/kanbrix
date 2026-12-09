@@ -238,7 +238,12 @@
   position: relative;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
+  width: 100%;
+  min-width: 0;
+  min-inline-size: 0;
   margin: 1.75rem 0;
+  padding: 0;
+  border: 0;
 }
 
 .release-track-line {
