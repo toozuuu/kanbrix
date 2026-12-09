@@ -96,7 +96,13 @@ pub struct ReceivePackUpdate {
 
 pub fn repos_root() -> PathBuf {
     let raw = std::env::var("GIT_REPOS_PATH").unwrap_or_else(|_| "repos".into());
-    PathBuf::from(raw)
+    let path = PathBuf::from(raw);
+    if path.is_relative() {
+        if let Ok(cwd) = std::env::current_dir() {
+            return cwd.join(path);
+        }
+    }
+    path
 }
 
 pub fn repo_disk_path(workspace_id: Uuid, repo_id: Uuid) -> PathBuf {
@@ -1149,9 +1155,12 @@ pub async fn seed_demo_bare_repo(
 ) -> Result<(String, String), AppError> {
     init_bare_repo(repo_path, "main", None).await?;
 
+    let abs_repo_path = tokio::fs::canonicalize(repo_path)
+        .await
+        .unwrap_or_else(|_| repo_path.to_path_buf());
     let work_dir = std::env::temp_dir().join(format!("kanbrix-seed-{}", Uuid::new_v4()));
     let res = seed_demo_in_temp_clone(
-        repo_path,
+        &abs_repo_path,
         &work_dir,
         project_key,
         repo_name,

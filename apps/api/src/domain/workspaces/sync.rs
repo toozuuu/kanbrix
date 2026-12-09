@@ -2083,7 +2083,7 @@ async fn seed_demo_full_showcase(
             .unwrap_or_else(|| "noreply@kanbrix.local".into());
 
         let disk_path = crate::domain::git::engine::repo_disk_path(ws, rid);
-        let (base_sha, head_sha) = crate::domain::git::engine::seed_demo_bare_repo(
+        let (base_sha, head_sha) = match crate::domain::git::engine::seed_demo_bare_repo(
             &disk_path,
             project_key,
             &repo_name,
@@ -2091,7 +2091,13 @@ async fn seed_demo_full_showcase(
             &author_email,
         )
         .await
-        .unwrap_or_else(|_| (String::new(), String::new()));
+        {
+            Ok(shas) => shas,
+            Err(err) => {
+                tracing::warn!(repo_id = %rid, error = ?err, "seed_demo_bare_repo failed");
+                (String::new(), String::new())
+            }
+        };
 
         let size_bytes = crate::domain::git::engine::compute_dir_size_bytes(disk_path).await;
         let _ = sqlx::query("UPDATE repositories SET size_bytes = $1 WHERE id = $2")
