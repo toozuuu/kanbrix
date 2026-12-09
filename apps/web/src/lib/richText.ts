@@ -20,6 +20,7 @@ export function sanitizeRichText(content: string) {
     ALLOW_DATA_ATTR: false,
     RETURN_DOM_FRAGMENT: true,
   });
+  if (!fragment) return "";
 
   // Code-language classes are part of the editor's storage format.
   fragment.querySelectorAll("[class]").forEach(node => {
