@@ -8,6 +8,7 @@ Comparing self-hosted open-source issue tracking and project management tools fo
 | --- | :---: | :---: | :---: | :---: | :---: |
 | **License** | **GNU AGPL-3.0** | Proprietary | Proprietary | AGPL-3.0 | GPL-3.0 |
 | **Per-seat pricing** | **$0 (Self-hosted)** | \$8–\$17+/user/mo | \$8–\$14+/user/mo | Paid tiers | \$0 (Self-hosted) |
+| **Minimum hardware** | **1 vCPU · 1 GB RAM · 10 GB SSD** | Cloud SaaS | Cloud SaaS | 2+ vCPU · 4–8 GB RAM | 1–2 vCPU · 1–2 GB RAM |
 | **Backend stack** | **Rust (Axum) + PostgreSQL** | Cloud SaaS | Cloud SaaS | Python / Next.js | Go |
 | **Single Docker Compose deploy** | **Yes (~15s prebuilt)** | No | No | Yes (multi-container) | Yes |
 | **Kanban, Scrum, Sprints, WIP, Swimlanes** | **Yes** | Yes | Partial | Yes | Basic boards |

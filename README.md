@@ -117,6 +117,19 @@ docker compose --env-file .env.production \
 
 Prebuilt multi-arch images and full VPS/backup/upgrade steps: [Deployment guide](docs/DEPLOYMENT.md).
 
+## Hardware requirements
+
+Because Kanbrix compiles to a native Rust binary (~40 MB runtime RAM) backed by PostgreSQL, Redis, and Nginx, it runs on modest hardware across `linux/amd64` and `linux/arm64`:
+
+| Profile | Team Size | CPU | RAM | Disk | Notes |
+| --- | --- | --- | --- | --- | --- |
+| **Minimum (Prebuilt GHCR)** | 1–15 users | 1 vCPU | 1 GB | 10 GB SSD | ~350–500 MB idle RAM; great for a \$4–\$6/mo VPS or Raspberry Pi 4/5 |
+| **Recommended (Team / Forge+)** | 15–100 users | 2 vCPU | 2–4 GB | 40 GB NVMe | Boards, Docs, Git hosting, Pull Requests, and Package Registry |
+| **Organization / Cluster** | 100+ users | 4+ vCPU | 8 GB | 100 GB+ / S3 | Kubernetes Helm (`deploy/helm/kanbrix`), SCIM 2.0, heavy Git/OCI traffic |
+
+- **Building from source** (`docker compose up --build`): **2+ vCPU and 4 GB RAM** (or 2 GB RAM + 2 GB swap) for Rust & Vite compilation.
+- **Optional add-ons**: Bundled **Keycloak SSO** adds ~512 MB–1 GB RAM; **Kanbrix Actions CI runners** run on separate worker hosts sized for your pipelines.
+
 ## Everyday use
 
 | Action | How |

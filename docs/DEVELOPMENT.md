@@ -2,6 +2,11 @@
 
 Welcome to local development on Kanbrix!
 
+## Prerequisites & Workstation Specs
+
+- **Runtime tools:** Git, Docker + Compose v2, Node.js 24+, and Rust 1.94+ (`cargo`, `rustfmt`, `clippy`).
+- **Recommended machine specs:** **2+ CPU cores, 8 GB+ RAM** (minimum 4 GB RAM + 2 GB swap for full Rust debug builds and Docker Compose stacks), and **10 GB+ free disk space** for `target/` and `node_modules/`.
+
 ## Monorepo Layout
 
 - `apps/api`: Axum backend in Rust (issue tracking, native bare-Git engine, Smart HTTP, Pull Requests, Kanbrix Actions CI/CD, Package/OCI Registry, ForgeFed/SCIM 2.0).

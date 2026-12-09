@@ -10,6 +10,20 @@ Use the local stack to try Kanbrix on one computer. Use the production stack for
 | Host ports | Loopback 5173, 8080, 5432 | Loopback 5173 behind a TLS proxy |
 | Persistent data | PostgreSQL, uploads, and bare Git repos (`GIT_REPOS_PATH=/app/repos`) in Docker volumes | Separate production PostgreSQL, uploads, and Git repository volumes |
 
+## Hardware & server requirements
+
+Kanbrix runs natively as a compiled Rust API (~40 MB RAM idle), Nginx static frontend (~15 MB), PostgreSQL, and Redis on both `linux/amd64` and `linux/arm64`.
+
+| Deployment Tier | Team Size | CPU | Memory | Storage | Notes |
+| --- | --- | --- | --- | --- | --- |
+| **Starter (Prebuilt GHCR images)** | 1–15 users | 1 vCPU | 1 GB RAM | 10 GB SSD | Runs smoothly on a small \$4–\$6/mo VPS or Raspberry Pi 4/5 |
+| **Recommended (Team / Forge+)** | 15–100 users | 2 vCPU | 2–4 GB RAM | 40 GB NVMe SSD | Ideal for Kanban/Scrum, Docs, Git hosting, PRs, and Package Registry |
+| **Organization / Kubernetes** | 100+ users | 4+ vCPU | 8 GB RAM | 100 GB+ NVMe or S3/R2 | Multi-replica API, Helm chart, SCIM 2.0, and heavy Git/OCI workloads |
+
+- **Source builds (`docker compose up --build`):** Compiling the Rust backend and Vite bundle requires at least **2 vCPU, 4 GB RAM** (or 2 GB RAM with 2 GB swap), and **10 GB free disk space** for intermediate Cargo/Docker layers. On 1 GB VPS hosts, use **Section 2D (prebuilt GHCR images)** instead of compiling on the server.
+- **Helm defaults:** [`deploy/helm/kanbrix/values.yaml`](../deploy/helm/kanbrix/values.yaml) requests `100m` CPU / `128Mi` RAM (limit `1000m` / `512Mi`) for `api` and `50m` CPU / `64Mi` RAM (limit `500m` / `256Mi`) for `web`, plus `10Gi` for uploads and `20Gi` for Git repos.
+- **Optional services:** Running the `docker-compose.keycloak.yml` overlay adds **~512 MB–1 GB RAM** for Keycloak. Self-hosted **Kanbrix Actions** CI runners should be deployed on dedicated runner hosts/VMs sized to your build jobs.
+
 ## 1. Prepare the machine
 
 Install Git and Docker with the Compose v2 plugin. On Windows or macOS, start Docker Desktop. Windows users should select Linux containers. On a Linux server, start Docker Engine and use an account permitted to manage containers. Check both commands before cloning. The first build needs internet access to fetch images and dependencies.

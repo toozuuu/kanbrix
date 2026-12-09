@@ -4,8 +4,8 @@ import { LandingBoardPreview } from "./LandingBoardPreview";
 import type { ComponentType } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowDown, ArrowRight, Check, ChevronDown, ClipboardList, Columns3, Copy, FileText,
-  GitBranch, RotateCcw, Server, SlidersHorizontal, Terminal,
+  ArrowDown, ArrowRight, Check, ChevronDown, ClipboardList, Columns3, Copy, Cpu, FileText,
+  GitBranch, GitPullRequest, Package, RotateCcw, Server, Terminal,
 } from "lucide-react";
 import { useDocumentMeta } from "../lib/useDocumentMeta";
 import { copyTextToClipboard } from "../lib/utils";
@@ -16,27 +16,27 @@ const stableVersion = "1.3.0";
 const dockerQuickstart = `git clone https://github.com/toozuuu/kanbrix.git\ncd kanbrix\ndocker compose up --build --wait`;
 
 export const LANDING_DESCRIPTION =
-  "Self-host Kanbrix, a fast Rust + React open-source Jira alternative (AGPL-3.0) with multi-board Kanban and Scrum, project docs, SLA policies, public roadmaps, milestones, release assets, built-in AI Bot, Keycloak SSO, and an MCP connector.";
+  "Self-host Kanbrix v1.3.0, a fast Rust + React open-source Jira alternative & software forge (AGPL-3.0) with Kanban/Scrum boards, project docs, native Git hosting, PRs with AI code review, CI/CD Actions, OCI/package registry, Keycloak SSO, SCIM 2.0, and MCP—running on as little as 1 vCPU and 1 GB RAM.";
 
 export const LANDING_FEATURES = [
   {
-    icon: FileText,
-    title: "Project docs, public sharing & comments",
-    body: "Write release notes, specs, and handoffs in the same project—and share them externally with full control.",
+    icon: GitPullRequest,
+    title: "Native Git hosting, PRs & AI code review",
+    body: "Host bare Git repositories right alongside your boards—with Smart HTTP push/pull, Pull Requests, and built-in CI/CD.",
     details: [
-      "Share any doc via a public link with View only, Can comment, or Can edit access—with conflict protection and guest version history.",
-      "Highlight any section of a document to post inline quoted comments or turn highlighted text into a tracked project issue in one click.",
-      "Mention teammates with @mentions and embed dark-mode aware Mermaid diagrams in Markdown docs.",
+      "Browse branches, tags, line-numbered code, verified commit badges, and .tar.gz archives, protected by branch protection rules and OpenSSH keys.",
+      "Review Pull Requests with unified diffs, inline comments, Merge/Squash/Rebase, automatic Closes KEY-123 issue closing, and one-click AI Code Review.",
+      "Run self-hosted Kanbrix Actions CI runners with masked secrets, terminal logs, and AI failure triage—plus a built-in OCI (/v2/), npm, Cargo & generic registry.",
     ],
   },
   {
     icon: Terminal,
-    title: "Built-in AI Bot, dev tools & MCP",
-    body: "Use a workspace AI Bot directly on tickets, connect coding assistants via MCP, and track time in one place.",
+    title: "Built-in AI Bot, docs & MCP connector",
+    body: "Write shareable project docs, run an AI Bot directly on tickets and PRs, and connect coding assistants via MCP.",
     details: [
-      "Configure OpenAI, Grok (xAI), OpenRouter, or custom endpoints to break down issues into subtasks, draft release notes, triage, and auto-reply to @bot.",
-      "Connect ChatGPT, Claude, Cursor, Copilot, or Claude Code via OAuth 2.1 or stdio MCP with tools, resources, and prompts.",
-      "Copy formatted Markdown ticket context for AI agents, run a built-in timer, and send native Slack/Discord webhook cards.",
+      "Share project docs publicly (View, Comment, or Edit) with guest version history, highlight-to-comment, highlight-to-issue, and dark-mode Mermaid diagrams.",
+      "Configure OpenAI, Grok (xAI), OpenRouter, or custom endpoints to break down issues, draft release notes, review PRs, triage CI failures, and reply to @bot.",
+      "Connect ChatGPT, Claude, Cursor, Copilot, or Claude Code via OAuth 2.1 or stdio MCP, plus import from Jira, Forgejo/Gitea, GitHub, or Linear.",
     ],
     guide: {
       href: "https://github.com/toozuuu/kanbrix/blob/main/docs/MCP.md",
@@ -46,26 +46,64 @@ export const LANDING_FEATURES = [
   {
     icon: Columns3,
     title: "Multi-board, Roadmap & Releases",
-    body: "Run multiple boards, private projects, inline List quick-edit, Jira-style Releases, and a public customer Roadmap with feature voting.",
+    body: "Run multiple boards, milestones, downloadable SHA-256 release binary assets, Jira-style Releases, and a public customer Roadmap with feature voting.",
   },
   {
     icon: ClipboardList,
     title: "Portfolio, SLA & Recurring Tasks",
-    body: "Track cross-project health, live SLA countdown badges, recurring scheduled issues, inbound email-to-ticket, and CSV/JSON audit log export.",
+    body: "Track cross-project health, live SLA countdown badges, recurring scheduled issues, inbound email-to-ticket, JQL filters, and CSV/JSON audit export.",
   },
   {
-    icon: SlidersHorizontal,
-    title: "JQL filters, forms & export",
-    body: "Filter with OR clauses, multi-assignee tokens, and saved quick filters; customize issue forms; export to CSV or JSON.",
+    icon: Package,
+    title: "OCI, npm, Cargo & Generic Registry",
+    body: "Publish Docker/OCI container images (/v2/), npm packages, Cargo crates, PyPI, and generic binaries with SHA-256 digests and Local/S3 streaming.",
   },
   {
     icon: Server,
-    title: "Self-hosted Docker & Keycloak SSO",
-    body: "Deploy with Docker Compose, a single Rust binary, PostgreSQL, and optional Keycloak OIDC SSO with Single Logout and role sync.",
+    title: "Keycloak SSO, SCIM 2.0 & ForgeFed",
+    body: "Deploy with Docker Compose or Helm; connect Keycloak OIDC SSO, Okta/Entra SCIM 2.0 user provisioning, Org Teams, and ForgeFed federation.",
+  },
+];
+
+const HARDWARE_TIERS = [
+  {
+    tier: "Starter / Solo",
+    users: "1–15 users",
+    recommended: false,
+    cpu: "1 vCPU (amd64 or arm64)",
+    ram: "1 GB RAM (prebuilt images)",
+    storage: "10 GB SSD",
+    summary:
+      "Runs the Rust API, React/Nginx UI, PostgreSQL, and Redis on a $4–$6/mo VPS or Raspberry Pi 4/5 (~350–500 MB idle RAM).",
+  },
+  {
+    tier: "Team / Production",
+    users: "15–100 users",
+    recommended: true,
+    cpu: "2 vCPU",
+    ram: "2–4 GB RAM",
+    storage: "40 GB NVMe SSD",
+    summary:
+      "Sweet spot for Kanban/Scrum, Docs, Native Git Hosting, Pull Requests, Package Registry, and optional Keycloak SSO.",
+  },
+  {
+    tier: "Organization / Forge+",
+    users: "100+ users",
+    recommended: false,
+    cpu: "4+ vCPU",
+    ram: "8 GB RAM",
+    storage: "100 GB+ NVMe or S3/R2",
+    summary:
+      "Built for Kubernetes (Helm), SCIM 2.0, heavy Git/OCI traffic, offloaded S3 object storage, and dedicated CI runner workers.",
   },
 ];
 
 export const LANDING_FAQS = [
+  {
+    question: "What hardware specs do I need to self-host Kanbrix?",
+    answer:
+      "With prebuilt multi-arch GHCR images (linux/amd64 and linux/arm64), Kanbrix runs comfortably on 1 vCPU, 1 GB RAM, and 10 GB SSD (idle footprint is under 512 MB RAM across Rust API, Nginx, PostgreSQL, and Redis). For 15–100 users with native Git hosting, packages, or Keycloak SSO, we recommend 2 vCPU, 2–4 GB RAM, and 40 GB SSD. Building from source requires 2+ vCPU and 4 GB RAM (or 2 GB RAM + 2 GB swap) for Rust and Vite compilation.",
+  },
   {
     question: "Is Kanbrix a free, open-source Jira alternative for companies?",
     answer:
@@ -74,7 +112,7 @@ export const LANDING_FAQS = [
   {
     question: "How does Kanbrix compare to Jira Cloud, Linear, Plane, and Forgejo?",
     answer:
-      "Unlike Jira Cloud or Linear, Kanbrix runs on your own hardware in a single Rust binary + PostgreSQL with no per-seat billing. Compared to Plane CE and Forgejo boards, Kanbrix includes project docs with public sharing and highlight comments, SLA countdown badges, public roadmaps, milestones, release binary assets, Keycloak OIDC SSO, a built-in AI Bot, and an OAuth 2.1 MCP server out of the box.",
+      "Unlike Jira Cloud or Linear, Kanbrix runs on your own hardware in a single Rust binary + PostgreSQL with no per-seat billing. In v1.3.0, Kanbrix combines full Jira-style project management (multi-board Kanban/Scrum, Docs, SLA countdowns, Public Roadmaps) with a complete self-hosted forge: native Git hosting, Pull Requests with AI code review, self-hosted CI/CD Actions, an OCI/npm/Cargo package registry, ForgeFed federation, Keycloak SSO, SCIM 2.0, and an OAuth 2.1 MCP server.",
   },
   {
     question: "Can external users view, comment on, or edit shared docs without an account?",
@@ -82,14 +120,14 @@ export const LANDING_FAQS = [
       "Yes. Toggle public sharing on any project doc and choose View only, Can comment, or Can edit. External users can highlight text to add section comments, and every external edit is saved to version history with their name so your team can review or restore earlier versions.",
   },
   {
-    question: "Does Kanbrix support Keycloak SSO and built-in AI?",
+    question: "Does Kanbrix support Keycloak SSO, SCIM 2.0, and built-in AI?",
     answer:
-      "Yes. Run the included Keycloak Docker overlay for OIDC SSO with Single Logout and optional workspace role sync while keeping local login intact, and connect OpenAI, Grok (xAI), OpenRouter, or custom endpoints for the built-in AI Bot.",
+      "Yes. Run the included Keycloak Docker overlay for OIDC SSO with Single Logout and role sync, provision users from Okta/Entra/Keycloak via RFC 7644 SCIM 2.0, and connect OpenAI, Grok (xAI), OpenRouter, or custom endpoints for the built-in AI Bot (ticket assist, PR code review, and CI failure triage).",
   },
   {
-    question: "Does Kanbrix support multi-board projects, sprints, and releases?",
+    question: "Does Kanbrix support native Git hosting, Pull Requests, and CI/CD?",
     answer:
-      "Yes. Create multiple boards per project with per-board Dashboards, customize columns and WIP limits, assign multiple teammates per ticket, and bundle completed work with the Jira-style board Release modal.",
+      "Yes. Create bare Git repositories per project, clone/push over Smart HTTP, manage OpenSSH keys and branch protection rules, open Pull Requests that auto-close linked issues on merge, and register self-hosted Kanbrix Actions runners alongside a built-in OCI/npm/Cargo/generic package registry.",
   },
   {
     question: "Which coding assistants can connect through MCP?",
@@ -97,17 +135,17 @@ export const LANDING_FAQS = [
       "The built-in Model Context Protocol (MCP) connector works with ChatGPT, Claude, Cursor, GitHub Copilot Chat in VS Code, and Claude Code over local stdio or remote HTTPS with OAuth 2.1 (native, Auth0, or Keycloak).",
   },
   {
-    question: "Can I track time without a separate app?",
+    question: "Can I try every feature without manually setting up data?",
     answer:
-      "Yes. Start and stop the built-in timer on a ticket. Kanbrix saves the time entry and shows the ticket’s total logged time alongside story points.",
+      "Yes. After signing in, click Load sample project to automatically seed a full showcase project with 10 enriched issues, 3 sprints, boards, SLA policies, public roadmap, Mermaid docs, milestones, releases with a binary asset, a live Git repo with branches and PR #1, CI runs, and OCI/npm/generic packages.",
   },
 ];
 
 const ARCHITECTURE_SPECS = [
-  { label: "Backend", value: "Rust + Axum single binary" },
-  { label: "Database", value: "PostgreSQL + SQLx migrations" },
-  { label: "Identity", value: "Keycloak OIDC SSO + 2FA" },
-  { label: "AI & MCP", value: "Built-in AI Bot + OAuth 2.1 MCP" },
+  { label: "Backend", value: "Rust + Axum single binary (~40 MB RAM)" },
+  { label: "Storage", value: "PostgreSQL, Redis, Local or S3 + /app/repos" },
+  { label: "Architectures", value: "linux/amd64 & linux/arm64 (GHCR / Helm)" },
+  { label: "Minimum VPS", value: "1 vCPU · 1 GB RAM · 10 GB SSD" },
 ];
 
 const useBoardLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -227,6 +265,7 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
             <a href="#demo">Live board</a>
             <a href="#features">Capabilities</a>
             <a href="#self-host">Self-host</a>
+            <a href="#hardware">Hardware</a>
             <a href="#faq">FAQ</a>
             {marketingOnly ? (
               <a className="launch-nav-cta" href="https://github.com/toozuuu/kanbrix">
@@ -253,10 +292,10 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
                 <span>Previewing v{featuredVersion}</span>
               )}
             </div>
-            <h1>Issue tracking that stays on your hardware.</h1>
+            <h1>Issue tracking &amp; software forge on your hardware.</h1>
             <p>
-              Plan sprints, track issues, write project docs, and connect coding agents in one fast workspace.
-              Built with Rust and PostgreSQL—deploy on your own server in minutes.
+              Plan sprints, track issues, write project docs, host Git repos with AI-reviewed PRs, run CI/CD Actions,
+              and publish OCI packages in one fast Rust workspace—running on as little as 1 vCPU and 1 GB RAM.
             </p>
             <div className="launch-actions">
               {marketingOnly ? (
@@ -273,9 +312,9 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
               </a>
             </div>
             <section className="launch-proof" aria-label="Key capabilities">
-              <span>Multi-board Kanban, Scrum &amp; Releases</span>
-              <span>Public shared docs &amp; highlight comments</span>
-              <span>Built-in AI Bot, Keycloak SSO &amp; MCP</span>
+              <span>Kanban, Scrum, Docs &amp; Releases</span>
+              <span>Native Git, PRs, CI Actions &amp; OCI Registry</span>
+              <span>Runs on 1 vCPU / 1 GB RAM · AGPL-3.0</span>
             </section>
           </div>
 
@@ -379,8 +418,8 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
             <div className="launch-deploy-copy">
               <h2 id="self-host-heading">Up and running in one command.</h2>
               <p>
-                Clone the repository, start Docker Compose, and open your workspace on port 5173.
-                Back up to local storage, S3, Google Drive, or OneDrive whenever you need.
+                Clone the repository, start Docker Compose (or pull prebuilt multi-arch GHCR images / Helm chart),
+                and open your workspace on port 5173. Back up to local storage, S3, Google Drive, or OneDrive.
               </p>
               <dl className="launch-arch-list">
                 {ARCHITECTURE_SPECS.map(spec => (
@@ -401,6 +440,69 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
               </div>
               <pre><code>{dockerQuickstart}</code></pre>
             </div>
+          </div>
+        </section>
+
+        <section id="hardware" className="launch-section" aria-labelledby="hardware-heading">
+          <div className="launch-section-head">
+            <h2 id="hardware-heading">Hardware &amp; server requirements</h2>
+            <p>
+              Because Kanbrix compiles to a single native Rust binary instead of a heavy JVM or Node runtime,
+              your entire team can run on modest hardware—from a $5/mo VPS or Raspberry Pi up to Kubernetes.
+            </p>
+          </div>
+
+          <div className="launch-hardware-grid">
+            {HARDWARE_TIERS.map((item) => (
+              <article
+                key={item.tier}
+                className="launch-hardware-card"
+                data-recommended={item.recommended ? "true" : undefined}
+              >
+                <div className="launch-hardware-head">
+                  <div>
+                    <h3>{item.tier}</h3>
+                    <span className="launch-hardware-users">{item.users}</span>
+                  </div>
+                  {item.recommended && <span className="launch-hardware-badge">Recommended</span>}
+                </div>
+                <dl className="launch-hardware-specs">
+                  <div>
+                    <dt>CPU</dt>
+                    <dd>{item.cpu}</dd>
+                  </div>
+                  <div>
+                    <dt>Memory</dt>
+                    <dd>{item.ram}</dd>
+                  </div>
+                  <div>
+                    <dt>Storage</dt>
+                    <dd>{item.storage}</dd>
+                  </div>
+                </dl>
+                <p>{item.summary}</p>
+              </article>
+            ))}
+          </div>
+
+          <div className="launch-hardware-notes">
+            <p>
+              <Cpu size={16} aria-hidden="true" />
+              <span>
+                <strong>Prebuilt images vs. building from source:</strong> Pulling prebuilt{" "}
+                <code>linux/amd64</code> or <code>linux/arm64</code> images from GHCR runs smoothly on 1 GB RAM.
+                Building locally from source (<code>docker compose up --build</code>) needs <strong>2+ vCPU and 4 GB RAM</strong>{" "}
+                (or 2 GB RAM + 2 GB swap) for Rust &amp; Vite compilation.
+              </span>
+            </p>
+            <p>
+              <FileText size={16} aria-hidden="true" />
+              <span>
+                <strong>Optional workloads:</strong> Enabling the bundled <strong>Keycloak SSO</strong> overlay adds
+                ~512 MB–1 GB RAM. For <strong>Kanbrix Actions CI/CD</strong>, run self-hosted runners on separate
+                worker VMs sized for your build pipelines.
+              </span>
+            </p>
           </div>
         </section>
 

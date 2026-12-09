@@ -855,6 +855,127 @@
   color: #d8e8fc;
 }
 
+/* Hardware Requirements */
+.launch-hardware-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 24px;
+}
+
+.launch-hardware-card {
+  display: flex;
+  flex-direction: column;
+  padding: 22px 20px;
+  border-radius: 14px;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--card));
+}
+
+.launch-hardware-card[data-recommended="true"] {
+  border-color: hsl(var(--primary) / 0.6);
+  box-shadow: 0 12px 30px -22px hsl(var(--primary) / 0.55);
+}
+
+.launch-hardware-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.launch-hardware-head h3 {
+  font-size: 1.05rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.launch-hardware-users {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-code);
+  font-size: 0.78rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.launch-hardware-badge {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: hsl(var(--primary) / 0.12);
+  color: hsl(var(--primary));
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+
+.launch-hardware-specs {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  padding-block: 14px;
+  border-top: 1px solid hsl(var(--border) / 0.75);
+  border-bottom: 1px solid hsl(var(--border) / 0.75);
+}
+
+.launch-hardware-specs > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.launch-hardware-specs dt {
+  font-size: 0.78rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.launch-hardware-specs dd {
+  font-family: var(--font-code);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-align: right;
+  color: hsl(var(--foreground));
+}
+
+.launch-hardware-card p {
+  margin-top: 14px;
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: hsl(var(--muted-foreground));
+}
+
+.launch-hardware-notes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 16px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--muted) / 0.45);
+}
+
+.launch-hardware-notes p {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: hsl(var(--muted-foreground));
+}
+
+.launch-hardware-notes p svg {
+  flex: none;
+  margin-top: 2px;
+  color: hsl(var(--primary));
+}
+
+.launch-hardware-notes code {
+  font-family: var(--font-code);
+  font-size: 0.8rem;
+  color: hsl(var(--foreground));
+}
+
 /* Two-Column FAQ */
 .launch-faq-layout {
   display: grid;
@@ -981,7 +1102,9 @@
 @media (max-width: 960px) {
   .launch-hero,
   .launch-deploy,
-  .launch-faq-layout {
+  .launch-faq-layout,
+  .launch-hardware-grid,
+  .launch-hardware-notes {
     grid-template-columns: 1fr;
   }
   .launch-specs-grid {

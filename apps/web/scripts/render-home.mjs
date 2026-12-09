@@ -49,7 +49,9 @@ try {
     codeRepository: "https://github.com/toozuuu/kanbrix",
     downloadUrl: "https://github.com/toozuuu/kanbrix/releases",
     keywords:
-      "open source jira alternative, self-hosted kanban, scrum board, rust issue tracker, docker compose project management, mcp server, keycloak sso, agpl-3.0",
+      "open source jira alternative, self-hosted software forge, self-hosted git hosting, self-hosted kanban, scrum board, rust issue tracker, docker compose project management, ci cd actions, oci registry, mcp server, keycloak sso, scim 2.0, agpl-3.0",
+    memoryRequirements: "1 GB RAM minimum (prebuilt images); 2-4 GB RAM recommended for teams",
+    storageRequirements: "10 GB SSD minimum; 40 GB+ NVMe SSD or S3 for Git repositories and packages",
     description: LANDING_DESCRIPTION,
     author: {
       "@type": "Organization",
@@ -83,9 +85,15 @@ try {
   const llmsLines = [
     "# Kanbrix",
     "",
-    "> Open-source, self-hosted Jira alternative built with Rust (Axum), PostgreSQL, and React (AGPL-3.0).",
+    "> Open-source, self-hosted Jira alternative and software forge built with Rust (Axum), PostgreSQL, and React (AGPL-3.0).",
     "",
-    "Kanbrix gives engineering teams multi-board Kanban and Scrum, sprints, milestones, downloadable release assets, project docs with public sharing and highlight comments, SLA policies, public customer roadmaps, a built-in AI Bot, Keycloak OIDC SSO, and a native OAuth 2.1 / stdio Model Context Protocol (MCP) connector.",
+    "Kanbrix v1.3.0 gives engineering teams multi-board Kanban and Scrum, sprints, milestones, downloadable release assets, project docs with public sharing and highlight comments, native Git hosting (Smart HTTP, SSH keys, branch protection), Pull Requests with AI code review, self-hosted Kanbrix Actions CI/CD, a built-in OCI/npm/Cargo/generic package registry, ForgeFed federation, Enterprise SCIM 2.0, Keycloak OIDC SSO, a built-in AI Bot, and an OAuth 2.1 / stdio MCP connector.",
+    "",
+    "## Hardware Requirements",
+    "- Minimum (Starter / 1-15 users, prebuilt GHCR images): 1 vCPU (amd64 or arm64), 1 GB RAM, 10 GB SSD.",
+    "- Recommended (Team / 15-100 users): 2 vCPU, 2-4 GB RAM, 40 GB NVMe SSD.",
+    "- Organization (100+ users / Kubernetes Helm): 4+ vCPU, 8 GB RAM, 100 GB+ NVMe or S3/R2 object storage.",
+    "- Building from source: 2+ vCPU and 4 GB RAM (or 2 GB RAM + 2 GB swap) for Rust/Vite compilation.",
     "",
     "## Key Links",
     `- Repository: https://github.com/toozuuu/kanbrix`,
