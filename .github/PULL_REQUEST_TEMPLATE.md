@@ -1,3 +1,5 @@
+<!-- Please target `develop` for features, fixes, and chores. Target `main` only for `develop` -> `main` promotions or urgent hotfixes. -->
+
 ## Summary
 
 <!-- Briefly describe what this PR changes and why. -->
