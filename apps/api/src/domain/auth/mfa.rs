@@ -1,6 +1,6 @@
 use axum::{extract::State, http::StatusCode, Json};
 use chrono::Utc;
-use rand::RngCore;
+use rand::Rng;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -197,7 +197,7 @@ pub fn verify_totp(secret_b32: &str, code: &str, unix_secs: i64) -> bool {
 fn generate_recovery_codes() -> (Vec<String>, Vec<String>) {
     let mut raw = Vec::with_capacity(8);
     let mut hashes = Vec::with_capacity(8);
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
     for _ in 0..8 {
         let mut bytes = [0u8; 5];
         rng.fill_bytes(&mut bytes);
@@ -242,7 +242,7 @@ pub async fn setup(
     }
 
     let mut raw = [0u8; 20];
-    rand::thread_rng().fill_bytes(&mut raw);
+    rand::rng().fill_bytes(&mut raw);
     let secret = base32_encode(&raw);
 
     sqlx::query("UPDATE users SET totp_secret = $1, updated_at = NOW() WHERE id = $2")

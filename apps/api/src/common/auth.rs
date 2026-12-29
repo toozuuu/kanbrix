@@ -7,7 +7,7 @@ use argon2::{
 use axum::{extract::FromRequestParts, http::request::Parts};
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use chrono::Utc;
-use rand::RngCore;
+use rand::Rng;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
@@ -129,7 +129,7 @@ pub fn verify_password(password: &str, hash: &str) -> Result<bool, AppError> {
 
 pub fn generate_session_token() -> (String, String) {
     let mut bytes = [0u8; 32];
-    rand::thread_rng().fill_bytes(&mut bytes);
+    rand::rng().fill_bytes(&mut bytes);
     let token = hex::encode(bytes);
     let hash = hash_token(&token);
     (token, hash)
@@ -137,7 +137,7 @@ pub fn generate_session_token() -> (String, String) {
 
 pub fn generate_personal_access_token() -> (String, String, String) {
     let mut bytes = [0u8; 32];
-    rand::thread_rng().fill_bytes(&mut bytes);
+    rand::rng().fill_bytes(&mut bytes);
     let token = format!("{PERSONAL_ACCESS_TOKEN_PREFIX}{}", hex::encode(bytes));
     let prefix: String = token.chars().take(12).collect();
     let hash = hash_token(&token);
@@ -146,7 +146,7 @@ pub fn generate_personal_access_token() -> (String, String, String) {
 
 pub fn generate_prefixed_token(prefix: &str, byte_len: usize) -> (String, String) {
     let mut bytes = vec![0u8; byte_len];
-    rand::thread_rng().fill_bytes(&mut bytes);
+    rand::rng().fill_bytes(&mut bytes);
     let token = format!("{prefix}{}", hex::encode(bytes));
     let hash = hash_token(&token);
     (token, hash)
