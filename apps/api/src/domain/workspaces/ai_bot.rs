@@ -338,7 +338,7 @@ async fn build_issue_context(
         SELECT u.name, c.body
         FROM comments c
         JOIN users u ON c.author_id = u.id
-        WHERE c.issue_id = $1
+        WHERE c.issue_id = $1 AND NOT c.is_internal
         ORDER BY c.created_at DESC
         LIMIT 8
         "#,

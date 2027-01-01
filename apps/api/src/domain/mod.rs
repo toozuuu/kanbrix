@@ -9,6 +9,7 @@ pub mod labels;
 pub mod notifications;
 pub mod packages;
 pub mod projects;
+pub mod service_desk;
 pub mod sprints;
 pub mod system;
 pub mod workspaces;

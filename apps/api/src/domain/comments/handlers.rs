@@ -16,6 +16,21 @@ use crate::{
     domain::notifications::mentions::{notify_new_mentions, MentionTarget},
 };
 
+#[derive(sqlx::FromRow)]
+struct CommentListRow {
+    id: Uuid,
+    issue_id: Uuid,
+    author_id: Uuid,
+    author_name: String,
+    author_avatar_url: Option<String>,
+    body: String,
+    is_internal: bool,
+    portal_author_email: Option<String>,
+    portal_author_name: Option<String>,
+    created_at: chrono::DateTime<chrono::Utc>,
+    updated_at: chrono::DateTime<chrono::Utc>,
+}
+
 #[utoipa::path(get,path="/api/v1/issues/{issue_id}/comments",params(("issue_id"=Uuid,Path,description="issue id")),responses((status=200,body=[CommentResponse])))]
 pub async fn list_comments(
     auth_user: AuthenticatedUser,
@@ -54,17 +69,18 @@ pub async fn list_comments(
         ));
     }
 
-    let rows = sqlx::query!(
+    let rows = sqlx::query_as::<_, CommentListRow>(
         r#"
-        SELECT c.id, c.issue_id, c.author_id, u.name as author_name, u.avatar_url as author_avatar_url,
-               c.body, c.created_at, c.updated_at
+        SELECT c.id, c.issue_id, c.author_id, u.name AS author_name, u.avatar_url AS author_avatar_url,
+               c.body, c.is_internal, c.portal_author_email, c.portal_author_name,
+               c.created_at, c.updated_at
         FROM comments c
         JOIN users u ON c.author_id = u.id
         WHERE c.issue_id = $1
         ORDER BY c.created_at ASC
         "#,
-        issue_id
     )
+    .bind(issue_id)
     .fetch_all(&state.pool)
     .await
     .map_err(AppError::DatabaseError)?;
@@ -75,9 +91,12 @@ pub async fn list_comments(
             id: r.id,
             issue_id: r.issue_id,
             author_id: r.author_id,
-            author_name: r.author_name,
+            author_name: r.portal_author_name.clone().unwrap_or(r.author_name),
             author_avatar_url: r.author_avatar_url,
             body: r.body,
+            is_internal: r.is_internal,
+            portal_author_email: r.portal_author_email,
+            portal_author_name: r.portal_author_name,
             created_at: r.created_at,
             updated_at: r.updated_at,
         })
@@ -168,6 +187,29 @@ mod permission_tests {
     }
 }
 
+#[derive(sqlx::FromRow)]
+struct IssueCommentContextRow {
+    workspace_id: Uuid,
+    membership: String,
+    project_id: Uuid,
+    project_key: String,
+    issue_number: i32,
+    issue_title: String,
+    reporter_email: Option<String>,
+    email_thread_id: Option<String>,
+}
+
+#[derive(sqlx::FromRow)]
+struct InsertedCommentRow {
+    id: Uuid,
+    issue_id: Uuid,
+    author_id: Uuid,
+    body: String,
+    is_internal: bool,
+    created_at: chrono::DateTime<chrono::Utc>,
+    updated_at: chrono::DateTime<chrono::Utc>,
+}
+
 #[utoipa::path(post,path="/api/v1/issues/{issue_id}/comments",params(("issue_id"=Uuid,Path,description="issue id")),request_body=CreateCommentRequest,responses((status=201,body=CommentResponse)))]
 pub async fn create_comment(
     auth_user: AuthenticatedUser,
@@ -180,10 +222,10 @@ pub async fn create_comment(
         .map_err(|e| AppError::ValidationError(e.to_string()))?;
 
     // Verify membership
-    let (workspace_id, membership, project_id, issue_title): (Uuid, String, Uuid, String) =
-        sqlx::query_as(
-            r#"
-        SELECT p.workspace_id, wm.role, p.id, i.title
+    let ctx = sqlx::query_as::<_, IssueCommentContextRow>(
+        r#"
+        SELECT p.workspace_id, wm.role AS membership, p.id AS project_id, p.project_key,
+               i.issue_number, i.title AS issue_title, i.reporter_email, i.email_thread_id
         FROM issues i
         JOIN projects p ON i.project_id = p.id
         JOIN workspace_members wm ON p.workspace_id = wm.workspace_id
@@ -199,47 +241,70 @@ pub async fn create_comment(
               )
           )
         "#,
-        )
-        .bind(issue_id)
-        .bind(auth_user.id)
-        .fetch_optional(&state.pool)
-        .await
-        .map_err(AppError::DatabaseError)?
-        .ok_or_else(|| AppError::NotFound("Issue not found or access denied".into()))?;
-    let role = WorkspaceRole::parse(&membership)
+    )
+    .bind(issue_id)
+    .bind(auth_user.id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?
+    .ok_or_else(|| AppError::NotFound("Issue not found or access denied".into()))?;
+    let role = WorkspaceRole::parse(&ctx.membership)
         .ok_or_else(|| AppError::Internal("Unknown workspace role in database".into()))?;
     authorize_comment_creation(&role)?;
     crate::domain::workspaces::configuration::permit(
         &state.pool,
-        workspace_id,
-        &membership,
+        ctx.workspace_id,
+        &ctx.membership,
         "edit_issues",
     )
     .await?;
 
     let mut tx = state.pool.begin().await?;
-    let row = sqlx::query!(
+    let message_id = if !payload.is_internal && ctx.reporter_email.is_some() {
+        Some(format!(
+            "<kanbrix-{}-{}@kanbrix.local>",
+            issue_id,
+            Uuid::new_v4()
+        ))
+    } else {
+        None
+    };
+
+    let row = sqlx::query_as::<_, InsertedCommentRow>(
         r#"
-        INSERT INTO comments (issue_id, author_id, body)
-        VALUES ($1, $2, $3)
-        RETURNING id, issue_id, author_id, body, created_at, updated_at
+        INSERT INTO comments (issue_id, author_id, body, is_internal, email_message_id)
+        VALUES ($1, $2, $3, $4, $5)
+        RETURNING id, issue_id, author_id, body, is_internal, created_at, updated_at
         "#,
-        issue_id,
-        auth_user.id,
-        payload.body
     )
+    .bind(issue_id)
+    .bind(auth_user.id)
+    .bind(&payload.body)
+    .bind(payload.is_internal)
+    .bind(&message_id)
     .fetch_one(&mut *tx)
     .await
     .map_err(AppError::DatabaseError)?;
 
+    // Track first agent public response for SLA metrics.
+    if !payload.is_internal {
+        sqlx::query(
+            "UPDATE issues SET first_response_at = COALESCE(first_response_at, NOW()) WHERE id = $1",
+        )
+        .bind(issue_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(AppError::DatabaseError)?;
+    }
+
     notify_new_mentions(
         &mut tx,
         auth_user.id,
-        project_id,
+        ctx.project_id,
         MentionTarget::Comment {
             issue_id,
             id: row.id,
-            title: &issue_title,
+            title: &ctx.issue_title,
         },
         "",
         &row.body,
@@ -247,13 +312,61 @@ pub async fn create_comment(
     .await?;
     tx.commit().await?;
 
-    crate::domain::workspaces::ai_bot::maybe_spawn_mention_reply(
-        state.pool.clone(),
-        workspace_id,
-        issue_id,
-        auth_user.id,
-        row.body.clone(),
-    );
+    // Two-way email reply to external customer when posting a customer-visible comment.
+    if !payload.is_internal {
+        if let Some(customer_email) = ctx.reporter_email.clone() {
+            let pool = state.pool.clone();
+            let ws_id = ctx.workspace_id;
+            let identifier = format!("{}-{}", ctx.project_key, ctx.issue_number);
+            let subject = format!("Re: [{identifier}] {}", ctx.issue_title);
+            let reply_text = format!(
+                "{} replied to your request {}:\n\n{}\n\n---\nReply to this email keeping [{}] in the subject to add a follow-up.",
+                auth_user.name, identifier, row.body, identifier
+            );
+            let msg_id =
+                message_id.unwrap_or_else(|| format!("<kanbrix-{}@kanbrix.local>", row.id));
+            let in_reply_to = ctx.email_thread_id.clone();
+            let comment_id = row.id;
+            tokio::spawn(async move {
+                let sent = crate::domain::workspaces::email::send_thread_email(
+                    &pool,
+                    ws_id,
+                    &customer_email,
+                    &subject,
+                    &reply_text,
+                    false,
+                    Some((&msg_id, in_reply_to.as_deref())),
+                )
+                .await
+                .unwrap_or(false);
+                if sent {
+                    let _ = sqlx::query(
+                        "INSERT INTO email_thread_messages
+                            (issue_id, comment_id, direction, message_id, in_reply_to, from_email, to_email, subject)
+                         VALUES ($1, $2, 'outbound', $3, $4, 'support@kanbrix', $5, $6)",
+                    )
+                    .bind(issue_id)
+                    .bind(comment_id)
+                    .bind(&msg_id)
+                    .bind(&in_reply_to)
+                    .bind(&customer_email)
+                    .bind(&subject)
+                    .execute(&pool)
+                    .await;
+                }
+            });
+        }
+    }
+
+    if !payload.is_internal {
+        crate::domain::workspaces::ai_bot::maybe_spawn_mention_reply(
+            state.pool.clone(),
+            ctx.workspace_id,
+            issue_id,
+            auth_user.id,
+            row.body.clone(),
+        );
+    }
 
     Ok((
         StatusCode::CREATED,
@@ -264,6 +377,9 @@ pub async fn create_comment(
             author_name: auth_user.name,
             author_avatar_url: auth_user.avatar_url,
             body: row.body,
+            is_internal: row.is_internal,
+            portal_author_email: None,
+            portal_author_name: None,
             created_at: row.created_at,
             updated_at: row.updated_at,
         }),
@@ -280,6 +396,9 @@ struct CommentAccessRow {
     author_name: String,
     author_avatar_url: Option<String>,
     body: String,
+    is_internal: bool,
+    portal_author_email: Option<String>,
+    portal_author_name: Option<String>,
     created_at: chrono::DateTime<chrono::Utc>,
 }
 
@@ -315,7 +434,7 @@ pub async fn update_comment(
         r#"
         SELECT p.workspace_id, wm.role AS membership, p.id AS project_id, i.title AS issue_title,
                c.author_id, u.name AS author_name, u.avatar_url AS author_avatar_url,
-               c.body, c.created_at
+               c.body, c.is_internal, c.portal_author_email, c.portal_author_name, c.created_at
         FROM comments c
         JOIN issues i ON c.issue_id = i.id
         JOIN projects p ON i.project_id = p.id
@@ -354,16 +473,18 @@ pub async fn update_comment(
     )
     .await?;
 
+    let next_internal = payload.is_internal.unwrap_or(existing.is_internal);
     let mut tx = state.pool.begin().await?;
     let updated_at: chrono::DateTime<chrono::Utc> = sqlx::query_scalar(
         r#"
         UPDATE comments
-        SET body = $1, updated_at = NOW()
-        WHERE id = $2 AND issue_id = $3
+        SET body = $1, is_internal = $2, updated_at = NOW()
+        WHERE id = $3 AND issue_id = $4
         RETURNING updated_at
         "#,
     )
     .bind(&body)
+    .bind(next_internal)
     .bind(comment_id)
     .bind(issue_id)
     .fetch_one(&mut *tx)
@@ -389,9 +510,15 @@ pub async fn update_comment(
         id: comment_id,
         issue_id,
         author_id: existing.author_id,
-        author_name: existing.author_name,
+        author_name: existing
+            .portal_author_name
+            .clone()
+            .unwrap_or(existing.author_name),
         author_avatar_url: existing.author_avatar_url,
         body,
+        is_internal: next_internal,
+        portal_author_email: existing.portal_author_email,
+        portal_author_name: existing.portal_author_name,
         created_at: existing.created_at,
         updated_at,
     }))

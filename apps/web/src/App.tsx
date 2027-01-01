@@ -22,6 +22,9 @@ const ResetPasswordPage = lazy(() => import("./pages/ResetPasswordPage").then(m 
 const IntakeFormPage = lazy(() => import("./pages/IntakeFormPage").then(m => ({ default: m.IntakeFormPage })));
 const SharedDocPage = lazy(() => import("./pages/SharedDocPage").then(m => ({ default: m.SharedDocPage })));
 const PublicRoadmapPage = lazy(() => import("./pages/PublicRoadmapPage").then(m => ({ default: m.PublicRoadmapPage })));
+const CustomerPortalPage = lazy(() => import("./pages/CustomerPortalPage").then(m => ({ default: m.CustomerPortalPage })));
+const CsatSurveyPage = lazy(() => import("./pages/CsatSurveyPage").then(m => ({ default: m.CsatSurveyPage })));
+const StatuspagePage = lazy(() => import("./pages/StatuspagePage").then(m => ({ default: m.StatuspagePage })));
 const OAuthAuthorizePage = lazy(() => import("./pages/OAuthAuthorizePage").then(m => ({ default: m.OAuthAuthorizePage })));
 const ProtectedLayout = lazy(() => import("./ProtectedLayout"));
 
@@ -86,6 +89,9 @@ function AppRoutes() {
         <Route path="/forms/:slug" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading form…" />}><IntakeFormPage /></Suspense>} />
         <Route path="/shared/docs/:token" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading shared document…" />}><SharedDocPage /></Suspense>} />
         <Route path="/roadmap/:slug" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading roadmap…" />}><PublicRoadmapPage /></Suspense>} />
+        <Route path="/portal/:slug" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading help center…" />}><CustomerPortalPage /></Suspense>} />
+        <Route path="/csat/:token" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading survey…" />}><CsatSurveyPage /></Suspense>} />
+        <Route path="/status/:slug" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading statuspage…" />}><StatuspagePage /></Suspense>} />
         <Route path="/oauth/authorize" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading authorization…" />}><OAuthAuthorizePage /></Suspense>} />
         <Route path="/*" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading Kanbrix…" />}><ProtectedLayout /></Suspense>} />
       </Routes>

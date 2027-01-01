@@ -3,6 +3,8 @@ import type { Issue, IssuePriority, IssueStatus } from "../../types";
 import { cn, formatDate, getPriorityColor } from "../../lib/utils";
 import { formatSlaBadge, IssueStatusSelect, type SlaBadgeInfo } from "./IssueCard";
 import { Avatar } from "../ui/Avatar";
+import { DateField } from "../ui/DateField";
+import { SelectBox } from "../ui/SelectBox";
 
 const PRIORITIES: readonly IssuePriority[] = ["Lowest", "Low", "Medium", "High", "Urgent"];
 
@@ -71,22 +73,21 @@ function IssueRow({
           );
         })()}
         {onQuickUpdate ? (
-          <select
+          <SelectBox
+            size="sm"
             aria-label={`Priority for ${issue.identifier}`}
             value={issue.priority}
             disabled={moving}
             onChange={(e) => onQuickUpdate(issue, { priority: e.target.value as IssuePriority })}
-            className={cn(
-              "h-7 cursor-pointer rounded border px-1.5 py-0.5 text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary",
-              getPriorityColor(issue.priority),
-            )}
+            className={getPriorityColor(issue.priority)}
+            labelClassName={getPriorityColor(issue.priority).split(" ").filter((token) => token.includes("text-")).join(" ")}
           >
             {PRIORITIES.map((p) => (
-              <option key={p} value={p} className="bg-card text-foreground">
+              <option key={p} value={p}>
                 {p}
               </option>
             ))}
-          </select>
+          </SelectBox>
         ) : (
           <span className={cn("rounded border px-1.5 py-0.5 font-medium", getPriorityColor(issue.priority))}>{issue.priority}</span>
         )}
@@ -97,17 +98,19 @@ function IssueRow({
           {issue.assignee_name ?? "Unassigned"}
         </span>
         {onQuickUpdate ? (
-          <input
-            type="date"
-            aria-label={`Due date for ${issue.identifier}`}
-            value={issue.due_date ? issue.due_date.slice(0, 10) : ""}
+          <DateField
+            label={`Due date for ${issue.identifier}`}
+            hideLabel
+            size="sm"
+            placeholder="Due date"
             disabled={moving}
-            onChange={(e) =>
+            value={issue.due_date ? issue.due_date.slice(0, 10) : ""}
+            onChange={(nextDate) =>
               onQuickUpdate(issue, {
-                due_date: e.target.value ? `${e.target.value}T00:00:00Z` : null,
+                due_date: nextDate ? `${nextDate}T00:00:00Z` : null,
               })
             }
-            className="h-7 rounded border border-border bg-background px-1.5 text-[11px] text-muted-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+            className="w-36"
           />
         ) : (
           issue.due_date && <time dateTime={issue.due_date} className="text-muted-foreground">{formatDate(issue.due_date)}</time>

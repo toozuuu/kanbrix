@@ -95,7 +95,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: animated ? 0.18 : 0, ease: "easeOut" }}
             className={cn(
-              "pointer-events-auto flex items-center justify-between p-4 rounded-2xl border bg-card/95 backdrop-blur-md shadow-[var(--shadow-lg)]",
+              "pointer-events-auto flex w-full items-center justify-between gap-2 overflow-hidden rounded-2xl border bg-card/95 p-4 backdrop-blur-md shadow-[var(--shadow-lg)]",
               t.type === "success" && "bg-card border-emerald-500/20 text-foreground",
               t.type === "error" && "bg-card border-destructive/30 text-foreground",
               t.type === "info" && "bg-card border-border text-foreground"
@@ -105,9 +105,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               {t.type === "success" && <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />}
               {t.type === "error" && <AlertCircle className="h-4 w-4 text-destructive shrink-0" />}
               {t.type === "info" && <Info className="h-4 w-4 text-primary shrink-0" />}
-              <span className="text-sm font-medium">{t.message}</span>
+              <span className="min-w-0 flex-1 break-words text-sm font-medium leading-snug [overflow-wrap:anywhere]">{t.message}</span>
             </div>
-            <div className="ml-2 flex shrink-0 items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1">
               {t.action && (
                 <button
                   type="button"

@@ -261,6 +261,8 @@ fn is_auth_path(path: &str) -> bool {
             | "/api/v1/oauth/token"
             | "/api/v1/oauth/revoke"
     ) || (path.starts_with("/api/v1/auth/oidc/") && path != "/api/v1/auth/oidc/config")
+        || (path.starts_with("/api/v1/portal/")
+            && (path.ends_with("/auth/login") || path.ends_with("/auth/register")))
 }
 
 fn is_public_oauth_protocol_path(path: &str) -> bool {

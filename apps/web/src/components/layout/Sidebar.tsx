@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import {
   LayoutDashboard, Kanban, ListTodo, FolderKanban, Users, Settings, LogOut, UserCheck, Briefcase,
-  Moon, Sun, Laptop, PanelLeftClose, PanelLeftOpen, Layers3, FileText, Code2, Package,
+  Moon, Sun, Laptop, PanelLeftClose, PanelLeftOpen, Layers3, FileText, Code2, Package, Headphones, Database,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useWorkspace } from "../../context/WorkspaceContext";
@@ -22,11 +22,13 @@ const groups = [
     { label: "Backlog & sprints", href: "/backlog", icon: ListTodo },
     { label: "Code", href: "/code", icon: Code2 },
     { label: "Docs", href: "/docs", icon: FileText },
+    { label: "Service Desk", href: "/service-desk", icon: Headphones },
   ] },
   { label: "Workspace", items: [
     { label: "My Work", href: "/my-work", icon: UserCheck },
     { label: "Portfolio", href: "/portfolio", icon: Briefcase },
     { label: "Projects", href: "/projects", icon: FolderKanban },
+    { label: "Assets & CMDB", href: "/assets", icon: Database },
     { label: "Packages", href: "/packages", icon: Package },
     { label: "Team members", href: "/members", icon: Users },
     { label: "Settings", href: "/settings", icon: Settings },

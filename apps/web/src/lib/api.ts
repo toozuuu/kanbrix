@@ -791,12 +791,12 @@ export const api = {
   // Comments
   comments: {
     list: (issueId: string) => request<Comment[]>(`/issues/${issueId}/comments`),
-    create: (issueId: string, body: { body: string }) =>
+    create: (issueId: string, body: { body: string; is_internal?: boolean }) =>
       request<Comment>(`/issues/${issueId}/comments`, {
         method: "POST",
         body: JSON.stringify(body),
       }),
-    update: (issueId: string, commentId: string, body: { body: string }) =>
+    update: (issueId: string, commentId: string, body: { body: string; is_internal?: boolean }) =>
       request<Comment>(`/issues/${issueId}/comments/${commentId}`, {
         method: "PATCH",
         body: JSON.stringify(body),
