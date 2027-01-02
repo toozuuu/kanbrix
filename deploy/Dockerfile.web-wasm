@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Optional container image for Kanbrix WebAssembly frontend (zero Node.js / zero npm).
 
-FROM rust:1.94.0-alpine AS builder
+FROM rust:1.101.0-alpine AS builder
 RUN rustup target add wasm32-unknown-unknown
 WORKDIR /app
 COPY apps/web-wasm ./apps/web-wasm
