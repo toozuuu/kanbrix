@@ -169,7 +169,7 @@ GRANT ALL PRIVILEGES ON kanbrix.* TO 'kanbrix'@'127.0.0.1';
 FLUSH PRIVILEGES;
 SQL
 
-# Load complete MariaDB schema (all 79 tables + stored function + migrations ledger)
+# Load complete MariaDB schema (all 128 tables + stored function + migrations ledger)
 sudo mariadb kanbrix < /tmp/kanbrix-src/deploy/mariadb/schema.sql
 
 # Compile the native Rust MariaDB compatibility bridge

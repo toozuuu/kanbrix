@@ -1,20 +1,9 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Copy,
-  KeyRound,
-  Play,
-  Plus,
-  Server,
-  Sparkles,
-  Square,
-  Trash2,
-} from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AutomaticCi } from "./AutomaticCi";
+import { request } from "../lib/api/client";
+import { Copy, KeyRound, Play, Plus, Server, Sparkles, Square, Trash2 } from "lucide-react";
 import { useState } from "react";
-import {
-  type AiFailureTriage,
-  type GitRepository,
-  actionsApi,
-} from "../lib/api/git";
+import { type AiFailureTriage, type GitRepository, actionsApi } from "../lib/api/git";
 import { cn, copyTextToClipboard } from "../lib/utils";
 import { Button } from "./ui/Button";
 import { Input } from "./ui/Input";
@@ -22,12 +11,14 @@ import { ProjectSpinner } from "./ui/ProjectSpinner";
 import { useToast } from "./ui/Toast";
 
 export function ActionsTab({
+  initialRun,
   repo,
   workspaceId,
   canEdit,
   canManage,
 }: {
   repo: GitRepository;
+  initialRun?: string | null;
   workspaceId: string;
   canEdit: boolean;
   canManage: boolean;
@@ -36,7 +27,15 @@ export function ActionsTab({
   const { toast } = useToast();
 
   const [subTab, setSubTab] = useState<"runs" | "runners" | "secrets">("runs");
-  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(initialRun ?? null);
+  const retry = useMutation({
+    mutationFn: (id: string) => request<string>(`/repositories/${repo.id}/runs/${id}/retry`, { method: "POST" }),
+    onSuccess: (id) => {
+      setSelectedRunId(id);
+      setTriage(null);
+      void client.invalidateQueries({ queryKey: ["repo-ci-runs", repo.id] });
+    },
+  });
   const [triage, setTriage] = useState<AiFailureTriage | null>(null);
   const [triaging, setTriaging] = useState(false);
 
@@ -216,26 +215,18 @@ export function ActionsTab({
 
       {subTab === "runs" && (
         <div className="space-y-4">
+          {canManage && <AutomaticCi key={repo.id} repoId={repo.id} />}
+          {retry.error && <p role="alert">{retry.error.message}</p>}
           {canEdit && (
             <form
               onSubmit={(e) => void handleDispatch(e)}
               className="flex flex-wrap items-end gap-3 rounded-xl border border-border/75 bg-card p-4"
             >
               <div className="min-w-[180px] flex-1">
-                <Input
-                  label="Workflow name"
-                  value={wfName}
-                  onChange={(e) => setWfName(e.target.value)}
-                  required
-                />
+                <Input label="Workflow name" value={wfName} onChange={(e) => setWfName(e.target.value)} required />
               </div>
               <div className="min-w-[140px]">
-                <Input
-                  label="Branch / tag"
-                  value={wfRef}
-                  onChange={(e) => setWfRef(e.target.value)}
-                  required
-                />
+                <Input label="Branch / tag" value={wfRef} onChange={(e) => setWfRef(e.target.value)} required />
               </div>
               <Button type="submit" size="sm" isLoading={dispatching} className="gap-1.5">
                 <Play className="h-3.5 w-3.5" aria-hidden="true" />
@@ -267,16 +258,21 @@ export function ActionsTab({
                   >
                     <p className="text-sm font-semibold text-foreground">
                       {run.workflow_name}{" "}
-                      <span className="font-mono text-xs text-muted-foreground">
-                        #{run.run_number}
-                      </span>
+                      <span className="font-mono text-xs text-muted-foreground">#{run.run_number}</span>
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      <code>{run.git_ref}</code> · {run.event} ·{" "}
-                      {new Date(run.created_at).toLocaleString()}
+                      <code>{run.git_ref}</code> · {run.event} · {new Date(run.created_at).toLocaleString()}
                     </p>
                   </button>
                   <div className="flex items-center gap-2">
+                    {canManage &&
+                      run.workflow_name === "ci/automatic" &&
+                      run.event !== "workflow_dispatch" &&
+                      (run.status === "failure" || run.status === "cancelled") && (
+                        <Button disabled={retry.isPending} onClick={() => retry.mutate(run.id)}>
+                          Retry
+                        </Button>
+                      )}
                     <span
                       className={cn(
                         "rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize",
@@ -312,9 +308,7 @@ export function ActionsTab({
           {selectedRunId && runDetailQuery.data && (
             <div className="rounded-xl border border-border/75 bg-card p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold">
-                  Run #{runDetailQuery.data.run.run_number} jobs
-                </h3>
+                <h3 className="text-sm font-semibold">Run #{runDetailQuery.data.run.run_number} jobs</h3>
                 <Button
                   type="button"
                   size="xs"
@@ -389,9 +383,7 @@ export function ActionsTab({
                 Save this runner token now — it will not be shown again:
               </p>
               <div className="flex flex-wrap items-center gap-2">
-                <code className="break-all rounded bg-card px-2 py-1 font-mono text-foreground">
-                  {newRunnerToken}
-                </code>
+                <code className="break-all rounded bg-card px-2 py-1 font-mono text-foreground">{newRunnerToken}</code>
                 <Button
                   type="button"
                   size="xs"
@@ -419,10 +411,7 @@ export function ActionsTab({
           ) : (
             <ul className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/75 bg-card">
               {(runnersQuery.data ?? []).map((runner) => (
-                <li
-                  key={runner.id}
-                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-                >
+                <li key={runner.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-semibold text-foreground">{runner.name}</span>
@@ -502,10 +491,7 @@ export function ActionsTab({
           ) : (
             <ul className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/75 bg-card">
               {(secretsQuery.data ?? []).map((sec) => (
-                <li
-                  key={sec.id}
-                  className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
-                >
+                <li key={sec.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                   <div>
                     <code className="font-mono font-semibold text-foreground">{sec.name}</code>
                     <p className="text-xs text-muted-foreground">

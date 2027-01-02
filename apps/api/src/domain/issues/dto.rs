@@ -177,6 +177,9 @@ pub struct IssueFilterQuery {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct IssueResponse {
+    pub reporter_email: Option<String>,
+    pub form_answers: serde_json::Value,
+    pub form_fields: serde_json::Value,
     pub custom_values: serde_json::Value,
     pub id: Uuid,
     pub project_id: Uuid,

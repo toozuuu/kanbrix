@@ -35,7 +35,7 @@ pub struct IssueRelationsResponse {
     pub links: Vec<LinkedIssueSummary>,
 }
 
-async fn ensure_issue_access(
+pub(crate) async fn ensure_issue_access(
     pool: &sqlx::PgPool,
     issue_id: Uuid,
     user_id: Uuid,
@@ -49,6 +49,8 @@ async fn ensure_issue_access(
         WHERE i.id = $1
           AND wm.user_id = $2
           AND i.archived_at IS NULL
+          AND (i.security_level <> 'admins' OR wm.role IN ('Owner','Admin'))
+          AND (i.security_level <> 'members' OR wm.role <> 'Viewer')
           AND (
               NOT p.is_private
               OR wm.role IN ('Owner', 'Admin')

@@ -20,7 +20,7 @@ npm run test:ui
 # Run tests with coverage
 npm run test:coverage
 
-# Type-check and run Biome zero-warning lint (v1.3.0 enforces 0 errors, 0 warnings)
+# Type-check and run Biome zero-warning lint (v1.4.0 enforces 0 errors, 0 warnings)
 npm run lint
 ```
 
@@ -31,10 +31,17 @@ src/
 ├── components/
 │   ├── SshKeysPanel.test.tsx
 │   ├── issues/
+│   │   ├── AssigneePicker.test.tsx
 │   │   ├── Attachments.test.tsx
 │   │   └── ...
+│   ├── kanban/
+│   │   └── IssueList.test.tsx
 │   ├── realtime/
 │   └── ui/
+│       ├── DateField.test.tsx
+│       ├── SelectBox.test.tsx
+│       ├── Toast.test.tsx
+│       └── useDropdownDisclosure.test.tsx
 ├── context/
 │   └── useLiveBoard.test.tsx
 └── setupTests.ts

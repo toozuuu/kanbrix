@@ -200,13 +200,11 @@ describe("ExternalSyncPanel", () => {
     fireEvent.change(await screen.findByRole("combobox", { name: "Destination project" }), { target: { value: "p-1" } });
     fireEvent.change(await screen.findByRole("combobox", { name: "Map status Open" }), { target: { value: "column-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Sync 1 Ticket to Kanbrix" }));
-    let sent: Record<string, unknown> = {};
-    await waitFor(() => {
-      const imports = vi.mocked(request).mock.calls.filter(([path]) => path.endsWith("/sync/import"));
-      expect(imports).toHaveLength(1);
-      [sent] = JSON.parse(String(imports[0][1]?.body)).issues;
-    });
-    return sent;
+    await screen.findByRole("status");
+    const imports = vi.mocked(request).mock.calls.filter(([path]) => path.endsWith("/sync/import"));
+    expect(imports).toHaveLength(1);
+    const [sent] = JSON.parse(String(imports[0][1]?.body)).issues;
+    return sent as Record<string, unknown>;
   }
 
   it("warns about unmatched Jira people and sends reporter and assignee back on import", async () => {

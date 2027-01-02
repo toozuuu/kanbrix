@@ -11,6 +11,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { SshKeysPanel } from "../components/SshKeysPanel";
+import { PushAndLanguagePanel } from "../components/settings/PushAndLanguagePanel";
 import { useToast } from "../components/ui/Toast";
 import type { MfaSetup } from "../types";
 
@@ -112,6 +113,7 @@ export function PersonalSettings() {
   return q.data && user ? (
     <div className="space-y-4">
       <Editor key={user.id} userId={user.id} initial={q.data} />
+      <PushAndLanguagePanel />
       <TwoFactorCard userId={user.id} />
       <SshKeysPanel userId={user.id} />
     </div>

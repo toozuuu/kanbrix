@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { PlanningTools } from "../components/PlanningTools";
+import { CrossProjectBoard } from "../components/portfolio/CrossProjectBoard";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -33,7 +35,7 @@ export function PortfolioPage() {
   const canExportAudit =
     Boolean(currentWorkspace) && ["Owner", "Admin"].includes(currentWorkspace!.role);
 
-  const [activeTab, setActiveTab] = useState<"overview" | "audit">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "board" | "audit">("overview");
   const [auditFilter, setAuditFilter] = useState("");
 
   const portfolioQuery = useQuery({
@@ -94,6 +96,18 @@ export function PortfolioPage() {
           </button>
           <button
             type="button"
+            onClick={() => setActiveTab("board")}
+            className={cn(
+              "rounded-md px-3 py-1.5 font-semibold transition-colors",
+              activeTab === "board"
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            Cross-Project Board
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveTab("audit")}
             className={cn(
               "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-semibold transition-colors",
@@ -115,6 +129,7 @@ export function PortfolioPage() {
           <p className="text-sm text-destructive">Could not load workspace portfolio.</p>
         ) : (
           <div className="space-y-6">
+            <PlanningTools key={currentWorkspace.id} workspace={currentWorkspace.id} projects={projects} admin={canExportAudit}/>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-xl border border-border bg-card p-4">
                 <p className="text-xs font-medium text-muted-foreground">Active Projects</p>
@@ -296,6 +311,8 @@ export function PortfolioPage() {
             </div>
           </div>
         )
+      ) : activeTab === "board" ? (
+        <CrossProjectBoard workspaceId={currentWorkspace.id} />
       ) : (
         <section className="space-y-4 rounded-xl border border-border bg-card p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">

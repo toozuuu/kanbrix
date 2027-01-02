@@ -2,7 +2,7 @@
 
 # Kanbrix
 
-**Self-hosted Jira + GitHub + CI/CD Actions + OCI/Package Registry in one Rust binary (~40 MB RAM).**
+**Self-hosted Jira + Jira Service Management + GitHub + CI/CD Actions + OCI/Package Registry in one Rust binary (~40 MB RAM).**
 
 [![CI](https://github.com/toozuuu/kanbrix/actions/workflows/ci.yml/badge.svg)](https://github.com/toozuuu/kanbrix/actions/workflows/ci.yml)
 [![Container Images](https://github.com/toozuuu/kanbrix/actions/workflows/publish.yml/badge.svg)](https://github.com/toozuuu/kanbrix/pkgs/container/kanbrix-api)
@@ -10,9 +10,9 @@
 [![GitHub Pages Demo](https://img.shields.io/badge/Demo-Live-brightgreen.svg)](https://toozuuu.github.io/kanbrix/#demo)
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/toozuuu/kanbrix)
 
-Run Kanban & Scrum boards, shareable docs, native Git hosting, AI-reviewed pull requests, self-hosted CI/CD runners, an OCI/npm/Cargo registry, Keycloak SSO, SCIM 2.0, and an MCP server on a $4/mo VPS or Kubernetes—with **zero per-seat fees** and **no enterprise paywall** under AGPL-3.0.
+Run Kanban & Scrum boards, a full ITIL Service Desk & branded Customer Portal, Assets/CMDB, shareable docs, native Git hosting, AI-reviewed pull requests, self-hosted CI/CD runners, an OCI/npm/Cargo registry, Keycloak SSO, SCIM 2.0, and an MCP server on a $4/mo VPS or Kubernetes—with **zero per-seat fees** and **no enterprise paywall** under AGPL-3.0.
 
-[Live Demo](https://toozuuu.github.io/kanbrix/#demo) · [15s Quick Start](#quick-start) · [Manual Install (No Docker)](docs/MANUAL-INSTALL.md) · [WASM UI (Zero npm)](docs/WASM-FRONTEND.md) · [MariaDB Bridge](docs/MARIADB.md) · [Caching](docs/CACHING.md) · [Compare vs Jira & Linear](docs/COMPARE.md) · [Import from Jira](docs/IMPORT-FROM-JIRA.md) · [MCP for AI Agents](docs/MCP.md) · [Roadmap](docs/ROADMAP.md)
+[Live Demo](https://toozuuu.github.io/kanbrix/#demo) · [Visual User Guide](https://toozuuu.github.io/kanbrix/user-guide/) · [Service Desk & ITSM](docs/SERVICE-DESK.md) · [15s Quick Start](#quick-start) · [Manual Install (No Docker)](docs/MANUAL-INSTALL.md) · [WASM UI (Zero npm)](docs/WASM-FRONTEND.md) · [MariaDB Bridge](docs/MARIADB.md) · [Caching](docs/CACHING.md) · [Compare vs Jira & Linear](docs/COMPARE.md) · [Import from Jira](docs/IMPORT-FROM-JIRA.md) · [MCP for AI Agents](docs/MCP.md) · [Roadmap](docs/ROADMAP.md)
 
 </div>
 
@@ -54,6 +54,8 @@ docker compose up --build --wait
 | Service | Local URL |
 | --- | --- |
 | Web UI | http://localhost:5173 |
+| Service Desk & Assets/CMDB | http://localhost:5173/service-desk · http://localhost:5173/assets |
+| Customer Portal & Statuspage | `http://localhost:5173/portal/<slug>` · `http://localhost:5173/status/<slug>` |
 | Code & Git Smart HTTP | http://localhost:5173/code · `http://localhost:5173/git/<workspace>/<repo>.git` |
 | Package & OCI Registry | http://localhost:5173/packages · `http://localhost:5173/v2/` |
 | API readiness & Prometheus metrics | http://localhost:8080/ready · http://localhost:8080/metrics |
@@ -75,6 +77,7 @@ Everything—including **Keycloak SSO, SCIM 2.0, Private Projects, AI Bot, and M
 | Built-In Package & OCI Container Registry (`/v2/`) | Yes | External | No | No | Yes |
 | Milestones, Org Teams & SHA-256 Release Assets | Yes | Partial | Cycles | Cycles | Yes |
 | Public Roadmap, SLA Countdowns & Recurring Issues | Yes | JSM ($$) | No | Paid | No |
+| Service Desk, Customer Portal, ITIL & CMDB Assets | Yes | JSM ($$) | No | No | No |
 | ForgeFed / ActivityPub & Enterprise SCIM 2.0 | Yes | Atlassian Guard ($$) | Enterprise | Paid | Beta |
 | Native AI Bot + MCP OAuth 2.1 server | Yes | Rovo ($$) | Limited | Paid | No |
 | Open-source license | AGPL-3.0 | Proprietary | Proprietary | AGPL-3.0 | GPL-3.0 |
@@ -82,6 +85,7 @@ Everything—including **Keycloak SSO, SCIM 2.0, Private Projects, AI Bot, and M
 ## Features
 
 - **Boards, sprints & roadmaps** — Multi-board projects, Workspace Portfolio dashboard, drag-and-drop Kanban with live SLA countdown badges, inline quick-edit List, Timeline, Calendar, Summary, Milestones & SHA-256 release assets, AI-drafted release notes, public customer Roadmap & feature voting (`/roadmap/:slug`), recurring issues, JQL-style filters (`OR`, lists, `points:>=5`), and CSV/JSON export
+- **Service Desk, Customer Portal, ITIL & CMDB Assets (`/service-desk`, `/assets`)** — Branded Help Center (`/portal/:slug`) with customer accounts, dynamic conditional request forms, 100 MiB attachments (including clipboard screenshot paste), inline request/reply editing (automatically locked once assigned to a developer or in progress), Customer Organizations with domain auto-linking, internal notes & two-way email threading, Queues (round-robin & least-loaded auto-assignment), Canned Responses, Business-Hours SLA calendars with pause/resume, 1–5 star CSAT surveys (`/csat/:token`), KB deflection & Virtual Assistant, Multi-approver workflow gates, Change Calendar with freeze/maintenance windows & CI/CD deployment gates, Alert ingestion/dedup (Prometheus/Grafana/Datadog/CloudWatch), On-Call rotation schedules, Public Statuspage (`/status/:slug`), Problem Management with one-click linked incident resolution, and Workspace Assets/CMDB dependency graphs
 - **Native Git hosting & Code Browser (`/code`)** — Bare Git repos via Smart HTTP v1 (`git clone`/`push`/`pull` with PATs), branch/tag switcher, line-numbered code viewer, `README.md` preview, commit log with `Verified` signature badges and diffs, `.tar.gz` archives, Branch Protection Rules, and OpenSSH public key management
 - **Pull Requests & AI Code Review** — Unified diffs, resolvable inline line comments, Merge / Squash / Rebase strategies, auto-closing `Closes KEY-123`, branch protection checks, and one-click **Review with AI Bot**
 - **Kanbrix Actions (CI/CD)** — Self-hosted workspace runners (`kbx_run_...`) with atomic `FOR UPDATE SKIP LOCKED` job dispatch, live logs, commit check statuses, masked CI secrets, and one-click **Explain failure with AI Bot**
@@ -189,6 +193,8 @@ Because Kanbrix compiles to a native Rust binary (~40 MB runtime RAM) backed by 
 | Export issues | **CSV** / **JSON** in the board Display menu |
 | Invite teammates & teams / SCIM | Team Members (`/members`) |
 | Git, PRs & CI Actions | Code (`/code`) |
+| Service Desk, Customer Portal & ITIL | Service Desk (`/service-desk`) · `/portal/<slug>` · `/status/<slug>` |
+| Assets & CMDB | Assets & CMDB (`/assets`) |
 | OCI / npm / Cargo / Generic packages | Packages (`/packages`) |
 | Import / AI Bot / sync | Settings → Integrations |
 | Live System Status | Settings → System (`/settings?view=system`) |

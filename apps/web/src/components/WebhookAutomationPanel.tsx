@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AutomationStudio } from "./AutomationStudio";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Webhook } from "lucide-react";
 import { api, type AutomationAction, type AutomationRule, type AutomationTrigger } from "../lib/api";
@@ -28,7 +29,7 @@ function describeAction(rule: AutomationRule) {
     case "add_label":
       return `Add label “${c.label ?? c.label_id ?? "?"}”`;
     case "post_comment":
-      return `Post comment “${(c.comment ?? "").slice(0, 40)}”`;
+      return `Post comment “${(c.body ?? c.comment ?? "").slice(0, 40)}”`;
     case "notify_user":
       return `Notify user “${c.user_id ?? c.assignee_id ?? "?"}”`;
     default:
@@ -85,6 +86,9 @@ export function WebhookAutomationPanel({
   const [ruleName, setRuleName] = useState("");
   const [trigger, setTrigger] = useState<AutomationTrigger>("issue.created");
   const [condPriority, setCondPriority] = useState("");
+  const [pendingDraft,setPendingDraft]=useState(false);
+  const [delay,setDelay]=useState("0");
+  const [match,setMatch]=useState("all");
   const [condType, setCondType] = useState("");
   const [condLabel, setCondLabel] = useState("");
   const [action, setAction] = useState<AutomationAction>("webhook");
@@ -171,13 +175,13 @@ export function WebhookAutomationPanel({
         };
         break;
       case "assign_user":
-        action_config = { assignee_id: targetUserId };
+        action_config = { user_id: targetUserId };
         break;
       case "add_label":
         action_config = { label: targetLabel.trim() };
         break;
       case "post_comment":
-        action_config = { comment: commentBody.trim() };
+        action_config = { body: commentBody.trim() };
         break;
       case "notify_user":
         action_config = {
@@ -191,17 +195,23 @@ export function WebhookAutomationPanel({
     if (condPriority) conditions.priority = condPriority;
     if (condType) conditions.type = condType;
     if (condLabel.trim()) conditions.label = condLabel.trim();
+    if (delay!=="0") conditions.delay_minutes=delay;
+    if (match==="any") conditions.match=match;
 
     await act(
       async () => {
         await api.automations.create(workspaceId, {
           name: ruleName.trim(),
+          enabled:!pendingDraft,
           trigger,
           ...(Object.keys(conditions).length ? { conditions } : {}),
           action_type: action,
           action_config,
         });
         setRuleName("");
+        setDelay("0");
+        setMatch("all");
+        setPendingDraft(false);
         setCondPriority("");
         setCondType("");
         setCondLabel("");
@@ -338,10 +348,14 @@ export function WebhookAutomationPanel({
                 Remove
               </Button>
             </span>
+            <AutomationStudio workspace={workspaceId} rule={r} history={executions.data?.filter(item=>item.rule_id===r.id)??[]}/>
           </div>
         ))}
         <form onSubmit={(e) => void addRule(e)} className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
           <Input label="Rule name" value={ruleName} maxLength={100} required onChange={(e) => setRuleName(e.target.value)} />
+          <label className="text-xs">Match conditions<SelectBox value={match} onChange={e=>setMatch(e.target.value)}><option value="all">All</option><option value="any">Any</option></SelectBox></label>
+          <Input type="number" label="Delay in minutes" min={0} max={43200} required value={delay} onChange={e=>setDelay(e.target.value)}/>
+          <label className="text-xs"><input type="checkbox" checked={pendingDraft} onChange={e=>setPendingDraft(e.target.checked)}/> Create paused for simulation</label>
           <label className="block text-xs font-semibold text-foreground space-y-1.5">
             <span>When</span>
             <SelectBox

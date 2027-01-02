@@ -69,7 +69,25 @@ function VisibilityBadge({ visibility }: { visibility: GitRepository["visibility
 }
 
 export function CodePage() {
-  const { currentProject, currentWorkspace } = useWorkspace();
+  const { currentProject, currentWorkspace, projects, setCurrentProject } = useWorkspace();
+  const [target] = useState(() => new URLSearchParams(window.location.search));
+  const targetProject = target.get("project");
+  const targetRepo = target.get("repo");
+  const identifier = (key: string) => {
+    const value = target.get(key);
+    return value && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value) ? value : null;
+  };
+  const targetPull = identifier("pull");
+  const targetRun = identifier("run");
+  const [resolved, setResolved] = useState(false);
+  useEffect(() => {
+    if (resolved || !targetProject) return;
+    const project = projects.find((p) => p.id === targetProject);
+    if (project) {
+      if (currentProject?.id !== project.id) setCurrentProject(project);
+      setResolved(true);
+    }
+  }, [resolved, projects, targetProject, currentProject, setCurrentProject]);
   const { toast } = useToast();
   const client = useQueryClient();
 
@@ -88,13 +106,14 @@ export function CodePage() {
   });
   const repos = reposQuery.data ?? [];
 
-  const [selectedRepoId, setSelectedRepoId] = useState<string>("");
+  const [selectedRepoId, setSelectedRepoId] = useState<string>(targetRepo ?? "");
   const activeRepo = useMemo(
     () => repos.find((r) => r.id === selectedRepoId) ?? repos[0] ?? null,
     [repos, selectedRepoId],
   );
 
-  const [activeTab, setActiveTab] = useState<CodeTab>("files");
+  const linked = currentProject?.id === targetProject && activeRepo?.id === targetRepo;
+  const [activeTab, setActiveTab] = useState<CodeTab>(targetPull ? "pulls" : targetRun ? "actions" : "files");
   const [selectedRef, setSelectedRef] = useState<string>("");
   const [currentPath, setCurrentPath] = useState<string>("");
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
@@ -939,12 +958,14 @@ git push -u origin ${activeRepo.default_branch}`}
 
           {/* PULL REQUESTS TAB */}
           {activeTab === "pulls" && (
-            <PullRequestsTab repo={activeRepo} branches={branches} canEdit={canEdit} />
+            <PullRequestsTab key={activeRepo.id} initialPull={linked ? targetPull : null} repo={activeRepo} branches={branches} canEdit={canEdit} />
           )}
 
           {/* ACTIONS CI/CD TAB */}
           {activeTab === "actions" && currentWorkspace && (
             <ActionsTab
+              key={activeRepo.id}
+              initialRun={linked ? targetRun : null}
               repo={activeRepo}
               workspaceId={currentWorkspace.id}
               canEdit={canEdit}

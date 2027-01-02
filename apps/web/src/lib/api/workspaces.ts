@@ -42,6 +42,7 @@ export interface AutomationRule {
     label_id?: string;
     label?: string;
     comment?: string;
+    body?: string;
     message?: string;
   };
   created_at: string;

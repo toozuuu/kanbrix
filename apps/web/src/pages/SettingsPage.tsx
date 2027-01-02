@@ -8,6 +8,7 @@ import { OrganizationSettings } from "./OrganizationSettings";
 import { AccountProfilePanel } from "./settings/AccountProfilePanel";
 import { SettingsPanel } from "./settings/SettingsPanel";
 import { SystemSection } from "./settings/SystemSection";
+import { WorkspaceBackupPanel } from "../components/settings/WorkspaceBackupPanel";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { useWorkspace } from "../context/WorkspaceContext";
@@ -352,6 +353,13 @@ export function SettingsPage({ onOpenMcpConnect }: { onOpenMcpConnect: () => voi
                 </p>
               )}
             </SettingsPanel>
+
+            {currentWorkspace ? (
+              <WorkspaceBackupPanel
+                workspaceId={currentWorkspace.id}
+                isAdmin={canManage}
+              />
+            ) : null}
 
             {workspaces.length > 0 ? (
               <SettingsPanel

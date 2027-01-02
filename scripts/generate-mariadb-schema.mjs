@@ -281,6 +281,14 @@ export function buildMariaDbSchema() {
     .readdirSync(migrationsDir)
     .filter((f) => f.endsWith(".sql"))
     .sort();
+  const revisions = new Map();
+  for (const file of files) {
+    const version = BigInt(file.split("_")[0]);
+    if (revisions.has(version)) {
+      throw new Error(`Duplicate SQLx migration version in ${revisions.get(version)} and ${file}`);
+    }
+    revisions.set(version, file);
+  }
 
   const header = `-- ============================================================================
 -- Kanbrix Complete MariaDB 10.11+ / 11.x Compatibility Schema

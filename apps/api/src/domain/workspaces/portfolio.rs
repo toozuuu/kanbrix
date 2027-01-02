@@ -176,3 +176,80 @@ pub async fn get_portfolio(
         upcoming_releases,
     }))
 }
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct CrossProjectBoardIssue {
+    pub id: Uuid,
+    pub project_id: Uuid,
+    pub project_key: String,
+    pub project_name: String,
+    pub identifier: String,
+    pub title: String,
+    pub r#type: String,
+    pub priority: String,
+    pub status_id: Uuid,
+    pub status_name: String,
+    pub status_category: String,
+    pub assignee_name: Option<String>,
+    pub story_points: Option<i32>,
+    pub due_date: Option<DateTime<Utc>>,
+    pub updated_at: DateTime<Utc>,
+}
+
+pub async fn get_cross_project_board(
+    user: AuthenticatedUser,
+    Path(workspace_id): Path<Uuid>,
+    State(state): State<AppState>,
+) -> Result<Json<Vec<CrossProjectBoardIssue>>, AppError> {
+    verify_workspace_membership(&state.pool, workspace_id, user.id).await?;
+
+    let rows = sqlx::query_as::<_, CrossProjectBoardIssue>(
+        r#"
+        SELECT i.id,
+               p.id AS project_id,
+               p.project_key,
+               p.name AS project_name,
+               (p.project_key || '-' || i.issue_number::text) AS identifier,
+               i.title,
+               i.type,
+               i.priority,
+               i.status_id,
+               s.name AS status_name,
+               s.category AS status_category,
+               u.name AS assignee_name,
+               i.story_points,
+               i.due_date,
+               i.updated_at
+        FROM issues i
+        JOIN projects p ON p.id = i.project_id
+        JOIN workspace_members wm ON wm.workspace_id = p.workspace_id AND wm.user_id = $2
+        JOIN issue_statuses s ON s.id = i.status_id
+        LEFT JOIN users u ON u.id = i.assignee_id
+        WHERE p.workspace_id = $1
+          AND p.archived_at IS NULL
+          AND i.archived_at IS NULL
+          AND (
+              NOT p.is_private
+              OR wm.role IN ('Owner', 'Admin')
+              OR EXISTS (
+                  SELECT 1 FROM project_members pm
+                  WHERE pm.project_id = p.id AND pm.user_id = $2
+              )
+          )
+          AND (
+              i.security_level = 'workspace'
+              OR (i.security_level = 'members' AND wm.role <> 'Viewer')
+              OR (i.security_level = 'admins' AND wm.role IN ('Owner', 'Admin'))
+          )
+        ORDER BY i.updated_at DESC
+        LIMIT 300
+        "#,
+    )
+    .bind(workspace_id)
+    .bind(user.id)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    Ok(Json(rows))
+}

@@ -36,3 +36,14 @@ it("renders a truncated overlay label for the selected option", () => {
   expect(overlay).toHaveTextContent("Property Management Data Service: Secret Key Flow for Developers");
   expect(screen.getByRole("combobox")).toHaveClass("select-box-has-overlay");
 });
+
+it("applies compact sizing and custom overlay label classes", () => {
+  const { container } = render(
+    <SelectBox aria-label="Priority" size="sm" labelClassName="text-red-700" value="Urgent" onChange={() => {}}>
+      <option value="Urgent">Urgent</option>
+    </SelectBox>,
+  );
+
+  expect(container.querySelector(".select-box")).toHaveClass("select-box-sm");
+  expect(container.querySelector(".select-box-value")).toHaveClass("text-red-700");
+});

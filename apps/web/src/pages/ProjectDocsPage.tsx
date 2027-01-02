@@ -857,20 +857,23 @@ export function ProjectDocsPage() {
                     >
                       <Download className="h-3.5 w-3.5" aria-hidden="true" />
                       Export
-                      <ChevronDown className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />
+                      <ChevronDown
+                        className={cn("h-3.5 w-3.5 opacity-70 transition-transform duration-150", exportOpen && "rotate-180 text-primary opacity-100")}
+                        aria-hidden="true"
+                      />
                     </Button>
                     {exportOpen && (
                       <div
                         id={exportDisclosure.panel.id}
                         role="menu"
                         aria-label="Export options"
-                        className="absolute right-0 top-full z-30 mt-1.5 w-48 rounded-lg border border-border bg-card p-1 shadow-lg"
+                        className="dropdown-surface absolute right-0 top-full z-30 mt-1.5 w-48 space-y-0.5 p-1.5"
                       >
                         <button
                           type="button"
                           role="menuitem"
                           onClick={handleExportWord}
-                          className="flex w-full items-center rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-foreground hover:bg-accent"
+                          className="flex w-full items-center rounded-lg px-2.5 py-2 text-left text-xs font-medium text-popover-foreground transition-colors hover:bg-accent"
                         >
                           Export to Word
                         </button>
@@ -878,7 +881,7 @@ export function ProjectDocsPage() {
                           type="button"
                           role="menuitem"
                           onClick={handleExportPdf}
-                          className="flex w-full items-center rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-foreground hover:bg-accent"
+                          className="flex w-full items-center rounded-lg px-2.5 py-2 text-left text-xs font-medium text-popover-foreground transition-colors hover:bg-accent"
                         >
                           Export to PDF
                         </button>
@@ -886,7 +889,7 @@ export function ProjectDocsPage() {
                           type="button"
                           role="menuitem"
                           onClick={handleExportMarkdown}
-                          className="flex w-full items-center rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-foreground hover:bg-accent"
+                          className="flex w-full items-center rounded-lg px-2.5 py-2 text-left text-xs font-medium text-popover-foreground transition-colors hover:bg-accent"
                         >
                           Export to Markdown
                         </button>

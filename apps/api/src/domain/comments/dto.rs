@@ -25,6 +25,8 @@ pub struct CreateCommentRequest {
         custom(function = "validate_comment_length")
     )]
     pub body: String,
+    #[serde(default)]
+    pub is_internal: bool,
 }
 
 #[derive(Debug, Deserialize, Validate, ToSchema)]
@@ -34,6 +36,8 @@ pub struct UpdateCommentRequest {
         custom(function = "validate_comment_length")
     )]
     pub body: String,
+    #[serde(default)]
+    pub is_internal: Option<bool>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -44,6 +48,9 @@ pub struct CommentResponse {
     pub author_name: String,
     pub author_avatar_url: Option<String>,
     pub body: String,
+    pub is_internal: bool,
+    pub portal_author_email: Option<String>,
+    pub portal_author_name: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -65,6 +72,7 @@ mod tests {
     fn empty_comment_is_rejected_as_empty() {
         let err = CreateCommentRequest {
             body: String::new(),
+            is_internal: false,
         }
         .validate()
         .unwrap_err();
@@ -74,12 +82,20 @@ mod tests {
     #[test]
     fn oversized_comment_is_rejected_as_too_long_not_empty() {
         let body = oversized_body();
-        let err = CreateCommentRequest { body: body.clone() }
-            .validate()
-            .unwrap_err();
+        let err = CreateCommentRequest {
+            body: body.clone(),
+            is_internal: false,
+        }
+        .validate()
+        .unwrap_err();
         assert!(err.to_string().contains("too long"), "{err}");
         assert!(!err.to_string().contains("empty"), "{err}");
-        let err = UpdateCommentRequest { body }.validate().unwrap_err();
+        let err = UpdateCommentRequest {
+            body,
+            is_internal: None,
+        }
+        .validate()
+        .unwrap_err();
         assert!(err.to_string().contains("too long"), "{err}");
     }
 }

@@ -424,3 +424,92 @@ Standard `git clone`, `git fetch`, and `git push` work over HTTPS/HTTP using HTT
 ### Enterprise SCIM 2.0 Directory Sync
 - `GET/POST /api/v1/workspaces/{workspace_id}/scim-tokens` & `DELETE /api/v1/workspaces/{workspace_id}/scim-tokens/{token_id}` — Manages workspace-scoped SCIM Bearer tokens (`kbx_scim_...`, Admin/Owner only).
 - `GET/POST /api/v1/scim/v2/Users` — RFC 7644 SCIM 2.0 user listing and automatic provisioning/membership sync authenticated with `Authorization: Bearer kbx_scim_...` (compatible with Okta, Microsoft Entra ID, and Keycloak).
+
+---
+
+## Service Desk, Customer Portal, ITIL & CMDB Assets
+
+### Customer Organizations & Workspace Assets/CMDB
+- `GET/POST /api/v1/workspaces/{workspace_id}/customer-orgs` & `PATCH/DELETE .../customer-orgs/{org_id}` — Manages customer organizations (`name`, `domains`, `sla_tier`, `notes`) with automatic email-domain matching for inbound emails and portal users.
+- `GET/POST /api/v1/workspaces/{workspace_id}/asset-schemas` & `DELETE .../asset-schemas/{schema_id}` — Defines CMDB object schemas (`name`, `icon`, `description`, `attributes_schema`).
+- `GET/POST /api/v1/workspaces/{workspace_id}/assets` & `PATCH/DELETE .../assets/{asset_id}` — Manages CMDB inventory items (`schema_id`, `asset_key`, `name`, `status`, `attributes`).
+- `GET/POST /api/v1/workspaces/{workspace_id}/asset-relations` & `DELETE .../asset-relations/{relation_id}` — Links asset dependency graphs (`depends_on`, `hosted_on`, `connects_to`, `owned_by`).
+- `GET/POST /api/v1/projects/{project_id}/issues/{issue_id}/assets` & `DELETE .../assets/{asset_id}` — Links CMDB assets directly to incidents and change requests.
+
+### Portal Configuration, Request Types, Queues, Canned Responses & SLAs
+- `GET/PUT /api/v1/projects/{project_id}/portal` — Configures the branded Help Center (`slug`, `title`, `welcome_message`, `accent_color`, `enabled`, `allow_signup`, `kb_enabled`, `virtual_agent_enabled`).
+- `PUT /api/v1/projects/{project_id}/statuses/{status_id}/customer-label` — Sets a customer-facing label for a workflow status on the portal.
+- `GET/POST /api/v1/projects/{project_id}/request-types` & `PATCH/DELETE .../request-types/{rt_id}` — Manages request categories and conditional (`show_when`) dynamic form schemas.
+- `GET/POST /api/v1/projects/{project_id}/queues`, `DELETE .../queues/{queue_id}`, and `GET .../queue-issues` — Manages service desk queues (`manual`, `round_robin`, `least_loaded` auto-assignment) and built-in presets (`all`, `unassigned`, `mine`, `urgent`, `waiting_customer`).
+- `GET/POST /api/v1/projects/{project_id}/canned-responses` & `DELETE .../canned-responses/{resp_id}` — Manages reusable agent reply templates and shortcuts.
+- `GET/POST /api/v1/projects/{project_id}/sla-calendars` & `DELETE .../sla-calendars/{cal_id}` — Manages business-hours SLA calendars.
+- `GET/POST /api/v1/projects/{project_id}/sla-rules`, `DELETE .../sla-rules/{rule_id}`, `GET .../sla-engine/evaluate`, and `POST .../issues/{issue_id}/sla-pause` — Condition-based SLA rules with business-hour calculation and pause/resume tracking.
+- `POST /api/v1/projects/{project_id}/issues/{issue_id}/csat`, `GET .../csat/summary`, and `GET .../kb-analytics` — Generates CSAT survey links and retrieves CSAT / KB deflection metrics.
+
+### Approvals, Change Management, Alerts, On-Call, Statuspage & Problems
+- `GET /api/v1/projects/{project_id}/approvals`, `GET/POST .../issues/{issue_id}/approvals`, and `POST .../approvals/{approval_id}/decide` — Multi-approver workflow gates (`approved` / `declined`).
+- `GET /api/v1/projects/{project_id}/changes`, `PUT .../issues/{issue_id}/change`, `GET .../issues/{issue_id}/deployment-gate`, and `GET/POST/DELETE .../change-freezes` — Change risk/CAB tracking, freeze & maintenance windows, and CI/CD deployment gates.
+- `GET/POST/DELETE /api/v1/projects/{project_id}/alert-integrations`, `GET .../alerts`, and `POST .../alerts/{alert_id}/ack|resolve` — Alert ingestion webhook setup (Prometheus, Grafana, Datadog, CloudWatch, generic) with deduplication.
+- `GET/POST/DELETE /api/v1/projects/{project_id}/oncall-schedules` — On-call rotation schedules and active responder lookup.
+- `GET/POST/PATCH/DELETE /api/v1/projects/{project_id}/statuspage/components` & `GET/POST .../issues/{issue_id}/incident-updates` — Public Statuspage components and incident timeline / post-incident review updates.
+- `GET /api/v1/projects/{project_id}/problems`, `PUT .../issues/{issue_id}/problem`, `POST .../problems/{problem_issue_id}/incidents`, and `POST .../problems/{problem_issue_id}/resolve-all` — Problem records (root cause, workaround, known error) and bulk resolution of linked incidents.
+
+### Public Customer Portal, CSAT, Statuspage & Alert Webhooks
+- `GET /api/v1/portal/{slug}` — Public portal metadata and request types.
+- `POST /api/v1/portal/{slug}/auth/register|login|logout` & `GET /api/v1/portal/{slug}/me` — Argon2id customer account registration, Bearer token sessions, and profile lookup.
+- `GET/POST /api/v1/portal/{slug}/requests` — Lists signed-in customer (or org) requests or submits a new request (returning a 10-minute `upload_token` for anonymous attachment uploads).
+- `GET/PATCH /api/v1/portal/{slug}/requests/{issue_id}` — Fetches request detail (including `is_assigned`, `can_edit`, `edit_lock_reason`, attachments, and non-internal comments) or edits `title`/`description` for the signed-in reporter (locked automatically once assigned to a developer or in `InProgress`/`InReview`/`Done`).
+- `POST /api/v1/portal/{slug}/requests/{issue_id}/comments` & `PATCH .../comments/{comment_id}` — Posts customer replies (auto-resuming paused SLAs) or edits the customer's own replies.
+- `POST /api/v1/portal/{slug}/requests/{issue_id}/reopen` — Reopens a resolved (`Done`) request.
+- `POST /api/v1/portal/{slug}/requests/{issue_id}/attachments`, `GET .../attachments/{attachment_id}`, and `DELETE .../attachments/{attachment_id}` — Uploads (up to 100 MiB), streams/downloads, or removes attachments (removal follows the same edit-lock rules).
+- `GET /api/v1/portal/{slug}/kb/suggest`, `POST /api/v1/portal/{slug}/kb/deflect`, and `POST /api/v1/portal/{slug}/virtual-agent/ask` — Knowledge Base article suggestions, deflection tracking, and Virtual Support Assistant.
+- `GET/POST /api/v1/public/csat/{token}` — Public 1–5 star CSAT survey view and submission.
+- `GET /api/v1/public/status/{slug}` — Public Statuspage components and incident updates.
+- `POST /api/v1/public/alerts/{token}` — Public webhook receiver for monitoring alert ingestion and deduplication.
+
+### Automatic CI v1
+
+Workspace owners and admins can open **Code → Actions → Runs → Automatic CI**. Before enabling it, provision a disposable runner labeled `isolated-ci` with no deployment credentials or access to protected secrets. Labels select runners and provide no process isolation. Configure your runner to handle the fixed `build-and-test` job. This workflow does not read commands from a pushed branch.
+
+Read settings with `GET /api/v1/repositories/{repo_id}/automatic-ci`. Save the full object with `PUT` at the same URL. Example for the first save follows.
+
+```json
+{
+  "enabled": true,
+  "on_push": true,
+  "on_pr": true,
+  "branch_pattern": "feature/*",
+  "path_prefix": "apps/web",
+  "revision": 0
+}
+```
+
+Use the returned revision for the next edit. A stale revision returns HTTP 409. Patterns match the source branch exactly or with a trailing wildcard. An empty path matches all files. A push compares the previous and current heads. Opening a pull request compares its base and head. Matching push and PR events share a run for the same branch, SHA and configuration revision. New heads cancel older queued builds on that branch. Running jobs finish first.
+
+Use `POST /api/v1/repositories/{repo_id}/runs/{run_id}/retry` for a failed or cancelled automatic run. Repeating the request returns the same attempt ID. To retry another failure, use that attempt's ID. Manual dispatch remains available. The status context `ci/automatic` is reserved for automatic runs.
+
+Scheduling runs inside Git and PR request handlers. A scheduling failure is logged and does not undo a successful push. Check the Runs tab after failures. A protected merge requiring checks needs at least one reported status and all reported statuses must succeed.
+
+### Issue delivery activity
+
+`GET /api/v1/issues/{issue_id}/delivery` uses the issue detail permissions. It lists up to 100 current records, newest first, from pull requests linked to that ticket in the same project and from checks and jobs matching their head or merge SHA in the same repository. The web client fetches the data when the Delivery timeline opens. Each record includes its kind, label, repository, status, SHA, timestamp and actor when available. It does not infer a production deployment or customer verification from a successful merge or CI job.
+
+### Delivery and planning additions
+
+The issue delivery timeline also includes linked release, artifact and customer installation evidence subject to access checks. Under `/api/v1`, use the following routes with the current session.
+
+- `GET/POST /issues/{issue_id}/exchange` lists and processes partner exchange records.
+- `GET/POST /issues/{issue_id}/proposals` lists or drafts assistance proposals. Submit review actions to `POST /issues/{issue_id}/proposals/{proposal_id}`.
+- `POST /workspaces/{workspace_id}/automations/preview` evaluates sample input without publishing a rule.
+- `GET/POST /workspaces/{workspace_id}/extensions` lists the catalog and processes lifecycle actions.
+
+Automated comments carry an [Automation] prefix and use the latest rule publisher. A version without a current owner or admin publisher cannot post. Republish legacy rules to record the publisher. Assignment and notification actions recheck workspace membership at execution time. See [operations and acceptance tests](implementation/roadmap-operations.md).
+
+### Review, testing and execution history
+
+- Delivery events now include `project_id` and optional `repository_id` and `run_id` for direct navigation to a pull request or job run.
+- `GET /api/v1/issues/{issue_id}/matches?dismissed=true` returns the top 30 dismissed matches. POST a candidate ID and decision to the matches endpoint. Use `undo_dismissed` or `undo_grouped` to remove the corresponding decision. A conflicting decision returns HTTP 409.
+- `POST /api/v1/issues/{issue_id}/cases/import` accepts a JSON object with a build, operation_id UUID and 1–500 tests. Each test includes suite, title, outcome and notes. Duplicate suite/title pairs abort the transaction. Repeating the same operation on a case with conflicting evidence returns HTTP 409. Imported outcomes represent user-submitted results.
+- New automation executions include a nullable sample of rule inputs visible to workspace administrators. Earlier rows have no sample. Event times describe execution, including delayed executions.
+- Specialist generation returns the source ticket identifier, its update timestamp, description availability and ordered public comment IDs. The source list describes the supplied context. A model citation still requires review. Direct specialist comment posting is rejected.
+- The extension catalog exposes the latest 100 successful actions. Each installed extension has a shared limit of 60 runs per minute per workspace. The API returns HTTP 429 above the limit.

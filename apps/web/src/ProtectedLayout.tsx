@@ -21,6 +21,8 @@ const BacklogPage = lazy(() => import("./pages/BacklogPage").then(m => ({ defaul
 const ProjectDocsPage = lazy(() => import("./pages/ProjectDocsPage").then(m => ({ default: m.ProjectDocsPage })));
 const CodePage = lazy(() => import("./pages/CodePage").then(m => ({ default: m.CodePage })));
 const PackagesPage = lazy(() => import("./pages/PackagesPage").then(m => ({ default: m.PackagesPage })));
+const ServiceDeskPage = lazy(() => import("./pages/ServiceDeskPage").then(m => ({ default: m.ServiceDeskPage })));
+const AssetsPage = lazy(() => import("./pages/AssetsPage").then(m => ({ default: m.AssetsPage })));
 const ProjectsPage = lazy(() => import("./pages/ProjectsPage").then(m => ({ default: m.ProjectsPage })));
 const PortfolioPage = lazy(() => import("./pages/PortfolioPage").then(m => ({ default: m.PortfolioPage })));
 const MembersPage = lazy(() => import("./pages/MembersPage").then(m => ({ default: m.MembersPage })));
@@ -303,6 +305,8 @@ export default function ProtectedLayout() {
               <Route path="/projects" element={<ProjectsPage />} />
               <Route path="/code" element={<CodePage />} />
               <Route path="/packages" element={<PackagesPage />} />
+              <Route path="/service-desk" element={<ServiceDeskPage />} />
+              <Route path="/assets" element={<AssetsPage />} />
               <Route path="/docs" element={
                 docsProjectParam === null
                   ? <ProjectDocsPage key={currentProject?.id} />

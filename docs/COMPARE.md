@@ -16,6 +16,8 @@ Comparing self-hosted open-source issue tracking and project management tools fo
 | **Project Docs + Public Share & Highlight Comments** | **Yes (Built-in)** | Confluence (extra \$) | No | Basic pages | Git Wiki |
 | **Public Customer Roadmap & Feature Voting** | **Yes (Built-in)** | Add-on (extra \$) | No | Paid | No |
 | **SLA Countdown Policies & Recurring Issues** | **Yes (Built-in)** | JSM (extra \$) | No | Paid | No |
+| **Service Desk, Customer Portal & ITIL (Queues, CSAT, Approvals, Changes, Alerts, Statuspage, Problems)** | **Yes (Built-in)** | JSM (extra \$) | No | No | No |
+| **Assets & CMDB Inventory + Dependency Graph** | **Yes (Built-in)** | JSM Premium (\$\$) | No | No | No |
 | **Milestones, Org Teams & SHA-256 Release Assets** | **Yes (Built-in)** | Partial | Cycles | Cycles | Yes |
 | **Native Git Hosting (Smart HTTP, Code Browser, SSH Keys)** | **Yes (Built-in)** | Bitbucket (extra \$) | No | No | Yes |
 | **Pull Requests, Inline Diff Review & AI Code Reviewer** | **Yes (with AI Bot)** | Bitbucket (extra \$) | No | No | Yes (no AI) |
@@ -30,7 +32,7 @@ Comparing self-hosted open-source issue tracking and project management tools fo
 ## Why Engineering Teams & Companies Choose Kanbrix
 
 1. **Zero per-seat SaaS lock-in:** Deploy a single Rust binary + PostgreSQL on your own VPC, on-premise server, Kubernetes cluster (`deploy/helm/kanbrix`), or Docker host under **GNU AGPL-3.0**.
-2. **All-in-one without paid add-ons:** Jira requires separate Confluence, Bitbucket, Pipelines, Jira Service Management (SLA), and Atlassian Guard (SSO/SCIM) licenses. Kanbrix v1.4.0 bundles boards, project docs, native Git hosting, pull requests with AI review, CI/CD Actions, OCI/npm/Cargo/generic package registry, public roadmaps, SLA countdowns, recurring issues, milestones, release binary assets, ForgeFed federation, SCIM 2.0, and Keycloak SSO out of the box.
+2. **All-in-one without paid add-ons:** Jira requires separate Confluence, Bitbucket, Pipelines, Jira Service Management (Portal, SLAs, Approvals, Changes, On-Call, Assets/CMDB), Statuspage, and Atlassian Guard (SSO/SCIM) licenses. Kanbrix bundles boards, full ITIL Service Desk & Customer Portal, Assets/CMDB, Statuspage, project docs, native Git hosting, pull requests with AI review, CI/CD Actions, OCI/npm/Cargo/generic package registry, public roadmaps, SLA countdowns, recurring issues, milestones, release binary assets, ForgeFed federation, SCIM 2.0, and Keycloak SSO out of the box.
 3. **Built for AI-assisted development:** Connect ChatGPT, Claude, Cursor, GitHub Copilot, and Claude Code directly to your board via the built-in **Model Context Protocol (MCP)** server, or run your own OpenAI-compatible AI Bot directly inside tickets.
 4. **Low memory footprint:** Rust + Axum + PostgreSQL runs comfortably on a small VPS with fast sub-millisecond query latency and real-time WebSocket board updates.
 

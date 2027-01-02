@@ -791,12 +791,12 @@ export const api = {
   // Comments
   comments: {
     list: (issueId: string) => request<Comment[]>(`/issues/${issueId}/comments`),
-    create: (issueId: string, body: { body: string }) =>
+    create: (issueId: string, body: { body: string; is_internal?: boolean }) =>
       request<Comment>(`/issues/${issueId}/comments`, {
         method: "POST",
         body: JSON.stringify(body),
       }),
-    update: (issueId: string, commentId: string, body: { body: string }) =>
+    update: (issueId: string, commentId: string, body: { body: string; is_internal?: boolean }) =>
       request<Comment>(`/issues/${issueId}/comments/${commentId}`, {
         method: "PATCH",
         body: JSON.stringify(body),
@@ -888,6 +888,9 @@ export const api = {
         clear_api_key?: boolean;
         system_prompt?: string;
         auto_reply_mentions: boolean;
+        daily_request_budget?: number;
+        allowed_roles?: string[];
+        retention_days?: number;
       },
     ) =>
       request<import("../types").AiBotSettings>(`/workspaces/${workspaceId}/ai-bot`, {
@@ -898,11 +901,16 @@ export const api = {
       request<import("../types").AiBotTestResult>(`/workspaces/${workspaceId}/ai-bot/test`, {
         method: "POST",
       }),
+    purge: (workspaceId: string) =>
+      request<{ retention_days: number; deleted_proposals: number; deleted_usage_days: number }>(
+        `/workspaces/${workspaceId}/ai-bot/purge`,
+        { method: "POST" },
+      ),
     assistIssue: (
       workspaceId: string,
       issueId: string,
       body: {
-        action: "summarize" | "triage" | "suggest_reply" | "break_down" | "ask";
+        action: "summarize" | "triage" | "suggest_reply" | "break_down" | "ask" | "developer" | "qa" | "support" | "pm" | "docs" | "devops";
         prompt?: string;
         post_comment?: boolean;
       },

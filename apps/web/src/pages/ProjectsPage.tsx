@@ -487,9 +487,9 @@ export function ProjectsPage() {
                 isSelected ? "border-primary ring-1 ring-primary/30" : "border-border/75"
               }`}
             >
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <div className="flex min-w-0 grow basis-40 items-center gap-2.5">
-                  <span className="min-h-8 min-w-8 max-w-[55%] shrink-0 rounded-lg border border-primary/20 bg-primary/10 px-2 py-1.5 text-center font-mono text-xs font-bold text-primary [overflow-wrap:anywhere]">
+              <div className="flex items-start justify-between gap-2.5">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <span className="min-h-8 min-w-8 max-w-[45%] shrink-0 rounded-lg border border-primary/20 bg-primary/10 px-2 py-1.5 text-center font-mono text-xs font-bold text-primary [overflow-wrap:anywhere]">
                     {proj.project_key}
                   </span>
                   <div className="min-w-0">
@@ -502,110 +502,111 @@ export function ProjectsPage() {
                   </div>
                 </div>
 
-                <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5">
+                <div className="shrink-0">
                   {isSelected ? (
-                    <span className="text-xs font-semibold text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-full">
+                    <span className="inline-flex items-center rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
                       Active
                     </span>
                   ) : (
                     <button
                       type="button"
                       onClick={() => setCurrentProject(proj)}
-                      className="relative z-10 rounded-full border border-border bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground hover:border-primary/40 hover:text-foreground transition-colors"
+                      className="relative z-10 rounded-full border border-border bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
                     >
                       Set active
                     </button>
                   )}
-                  {canManage && (
-                    <div className="relative z-10 flex items-center gap-1">
-                      <button
-                        type="button"
-                        aria-label={`Manage inbound email for ${proj.name}`}
-                        title="Inbound email-to-ticket"
-                        onClick={() => void openInboundEmailModal(proj)}
-                        className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                      >
-                        <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Manage SLA policies for ${proj.name}`}
-                        title="SLA policies"
-                        onClick={() => void openSlaModal(proj)}
-                        className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                      >
-                        <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Manage recurring issues for ${proj.name}`}
-                        title="Recurring issues"
-                        onClick={() => void openRecurringModal(proj)}
-                        className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                      >
-                        <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Manage members for ${proj.name}`}
-                        title="Project members"
-                        onClick={() => void openMembersModal(proj)}
-                        className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                      >
-                        <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Manage public roadmap for ${proj.name}`}
-                        title="Public roadmap & voting"
-                        onClick={() => void openRoadmapModal(proj)}
-                        className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                      >
-                        <Compass className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Manage boards for ${proj.name}`}
-                        title="Manage boards"
-                        onClick={() => setManagingBoardsProject(proj)}
-                        className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                      >
-                        <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Manage workflow for ${proj.name}`}
-                        title="Manage workflow"
-                        onClick={() => {
-                          setCurrentProject(proj);
-                          navigate("/settings?view=workflow");
-                        }}
-                        className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                      >
-                        <Workflow className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Edit project ${proj.name}`}
-                        title="Edit project"
-                        onClick={() => handleEditOpen(proj)}
-                        className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                      >
-                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Delete project ${proj.name}`}
-                        title="Delete project"
-                        onClick={() => setDeletingProject(proj)}
-                        className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    </div>
-                  )}
                 </div>
               </div>
+
+              {canManage && (
+                <div className="relative z-10 flex flex-wrap items-center gap-1 rounded-lg border border-border/50 bg-secondary/25 p-1">
+                  <button
+                    type="button"
+                    aria-label={`Manage inbound email for ${proj.name}`}
+                    title="Inbound email-to-ticket"
+                    onClick={() => void openInboundEmailModal(proj)}
+                    className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  >
+                    <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Manage SLA policies for ${proj.name}`}
+                    title="SLA policies"
+                    onClick={() => void openSlaModal(proj)}
+                    className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  >
+                    <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Manage recurring issues for ${proj.name}`}
+                    title="Recurring issues"
+                    onClick={() => void openRecurringModal(proj)}
+                    className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  >
+                    <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Manage members for ${proj.name}`}
+                    title="Project members"
+                    onClick={() => void openMembersModal(proj)}
+                    className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  >
+                    <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Manage public roadmap for ${proj.name}`}
+                    title="Public roadmap & voting"
+                    onClick={() => void openRoadmapModal(proj)}
+                    className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  >
+                    <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Manage boards for ${proj.name}`}
+                    title="Manage boards"
+                    onClick={() => setManagingBoardsProject(proj)}
+                    className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Manage workflow for ${proj.name}`}
+                    title="Manage workflow"
+                    onClick={() => {
+                      setCurrentProject(proj);
+                      navigate("/settings?view=workflow");
+                    }}
+                    className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  >
+                    <Workflow className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Edit project ${proj.name}`}
+                    title="Edit project"
+                    onClick={() => handleEditOpen(proj)}
+                    className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  >
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Delete project ${proj.name}`}
+                    title="Delete project"
+                    onClick={() => setDeletingProject(proj)}
+                    className="ml-auto grid h-7 w-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
 
               <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed min-h-[32px] [overflow-wrap:anywhere]">
                 {proj.description || <span className="italic">No description provided.</span>}

@@ -175,6 +175,9 @@ pub async fn list_project_issues(
         assignee_avatar_url: Option<String>,
         reporter_id: Uuid,
         reporter_name: String,
+        reporter_email: Option<String>,
+        form_answers: serde_json::Value,
+        form_fields: serde_json::Value,
         reporter_avatar_url: Option<String>,
         custom_values: serde_json::Value,
         parent_issue_id: Option<Uuid>,
@@ -203,8 +206,9 @@ pub async fn list_project_issues(
                i.type, i.priority, i.status_id, s.name AS status_name, s.category AS status_category,
                i.board_id, i.assignee_id, u_assignee.name AS assignee_name,
                u_assignee.avatar_url AS assignee_avatar_url,
-               i.reporter_id, u_reporter.name AS reporter_name,
-               u_reporter.avatar_url AS reporter_avatar_url,
+               i.reporter_id, coalesce(nullif(i.reporter_name,''),i.reporter_email,u_reporter.name) AS reporter_name,
+               i.reporter_email, i.form_answers, coalesce((SELECT fields_schema FROM service_request_types WHERE id=i.request_type_id),'[]'::jsonb) AS form_fields,
+               CASE WHEN i.reporter_email IS NULL AND i.reporter_name IS NULL THEN u_reporter.avatar_url END AS reporter_avatar_url,
                i.custom_values, i.parent_issue_id, i.sprint_id, i.release_id, i.component_id,
                i.resolution, i.security_level, i.flagged, i.flag_reason, i.story_points, i.position, i.start_date, i.due_date,
                i.created_at, i.updated_at
@@ -393,6 +397,9 @@ pub async fn list_project_issues(
                 assignees,
                 reporter_id: r.reporter_id,
                 reporter_name: r.reporter_name,
+                reporter_email: r.reporter_email,
+                form_answers: r.form_answers,
+                form_fields: r.form_fields,
                 reporter_avatar_url: r.reporter_avatar_url,
                 parent_issue_id: r.parent_issue_id,
                 sprint_id: r.sprint_id,
@@ -570,7 +577,7 @@ pub async fn create_issue(
     Ok((StatusCode::CREATED, Json(parent)))
 }
 
-async fn create_issue_in_transaction(
+pub(crate) async fn create_issue_in_transaction(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     auth_user: &AuthenticatedUser,
     project_id: Uuid,
@@ -595,21 +602,11 @@ async fn create_issue_in_transaction(
         &values,
         &serde_json::Value::Null,
     )?;
-    // Atomically increment project issue counter
-    let updated_proj = sqlx::query!(
-        r#"
-        UPDATE projects
-        SET issue_counter = issue_counter + 1
-        WHERE id = $1
-        RETURNING issue_counter
-        "#,
-        project_id
-    )
-    .fetch_one(&mut **tx)
-    .await
-    .map_err(AppError::DatabaseError)?;
-
-    let issue_number = updated_proj.issue_counter;
+    // Imported tickets may have advanced the sequence beyond the project counter.
+    let issue_number:i32=sqlx::query_scalar("UPDATE projects SET issue_counter =
+        greatest(issue_counter,coalesce((SELECT max(issue_number) FROM issues WHERE project_id=$1),0))+1
+        WHERE id=$1 RETURNING issue_counter")
+        .bind(project_id).fetch_one(&mut **tx).await?;
 
     let new_pos = if let Some(before_issue_id) = payload.before_issue_id {
         issue_position_before(tx, project_id, payload.status_id, before_issue_id).await?
@@ -816,6 +813,9 @@ async fn create_issue_in_transaction(
         assignees,
         reporter_id: issue.reporter_id,
         reporter_name: auth_user.name.clone(),
+        reporter_email: None,
+        form_answers: serde_json::json!({}),
+        form_fields: serde_json::json!([]),
         reporter_avatar_url: auth_user.avatar_url.clone(),
         parent_issue_id: issue.parent_issue_id,
         sprint_id: issue.sprint_id,
@@ -863,6 +863,9 @@ pub async fn get_issue(
         assignee_avatar_url: Option<String>,
         reporter_id: Uuid,
         reporter_name: String,
+        reporter_email: Option<String>,
+        form_answers: serde_json::Value,
+        form_fields: serde_json::Value,
         reporter_avatar_url: Option<String>,
         custom_values: serde_json::Value,
         parent_issue_id: Option<Uuid>,
@@ -889,8 +892,9 @@ pub async fn get_issue(
                s.category AS status_category, i.board_id,
                i.assignee_id, u_assignee.name AS assignee_name,
                u_assignee.avatar_url AS assignee_avatar_url,
-               i.reporter_id, u_reporter.name AS reporter_name,
-               u_reporter.avatar_url AS reporter_avatar_url,
+               i.reporter_id, coalesce(nullif(i.reporter_name,''),i.reporter_email,u_reporter.name) AS reporter_name,
+               i.reporter_email, i.form_answers, coalesce((SELECT fields_schema FROM service_request_types WHERE id=i.request_type_id),'[]'::jsonb) AS form_fields,
+               CASE WHEN i.reporter_email IS NULL AND i.reporter_name IS NULL THEN u_reporter.avatar_url END AS reporter_avatar_url,
                i.custom_values, i.parent_issue_id, i.sprint_id,
                i.release_id, i.component_id, i.resolution, i.security_level,
                i.flagged, i.flag_reason, i.story_points, i.position,
@@ -984,6 +988,9 @@ pub async fn get_issue(
         assignees,
         reporter_id: r.reporter_id,
         reporter_name: r.reporter_name,
+        reporter_email: r.reporter_email,
+        form_answers: r.form_answers,
+        form_fields: r.form_fields,
         reporter_avatar_url: r.reporter_avatar_url,
         parent_issue_id: r.parent_issue_id,
         sprint_id: r.sprint_id,
@@ -1061,6 +1068,9 @@ pub async fn update_issue(
     struct IssueBeforeUpdate {
         workspace_id: Uuid,
         project_id: Uuid,
+        status_id: Uuid,
+        sprint_id: Option<Uuid>,
+        story_points: Option<i32>,
         kind: String,
         priority: String,
         custom_values: serde_json::Value,
@@ -1071,13 +1081,16 @@ pub async fn update_issue(
     let IssueBeforeUpdate {
         workspace_id: ws,
         project_id,
+        status_id: old_status_id,
+        sprint_id: old_sprint_id,
+        story_points: old_story_points,
         kind: old_kind,
         priority: old_priority,
         custom_values: old_values,
         title: old_title,
         description: old_description,
     } = sqlx::query_as(
-        "SELECT p.workspace_id, p.id AS project_id, i.type AS kind, i.priority, i.custom_values, i.title,
+        "SELECT p.workspace_id, p.id AS project_id, i.status_id, i.sprint_id, i.story_points, i.type AS kind, i.priority, i.custom_values, i.title,
                 CASE WHEN $2 THEN i.description END AS description
          FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.id = $1 FOR UPDATE OF i",
     )
@@ -1229,6 +1242,30 @@ pub async fn update_issue(
         .execute(&mut *tx)
         .await
         .map_err(AppError::DatabaseError)?;
+    }
+
+    if let Some(new_status_id) = payload.status_id {
+        crate::domain::projects::validators::enforce_and_apply_transition_rules(
+            &mut tx,
+            project_id,
+            issue_id,
+            old_status_id,
+            new_status_id,
+        )
+        .await?;
+    }
+
+    if let Some(new_sprint_opt) = payload.sprint_id {
+        let pts = payload.story_points.unwrap_or(old_story_points);
+        crate::domain::sprints::scope::record_sprint_change(
+            &mut tx,
+            issue_id,
+            old_sprint_id,
+            new_sprint_opt,
+            pts,
+            auth_user.id,
+        )
+        .await?;
     }
 
     // Record audit log

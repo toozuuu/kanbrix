@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Offline planning · Kanbrix</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<style>
+body{margin:0 auto;padding:24px;max-width:760px;background:#f5f7fb;color:#152842;font:16px/1.5 system-ui,sans-serif}
+h1{font-size:1.55rem}article,form{padding:18px;border:1px solid #d5deeb;background:white;border-radius:14px;margin:12px 0}
+input,button,textarea{font:inherit;padding:9px;max-width:100%;border:1px solid #b9c9de;border-radius:8px;box-sizing:border-box}
+button{background:#154ca3;color:white;cursor:pointer;margin:4px}button:disabled{opacity:.55}textarea{display:block;width:100%}
+label{display:block;margin:10px 0}article{overflow-wrap:anywhere}a{color:#154ca3}#status{font-weight:600}small{display:block}
+</style>
+<script src="/offline.js" defer></script></head>
+<body>
+<nav><a href="/portfolio">Back to portfolio</a></nav>
+<h1>Offline planning</h1>
+<p>Save up to 200 open ticket titles and dates on this device. Choose a separate passphrase of at least 12 characters. It cannot be recovered. Access changes take effect on reconnect. Use a private device.</p>
+<form id="unlock"><label>Offline passphrase <input required type="password" minlength="12" id="pass" autocomplete="off"></label>
+<button id="submit">Unlock saved project</button>
+<small id="hint"></small></form>
+<p id="status" role="status"></p>
+<section id="editor" hidden>
+<p>Save edits locally before leaving. Review and apply sends only due dates. Comment drafts stay on this device for manual review.</p>
+<button id="save">Save locally</button><button id="sync">Review and apply dates</button>
+<button id="lock">Lock</button><button id="forget">Remove local copy</button>
+<div id="rows"></div>
+</section>
+</body></html>

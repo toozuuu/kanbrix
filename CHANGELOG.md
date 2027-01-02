@@ -5,6 +5,34 @@ All notable changes to Kanbrix will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Jira Service Management (JSM) & ITIL Service Desk Suite**:
+  - **Tier 1 — Branded Customer Portal & Support Foundations**: Customer Organizations with email-domain auto-linking and SLA tiers, per-project branded Help Center (`/portal/:slug`) with Argon2id customer accounts & sessions, Request Types with conditional (`show_when`) dynamic forms, customer-facing status labels, internal agent notes (`is_internal`, hidden from customers) vs public replies with two-way outbound/inbound `Message-ID`/`In-Reply-To`/`References` email threading, 100 MiB portal attachments (PDFs, screenshots, videos, `Ctrl+V` clipboard paste, inline previews, download & removal), and inline request/reply editing (automatically locked once assigned to a developer or moved to `InProgress`/`InReview`/`Done`).
+  - **Tier 2 — Service Desk Operations**: Business-hours SLA calendars & condition-based SLA rules with pause/resume & escalation %, Service Desk Queues with `round_robin` and `least_loaded` auto-assignment, Canned Responses, 1–5 star CSAT surveys (`/csat/:token`) with one-click clipboard copy & Open toast action, Knowledge Base article deflection analytics, and Portal Virtual Support Assistant.
+  - **Tier 3 — Enterprise ITIL & Assets/CMDB**: Multi-approver workflow gates (`issue_approvals`), Change Management with freeze/maintenance windows & CI/CD deployment gates, Alert ingestion & deduplication (`/api/v1/public/alerts/{token}` for Prometheus, Grafana, Datadog, CloudWatch, generic), On-Call rotation schedules, Incident updates & Public Statuspage (`/status/:slug`), Problem Management (root cause, workaround, known error, one-click bulk resolution of linked incidents), and Workspace Assets & CMDB (`/assets`) with schemas, inventory, and dependency graphs.
+- **Unified Dropdowns & Calendar/Time Pickers**:
+  - Upgraded `SelectBox` with compact `size="sm"`, `labelClassName`, fixed chevron open/disabled/active sibling selectors, visible `<optgroup>` labels, and polished `::picker(select)` animations; replaced all remaining raw `<select>` elements and unified custom popover menus onto `.dropdown-surface`.
+  - Enhanced `DateField` with `size="sm"`, `disabled`, `includeTime` (Hour/Minute picker), and Today/Now shortcuts, replacing every remaining native HTML `date` and `datetime-local` input across the frontend, plus new unit tests (`DateField.test.tsx`).
+- **Six-Phase Delivery, Automation, AI Governance, Planning, Collaboration & Platform Roadmap (Phases 1A–6B)**:
+  - **Phase 1 (Delivery & Rollout Tracking)**: Enforced deployment approval gates at runner pickup (`deployment_policy.rs`, `DeploymentGatesPanel.tsx`), durable automatic CI trigger queue & `max_concurrent_runs` enforcement (`actions/automatic.rs`), immutable `issue_delivery_events` timeline & multi-installation verified resolution policies (`issues/delivery.rs`, `issues/evidence.rs`), customer portal **Confirm fix / Still broken** actions (`CustomerPortalPage.tsx`), and preference-aware deduplicated customer notifications outbox.
+  - **Phase 2 (Automation & Incident Matching)**: Multi-step automation DAG validation (cycle/reachability checks), step execution retries & approvals, built-in Urgent Support Escalation template, named-timezone business-hours simulator with active-vs-draft diff & redacted CSV export (`workspaces/automations.rs`, `AutomationStudio.tsx`), and error-signature/proximity incident matching with security-level isolation.
+  - **Phase 3 (AI Governance & Calibrated Forecasting)**: Workspace-persisted AI daily request budgets, per-role `allowed_roles` enforcement, retention purge (`workspaces/ai_bot.rs`), `[C#]` citation validation warnings, idempotent QA test-case & draft-doc specialist apply modes (`issues/proposals.rs`, `AssistantReview.tsx`), and calibrated P50/P80 forecasting with held-out backtest coverage, risk factors, and forecast snapshots (`workspaces/planning.rs`, `PlanningTools.tsx`).
+  - **Phase 4 (Cross-Project Planning, QA & Budgets)**: Shared cross-project releases with private-project redaction, collaborative planning scenarios with optimistic revisions, versioned QA test plans, CI runner provenance, flaky test detection & retest queue, configurable team work calendars, explicit ISO currencies & FX rates (blocking silent currency mixing), project budget threshold alerts, and immutable timesheet corrections preserving historical rates.
+  - **Phase 5 (Whiteboards, Partner Exchange & Offline Sync)**: Whiteboard shapes/frames/connectors, named version snapshots & restore, presence heartbeats (`projects/whiteboard.rs`, `Whiteboard.tsx`), partner exchange field mappings, approved attachment manifests, automatic signed HTTP delivery & `/api/v1/exchange/receive/{channel_id}` receiver (`issues/exchange.rs`), and incremental `/api/v1/projects/{project_id}/offline-sync` endpoint (issues, docs, tombstones).
+  - **Phase 6 (Declarative Apps & Signed Local Extensions)**: Relation fields (workspace-scoped CMDB/app links), custom role-guarded app transitions, server-evaluated safe calculated fields (`workspaces/apps.rs`), Ed25519 signed offline extension manifests & trusted signing keys, upgrade permission-expansion approval checks, and isolated extension failure auditing (`workspaces/extensions.rs`, `ExtensionCatalog.tsx`).
+- **MariaDB Schema Parity**: Expanded the generated MariaDB schema (`deploy/mariadb/schema.sql`) to **145 tables across 71 migrations** with full InnoDB compatibility verified by `scripts/test-mariadb-schema.mjs`.
+- **`develop` → `main` Branching Workflow**: Configured `develop` as the default integration branch with GitHub branch rulesets, CI triggers, PR template, and `CONTRIBUTING.md` guidelines.
+
+### Changed
+
+- Upgraded Customer Portal **Sign in** and **Create account** to a centered accessible modal dialog (`role="dialog"`, `aria-modal="true"`, segmented mode switcher, show/hide password toggle, live password length feedback, and aligned icons/alert banners).
+- Rendered Customer Portal request descriptions and replies through Kanbrix's sanitized `<Markdown>` renderer so rich HTML replies from agents display formatted instead of raw tags.
+- Fixed toast notifications (`Toast.tsx`) to wrap long unbroken URLs/tokens cleanly without overflowing or colliding with the close button.
+- Upgraded all 14 `@tiptap/*` packages to `^3.35.3`, migrated `rand` to `0.10.4` across `apps/api`, grouped Dependabot updates, and aligned `.github/workflows/browser-matrix.yml` to Node.js 24.
+
 ## [1.4.0] - 2026-12-29
 
 ### Added

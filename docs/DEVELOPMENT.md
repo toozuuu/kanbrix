@@ -9,7 +9,7 @@ Welcome to local development on Kanbrix!
 
 ## Monorepo Layout
 
-- `apps/api`: Axum backend in Rust (issue tracking, native bare-Git engine, Smart HTTP, Pull Requests, Kanbrix Actions CI/CD, Package/OCI Registry, ForgeFed/SCIM 2.0, tiered native `RwLock<HashMap>` + Redis cache, and optional static WASM serving via `FRONTEND_STATIC_DIR`).
+- `apps/api`: Axum backend in Rust (issue tracking, Service Desk/ITIL/Customer Portal/CMDB, native bare-Git engine, Smart HTTP, Pull Requests, Kanbrix Actions CI/CD, Package/OCI Registry, ForgeFed/SCIM 2.0, tiered native `RwLock<HashMap>` + Redis cache, and optional static WASM serving via `FRONTEND_STATIC_DIR`).
 - `apps/web`: React + Vite + TypeScript frontend (also prerenders landing and docs pages via `scripts/render-home.mjs`).
 - `apps/web-wasm`: Zero-npm, zero-external-crate pure Rust WebAssembly frontend (see [WASM-FRONTEND.md](WASM-FRONTEND.md)).
 - `apps/mariadb-bridge`: Standalone PostgreSQL v3 wire-protocol compatibility bridge for MariaDB 10.11+ / 11.x (see [MARIADB.md](MARIADB.md)).
@@ -84,6 +84,10 @@ cd apps/api
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
+
+# MariaDB schema parity verification (after any migration change)
+node scripts/generate-mariadb-schema.mjs --check
+node scripts/test-mariadb-schema.mjs
 
 # Frontend typechecking, Biome zero-warning linting, formatting, tests, and static build/prerender
 cd apps/web
