@@ -47,6 +47,7 @@ export function PublicRoadmapPage() {
   useDocumentMeta({
     title: data ? `${data.title} | Kanbrix` : "Public Roadmap | Kanbrix",
     description: data?.description || "Product roadmap and feature voting powered by Kanbrix.",
+    canonicalPath: slug ? `/roadmap/${encodeURIComponent(slug)}` : undefined,
   });
 
   const filteredIssues = useMemo(() => {

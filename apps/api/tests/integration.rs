@@ -2,12 +2,18 @@
 mod attachments_test;
 #[path = "integration/auth_registration_test.rs"]
 mod auth_registration_test;
+#[path = "integration/deployment_gate_test.rs"]
+mod deployment_gate_test;
 #[path = "integration/key_history_test.rs"]
 mod key_history_test;
 #[path = "integration/mention_notifications_test.rs"]
 mod mention_notifications_test;
 #[path = "integration/personal_access_tokens_test.rs"]
 mod personal_access_tokens_test;
+#[path = "integration/phase1_delivery_test.rs"]
+mod phase1_delivery_test;
+#[path = "integration/phases_2_to_6_test.rs"]
+mod phases_2_to_6_test;
 #[path = "integration/project_boards_test.rs"]
 mod project_boards_test;
 #[path = "integration/project_features_test.rs"]

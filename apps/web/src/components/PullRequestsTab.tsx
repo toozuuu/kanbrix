@@ -22,11 +22,13 @@ import { SelectBox } from "./ui/SelectBox";
 import { useToast } from "./ui/Toast";
 
 export function PullRequestsTab({
+  initialPull,
   repo,
   branches,
   canEdit,
 }: {
   repo: GitRepository;
+  initialPull?: string | null;
   branches: GitBranch[];
   canEdit: boolean;
 }) {
@@ -34,7 +36,7 @@ export function PullRequestsTab({
   const { toast } = useToast();
 
   const [stateFilter, setStateFilter] = useState<"open" | "merged" | "closed" | "all">("open");
-  const [selectedPrId, setSelectedPrId] = useState<string | null>(null);
+  const [selectedPrId, setSelectedPrId] = useState<string | null>(initialPull ?? null);
   const [detailTab, setDetailTab] = useState<"conversation" | "diff">("conversation");
 
   // New PR modal

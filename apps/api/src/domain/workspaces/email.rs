@@ -289,6 +289,27 @@ pub async fn send_workspace_email(
     text: &str,
     require_invite_flag: bool,
 ) -> Result<bool, AppError> {
+    send_thread_email(
+        pool,
+        workspace_id,
+        to,
+        subject,
+        text,
+        require_invite_flag,
+        None,
+    )
+    .await
+}
+#[allow(clippy::too_many_arguments)]
+pub async fn send_thread_email(
+    pool: &sqlx::PgPool,
+    workspace_id: Uuid,
+    to: &str,
+    subject: &str,
+    text: &str,
+    require_invite_flag: bool,
+    thread: Option<(&str, Option<&str>)>,
+) -> Result<bool, AppError> {
     let row = sqlx::query_as::<
         _,
         (
@@ -343,7 +364,7 @@ pub async fn send_workspace_email(
         return Err(AppError::BadRequest("From email is not configured".into()));
     }
 
-    send_direct_email(
+    send_direct_with_headers(
         &provider,
         &from_email,
         &from_name,
@@ -354,6 +375,7 @@ pub async fn send_workspace_email(
         to,
         subject,
         text,
+        thread,
     )
     .await
 }
@@ -370,6 +392,26 @@ pub async fn send_direct_email(
     to: &str,
     subject: &str,
     text: &str,
+) -> Result<bool, AppError> {
+    send_direct_with_headers(
+        provider, from_email, from_name, reply_to, api_url, domain, api_key, to, subject, text,
+        None,
+    )
+    .await
+}
+#[allow(clippy::too_many_arguments)]
+pub async fn send_direct_with_headers(
+    provider: &str,
+    from_email: &str,
+    from_name: &str,
+    reply_to: Option<&str>,
+    api_url: Option<&str>,
+    domain: Option<&str>,
+    api_key: Option<&str>,
+    to: &str,
+    subject: &str,
+    text: &str,
+    thread: Option<(&str, Option<&str>)>,
 ) -> Result<bool, AppError> {
     let provider = provider.to_ascii_lowercase();
     let reply_to = reply_to.map(str::to_owned);
@@ -400,6 +442,19 @@ pub async fn send_direct_email(
             .map_err(|_| AppError::Internal("Failed to build email client".into()))?
     };
 
+    // References also carries the thread key when a relay replaces Message-ID.
+    let mut headers = serde_json::Map::new();
+    if let Some((id, parent)) = thread {
+        if provider != "sendgrid" {
+            headers.insert("Message-ID".into(), json!(id));
+        }
+        let mut refs = id.to_owned();
+        if let Some(parent) = parent.filter(|p| !p.chars().any(char::is_control)) {
+            headers.insert("In-Reply-To".into(), json!(parent));
+            refs = format!("{parent} {id}");
+        }
+        headers.insert("References".into(), json!(refs));
+    }
     let resp = match provider.as_str() {
         "resend" => {
             if key.is_empty() {
@@ -413,6 +468,9 @@ pub async fn send_direct_email(
             });
             if let Some(rt) = &reply_to {
                 body["reply_to"] = json!(rt);
+            }
+            if !headers.is_empty() {
+                body["headers"] = json!(headers);
             }
             client
                 .post("https://api.resend.com/emails")
@@ -433,6 +491,9 @@ pub async fn send_direct_email(
             });
             if let Some(rt) = &reply_to {
                 body["reply_to"] = json!({ "email": rt });
+            }
+            if !headers.is_empty() {
+                body["headers"] = json!(headers);
             }
             client
                 .post("https://api.sendgrid.com/v3/mail/send")
@@ -465,6 +526,15 @@ pub async fn send_direct_email(
             if let Some(rt) = reply_to.as_deref() {
                 form.push(("h:Reply-To", rt));
             }
+            for (name, key) in [
+                ("h:Message-ID", "Message-ID"),
+                ("h:References", "References"),
+                ("h:In-Reply-To", "In-Reply-To"),
+            ] {
+                if let Some(value) = headers.get(key).and_then(|v| v.as_str()) {
+                    form.push((name, value));
+                }
+            }
             client
                 .post(url)
                 .basic_auth("api", Some(&key))
@@ -487,6 +557,12 @@ pub async fn send_direct_email(
             if let Some(rt) = &reply_to {
                 body["ReplyTo"] = json!(rt);
             }
+            if !headers.is_empty() {
+                body["Headers"] = json!(headers
+                    .iter()
+                    .map(|(k, v)| json!({"Name":k,"Value":v}))
+                    .collect::<Vec<_>>());
+            }
             client
                 .post("https://api.postmarkapp.com/email")
                 .header("X-Postmark-Server-Token", &key)
@@ -498,6 +574,7 @@ pub async fn send_direct_email(
             let mut req = client
                 .post(webhook_url.expect("validated webhook URL"))
                 .json(&json!({
+                    "headers":headers,
                     "from_email": from_email,
                     "from_name": from_name,
                     "reply_to": reply_to,

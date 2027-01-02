@@ -10,7 +10,8 @@ Kanbrix is architected as a modular monolith balancing high developer velocity, 
    - `workspaces`: Multi-tenant boundary, organization lifecycle, workspace settings, webhooks, automations, organization teams (`workspace_teams`), external importers (Jira, GitHub, Linear, Forgejo/Gitea) + full-showcase demo seeder (`sync`), portfolio analytics, and built-in AI Bot configuration (`ai_bot`).
    - `projects`: Project spaces, project keys (e.g. `PROJ`), multi-board management (`project_boards`), saved quick filters, version releases (`project_releases`) with SHA-256 binary assets (`release_assets`), project milestones (`project_milestones`), SLA policies, recurring issues, public roadmaps, intake forms, inbound email, project docs with public sharing (`view`/`comment`/`edit`), guest-attributed version history (`project_doc_versions`), inline highlighted comments (`project_doc_comments`), and issue counter sequencing.
    - `issues`: Issue CRUD, types (Task, Bug, Story, Epic), priorities, multiple assignees (`issue_assignees`), board scoping (`board_id`), milestone/release/component links, impediment flags, attachments (Local/S3 streaming), and parent-child links.
-   - `comments`: Discussion threads on issues, `@mentions`, and optional `@bot` AI auto-replies.
+   - `comments`: Discussion threads on issues, internal agent notes (`is_internal`), two-way outbound customer email replies (`email_thread_messages`), `@mentions`, and optional `@bot` AI auto-replies.
+   - `service_desk`: Full 3-tier ITIL & Jira Service Management engine split across `portal.rs` (Customer Organizations, branded Help Centers, Request Types & conditional forms, Argon2id portal auth, request/reply editing with assigned/in-progress edit locks, 100 MiB attachment streaming & removal), `ops.rs` (business-hours SLA calendars & rules, queues with round-robin/least-loaded auto-assignment, canned responses, CSAT surveys, KB deflection & virtual assistant), `itil.rs` (multi-approver workflow gates, change management & freeze/deployment gates, alert ingestion/dedup, on-call schedules, incident updates & public Statuspage, problem records & bulk incident resolution), and `cmdb.rs` (workspace asset schemas, CMDB inventory, dependency graphs, and issue-asset links).
    - `labels`: Workspace-scoped tags with custom colors.
    - `sprints`: Agile planning, backlog organization, sprint lifecycle.
    - `git` *(v1.3.0)*: Bare Git repository engine (`engine.rs`, stored under `GIT_REPOS_PATH`), Smart HTTP v1 transport (`smart_http.rs`), SSH public keys (`ssh_keys.rs`), branch protection rules, commit GPG/SSH signature verification, and native Pull Requests with reviews, inline diff comments, merge strategies, and AI Code Reviewer (`pull_requests.rs`).
@@ -48,6 +49,13 @@ erDiagram
     WORKSPACES ||--o{ CI_RUNNERS : registers
     WORKSPACES ||--o{ REGISTRY_PACKAGES : hosts
     WORKSPACES ||--o{ SCIM_TOKENS : provisions
+    WORKSPACES ||--o{ CUSTOMER_ORGANIZATIONS : supports
+    WORKSPACES ||--o{ ASSET_SCHEMAS : defines_cmdb
+    ASSET_SCHEMAS ||--o{ ASSETS : classifies
+    PROJECTS ||--o| SERVICE_PORTALS : exposes_help_center
+    PROJECTS ||--o{ SERVICE_QUEUES : triages
+    PROJECTS ||--o{ SLA_RULES : enforces
+    PROJECTS ||--o{ SERVICE_ALERTS : ingests
     PROJECTS ||--o{ PROJECT_BOARDS : organizes
     PROJECTS ||--o{ PROJECT_MILESTONES : tracks_goals
     PROJECTS ||--o{ PROJECT_RELEASES : ships

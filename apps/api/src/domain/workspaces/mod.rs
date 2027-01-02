@@ -1,9 +1,12 @@
 pub mod ai_bot;
+mod apps;
 pub mod automations;
 pub mod avatar;
+pub mod backups;
 pub mod configuration;
 pub mod dto;
 pub mod email;
+mod extensions;
 pub mod handlers;
 pub mod import_numbers;
 pub mod import_people;
@@ -13,6 +16,7 @@ pub mod jira_attachments;
 pub mod jira_content;
 pub mod jira_sprints;
 pub mod my_work;
+mod planning;
 pub mod portfolio;
 pub mod renumber;
 pub mod renumber_plan;
@@ -29,6 +33,58 @@ use axum::{
 
 pub fn routes() -> Router<AppState> {
     Router::new()
+        .route(
+            "/{workspace_id}/apps",
+            get(apps::versions).post(apps::publish),
+        )
+        .route(
+            "/{workspace_id}/apps/{slug}/records",
+            get(apps::records).post(apps::submit),
+        )
+        .route(
+            "/{workspace_id}/apps/{slug}/records/{id}",
+            post(apps::transition),
+        )
+        .route(
+            "/{workspace_id}/extensions",
+            get(extensions::list).post(extensions::action),
+        )
+        .route(
+            "/{workspace_id}/planning",
+            get(planning::plan).post(planning::apply),
+        )
+        .route(
+            "/{workspace_id}/planning/snapshots",
+            post(planning::record_forecast_snapshots),
+        )
+        .route(
+            "/{workspace_id}/planning/shared-releases",
+            get(planning::list_shared_releases).post(planning::create_shared_release),
+        )
+        .route(
+            "/{workspace_id}/planning/scenarios",
+            get(planning::list_scenarios).post(planning::save_scenario),
+        )
+        .route(
+            "/{workspace_id}/allocations",
+            get(planning::allocations).post(planning::allocate),
+        )
+        .route(
+            "/{workspace_id}/allocations/{id}/approve",
+            post(planning::approve),
+        )
+        .route(
+            "/{workspace_id}/work-calendar",
+            get(planning::get_work_calendar).put(planning::save_work_calendar),
+        )
+        .route(
+            "/{workspace_id}/exchange-rates",
+            get(planning::list_exchange_rates).post(planning::upsert_exchange_rate),
+        )
+        .route(
+            "/{workspace_id}/budgets",
+            get(planning::budget_summary).post(planning::upsert_project_budget),
+        )
         .route(
             "/",
             get(handlers::list_workspaces).post(handlers::create_workspace),
@@ -91,6 +147,34 @@ pub fn routes() -> Router<AppState> {
             get(automations::list_executions),
         )
         .route(
+            "/{workspace_id}/automations/templates",
+            get(automations::templates),
+        )
+        .route(
+            "/{workspace_id}/automations/step-executions",
+            get(automations::list_step_executions),
+        )
+        .route(
+            "/{workspace_id}/automations/step-executions/{step_exec_id}/retry",
+            post(automations::retry_step_execution),
+        )
+        .route(
+            "/{workspace_id}/automations/step-executions/{step_exec_id}/approve",
+            post(automations::approve_step_execution),
+        )
+        .route(
+            "/{workspace_id}/automations/preview",
+            post(automations::preview),
+        )
+        .route(
+            "/{workspace_id}/automations/compare",
+            post(automations::compare),
+        )
+        .route(
+            "/{workspace_id}/automations/{id}/versions",
+            get(automations::versions),
+        )
+        .route(
             "/{workspace_id}/automations/{id}",
             axum::routing::patch(automations::update).delete(automations::delete),
         )
@@ -121,6 +205,19 @@ pub fn routes() -> Router<AppState> {
             "/{workspace_id}/projects/{project}/renumber",
             get(renumber::preview).post(renumber::apply),
         )
+        .route("/{workspace_id}/backups", get(backups::list_backups))
+        .route(
+            "/{workspace_id}/backups/export",
+            post(backups::export_backup),
+        )
+        .route(
+            "/{workspace_id}/backups/verify",
+            post(backups::verify_backup),
+        )
+        .route(
+            "/{workspace_id}/portfolio/board",
+            get(portfolio::get_cross_project_board),
+        )
         .route(
             "/{workspace_id}/teams",
             get(teams::list_teams).post(teams::create_team),
@@ -145,6 +242,10 @@ pub fn routes() -> Router<AppState> {
         )
         .route("/{workspace_id}/ai-bot/status", get(ai_bot::status))
         .route("/{workspace_id}/ai-bot/test", post(ai_bot::test_connection))
+        .route(
+            "/{workspace_id}/ai-bot/purge",
+            post(ai_bot::purge_retained_data),
+        )
         .route(
             "/{workspace_id}/ai-bot/issues/{issue_id}/assist",
             post(ai_bot::assist_issue),

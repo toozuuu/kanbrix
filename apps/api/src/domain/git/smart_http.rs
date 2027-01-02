@@ -397,6 +397,23 @@ pub async fn receive_pack(
 
     let pool = state.pool.clone();
     let repo_id = repo.id;
+    for update in engine::parse_receive_pack_updates(&body) {
+        if let Some(branch) = update.ref_name.strip_prefix("refs/heads/") {
+            if let Err(error) = crate::domain::actions::automatic::on_ref(
+                &pool,
+                repo_id,
+                &disk_path,
+                branch,
+                &update.old_oid,
+                &update.new_oid,
+                false,
+            )
+            .await
+            {
+                tracing::warn!(%error,%repo_id,"Push CI scheduling failed");
+            }
+        }
+    }
     let disk_path_clone = disk_path.clone();
     tokio::spawn(async move {
         let size = engine::compute_dir_size_bytes(disk_path_clone).await;

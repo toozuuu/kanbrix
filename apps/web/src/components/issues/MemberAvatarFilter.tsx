@@ -98,7 +98,7 @@ export function MemberAvatarFilter({
               <section
                 id={disclosure.panel.id}
                 aria-label="More board members"
-                className="absolute left-0 top-full z-40 mt-2 w-64 max-h-72 overflow-y-auto rounded-xl border border-border bg-card p-1.5 shadow-xl"
+                className="dropdown-surface absolute left-0 top-full z-40 mt-2 max-h-72 w-64 space-y-0.5 overflow-y-auto overscroll-contain p-1.5"
               >
                 {overflowMembers.map((member) => {
                   const selected = selectedIds.includes(member.user_id);

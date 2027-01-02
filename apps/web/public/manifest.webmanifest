@@ -1,11 +1,13 @@
 {
-  "name": "Kanbrix",
+  "name": "Kanbrix — Self-Hosted Jira, Service Desk & Software Forge",
   "short_name": "Kanbrix",
-  "description": "Self-hosted issue tracking for software teams with Kanban and Scrum boards, project docs, and an MCP connector.",
+  "description": "Open-source, self-hosted Jira & Jira Service Management alternative with Kanban/Scrum boards, ITIL Service Desk, CMDB, Docs, native Git hosting, CI/CD Actions, OCI package registry, and MCP.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
+  "background_color": "#12161c",
   "theme_color": "#0c66e4",
+  "categories": ["productivity", "developer", "business"],
   "icons": [
     {
       "src": "/kanbrix.svg",

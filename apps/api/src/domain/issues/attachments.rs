@@ -18,7 +18,7 @@ use uuid::Uuid;
 
 pub const MAX_BYTES: usize = 100 * 1024 * 1024;
 
-#[derive(Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Debug, Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct Attachment {
     pub id: Uuid,
     pub filename: String,

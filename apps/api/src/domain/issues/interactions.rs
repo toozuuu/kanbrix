@@ -435,6 +435,11 @@ pub async fn move_issue(
         .map(|(_, key, number)| (key, number))
         .ok_or_else(|| AppError::Conflict("Issue was changed meanwhile; try again".into()))?;
 
+    // Moving a change would silently transfer approvals to a different workflow.
+    if sqlx::query_scalar::<_,bool>("SELECT EXISTS(SELECT FROM change_requests WHERE issue_id=$1 UNION ALL SELECT FROM issue_approvals WHERE issue_id=$1 UNION ALL SELECT FROM problem_records WHERE issue_id=$1 UNION ALL SELECT FROM problem_incidents WHERE incident_issue_id=$1 OR problem_issue_id=$1)")
+        .bind(issue_id).fetch_one(&mut *tx).await? {
+        return Err(AppError::Conflict("Changes, approvals, problems and linked incidents must stay in their original project".into()));
+    }
     // Verify target project is in the same workspace, accessible, and not archived
     let target_ok: Option<(String, i32)> = sqlx::query_as(
         r#"

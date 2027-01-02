@@ -16,7 +16,7 @@ use crate::{
     common::state::AppState,
     domain::{
         actions, audit, auth, comments, federation, git, issues, labels, notifications, packages,
-        projects, sprints, system, workspaces,
+        projects, service_desk, sprints, system, workspaces,
     },
 };
 
@@ -127,9 +127,11 @@ pub fn create_router(state: AppState) -> Router {
         .nest("/workspaces", actions::workspace_routes())
         .nest("/workspaces", packages::workspace_routes())
         .nest("/workspaces", federation::workspace_scim_routes())
+        .nest("/workspaces", service_desk::workspace_routes())
         .nest("/invitations", workspaces::invitation_routes())
         .merge(labels::routes())
         .nest("/projects", projects::routes())
+        .nest("/projects", service_desk::project_routes())
         .nest("/projects", git::project_routes())
         .nest("/projects", issues::project_routes())
         .nest("/projects", sprints::project_routes())
@@ -139,6 +141,10 @@ pub fn create_router(state: AppState) -> Router {
         .nest("/packages", packages::protocol_routes())
         .nest("/scim/v2", federation::scim_v2_routes())
         .nest("/forms", projects::public_form_routes())
+        .nest("/portal", service_desk::public_portal_routes())
+        .nest("/public/csat", service_desk::public_csat_routes())
+        .nest("/public/status", service_desk::public_status_routes())
+        .nest("/public/alerts", service_desk::public_alert_routes())
         .nest("/public/docs", projects::public_doc_routes())
         .nest("/public/roadmap", projects::public_roadmap_routes())
         .nest(
@@ -146,6 +152,11 @@ pub fn create_router(state: AppState) -> Router {
             projects::public_inbound_email_routes(),
         )
         .nest("/issues", issues::routes())
+        .route(
+            "/exchange/receive/{channel_id}",
+            axum::routing::post(issues::exchange::receive_signed_packet)
+                .layer(axum::extract::DefaultBodyLimit::max(64 * 1024)),
+        )
         .nest("/issues", comments::routes())
         .nest("/sprints", sprints::routes())
         .nest("/notifications", notifications::routes())

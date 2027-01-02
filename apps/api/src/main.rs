@@ -87,6 +87,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tokio::spawn(domain::workspaces::integrations::run(pool.clone()));
     tokio::spawn(domain::workspaces::automations::run(pool.clone()));
     tokio::spawn(domain::projects::recurring::run(pool.clone()));
+    tokio::spawn(domain::actions::automatic::run_worker(pool.clone()));
+    tokio::spawn(domain::issues::exchange::run_delivery_worker(pool.clone()));
+    tokio::spawn(domain::issues::evidence::run_notification_worker(
+        pool.clone(),
+    ));
     tokio::spawn(domain::system::backup::run(pool.clone(), pool_url.clone()));
     let state = AppState::new(pool, config.clone());
     tracing::info!("Cache backend active: {}", state.cache.backend_name());

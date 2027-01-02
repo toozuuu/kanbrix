@@ -1,0 +1,8 @@
+{
+  "name": "@kanbrix/plugin-sdk",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": { ".": { "types": "./index.d.ts", "import": "./index.js" } },
+  "scripts": { "test": "node --test index.test.js" }
+}

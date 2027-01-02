@@ -17,6 +17,7 @@ import { useWorkspace } from "../context/WorkspaceContext";
 import { useAuth } from "../context/AuthContext";
 import { request, api } from "../lib/api";
 import { FormOptions } from "../components/FormOptions";
+import { WorkflowValidatorsPanel } from "../components/settings/WorkflowValidatorsPanel";
 import { Button } from "../components/ui/Button";
 import { control } from "../components/CustomFields";
 import { useToast } from "../components/ui/Toast";
@@ -613,6 +614,11 @@ function WorkflowEditor({
           </div>
         )}
       </fieldset>
+      <WorkflowValidatorsPanel
+        projectId={project}
+        columns={draft.columns}
+        isAdmin={initial.admin}
+      />
     </section>
   );
 }

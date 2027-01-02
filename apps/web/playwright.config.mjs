@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const chromiumChannel = process.env.KANBRIX_CHROMIUM_CHANNEL ? { channel: process.env.KANBRIX_CHROMIUM_CHANNEL } : {};
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
@@ -11,10 +13,10 @@ export default defineConfig({
     trace: "on-first-retry",
   },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    { name: "chromium", use: { ...devices["Desktop Chrome"], ...chromiumChannel } },
     { name: "firefox", use: { ...devices["Desktop Firefox"] } },
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
-    { name: "mobile-chrome", use: { ...devices["Pixel 7"] } },
+    { name: "mobile-chrome", use: { ...devices["Pixel 7"], ...chromiumChannel } },
     { name: "mobile-safari", use: { ...devices["iPhone 14"] } },
   ],
   webServer: process.env.E2E_BASE_URL

@@ -1,12 +1,21 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Clock3 } from "lucide-react";
+import { Clock3, Plus, Trash2 } from "lucide-react";
 import { api } from "../../lib/api";
+import { request } from "../../lib/api/client";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { ProjectSpinner } from "../ui/ProjectSpinner";
 import { useToast } from "../ui/Toast";
 import { IssueToolPanel } from "./IssueTools";
+
+interface WorklogEntry {
+  id: number;
+  user_name: string;
+  started_at: string;
+  duration_seconds: number;
+  note?: string | null;
+}
 
 function formatDuration(seconds: number) {
   const hours = Math.floor(seconds / 3600);
@@ -24,13 +33,21 @@ export function IssueTimeTools({ issueId, canEdit, children }: {
   const [moreOpen, setMoreOpen] = useState(false);
   const [timerOpen, setTimerOpen] = useState(false);
   const [estimateDraft, setEstimateDraft] = useState<string | null>(null);
+  const [manualMinutes, setManualMinutes] = useState("");
+  const [manualNote, setManualNote] = useState("");
   const [now, setNow] = useState(Date.now);
   const queryKey = ["issue-time", issueId];
+  const entriesKey = ["issue-time-entries", issueId];
   const time = useQuery({
     queryKey,
     queryFn: () => api.issues.time(issueId),
     enabled: moreOpen || timerOpen,
     refetchInterval: timerOpen ? 15_000 : false,
+  });
+  const entries = useQuery({
+    queryKey: entriesKey,
+    queryFn: () => request<WorklogEntry[]>(`/issues/${issueId}/time/entries`),
+    enabled: timerOpen,
   });
   const active = time.data?.started_at;
   useEffect(() => {
@@ -58,6 +75,35 @@ export function IssueTimeTools({ issueId, canEdit, children }: {
     onSuccess: data => {
       setNow(Date.now());
       client.setQueryData(queryKey, data);
+      void client.invalidateQueries({ queryKey: entriesKey });
+    },
+    onError: reportError,
+  });
+  const logManual = useMutation({
+    mutationFn: () =>
+      request<typeof time.data>(`/issues/${issueId}/time/manual`, {
+        method: "POST",
+        body: JSON.stringify({
+          minutes: Number(manualMinutes),
+          note: manualNote.trim() || undefined,
+        }),
+      }),
+    onSuccess: (data) => {
+      if (data) client.setQueryData(queryKey, data);
+      setManualMinutes("");
+      setManualNote("");
+      void client.invalidateQueries({ queryKey: entriesKey });
+      toast("Worklog recorded", "success");
+    },
+    onError: reportError,
+  });
+  const removeEntry = useMutation({
+    mutationFn: (entryId: number) =>
+      request(`/issues/${issueId}/time/entries/${entryId}`, { method: "DELETE" }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey });
+      void client.invalidateQueries({ queryKey: entriesKey });
+      toast("Worklog entry deleted", "success");
     },
     onError: reportError,
   });
@@ -119,6 +165,70 @@ export function IssueTimeTools({ issueId, canEdit, children }: {
               isLoading={timer.isPending} disabled={saving} onClick={() => timer.mutate(active ? "stop" : "start")}>
               {active ? "Stop timer" : "Start timer"}
             </Button>}
+            {canEdit && (
+              <div className="space-y-2 border-t border-border/60 pt-3">
+                <p className="text-xs font-medium text-muted-foreground">Log manual worklog</p>
+                <div className="grid grid-cols-[5.5rem_1fr] gap-2">
+                  <Input
+                    inputMode="numeric"
+                    aria-label="Worklog minutes"
+                    placeholder="Mins"
+                    value={manualMinutes}
+                    onChange={(e) => setManualMinutes(e.target.value)}
+                  />
+                  <Input
+                    aria-label="Worklog note"
+                    placeholder="What did you work on?"
+                    value={manualNote}
+                    onChange={(e) => setManualNote(e.target.value)}
+                  />
+                </div>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  disabled={
+                    logManual.isPending ||
+                    !/^\d+$/.test(manualMinutes.trim()) ||
+                    Number(manualMinutes) <= 0
+                  }
+                  onClick={() => logManual.mutate()}
+                >
+                  <Plus className="mr-1 h-3 w-3" aria-hidden="true" />
+                  Add worklog
+                </Button>
+              </div>
+            )}
+            {(entries.data ?? []).length > 0 && (
+              <ul className="space-y-1.5 border-t border-border/60 pt-2 text-xs">
+                {(entries.data ?? []).slice(0, 6).map((entry) => (
+                  <li
+                    key={entry.id}
+                    className="flex items-start justify-between gap-2 rounded bg-secondary/35 px-2 py-1.5"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-mono font-semibold text-foreground">
+                        {Math.max(1, Math.round(entry.duration_seconds / 60))}m
+                      </span>{" "}
+                      <span className="text-muted-foreground">by {entry.user_name}</span>
+                      {entry.note && (
+                        <p className="truncate text-muted-foreground">{entry.note}</p>
+                      )}
+                    </div>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        aria-label="Delete worklog entry"
+                        onClick={() => removeEntry.mutate(entry.id)}
+                        className="rounded p-0.5 text-muted-foreground hover:text-destructive"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
           </>
         )}
       </IssueToolPanel>

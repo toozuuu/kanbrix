@@ -13,6 +13,10 @@ import {
 import { IssueTypeIcon } from "./IssueTypeIcon";
 import { IssueRelationsPanel } from "./IssueRelationsPanel";
 import { IssueAutomation, IssueDevelopment } from "./IssueTools";
+import { DeliveryTimeline } from "./DeliveryTimeline";
+import { Installations, RequirementTests, SimilarIssues } from "./IssueEvidence";
+import { AssistantReview } from "./AssistantReview";
+import { TicketExchange } from "./TicketExchange";
 import { IssueTimeTools } from "./IssueTimeTools";
 import { ConfirmAction } from "../ui/ActionDialogs";
 import { SelectBox } from "../ui/SelectBox";
@@ -214,6 +218,7 @@ export function IssueDetailModal({
   const linkedCommentRef = useRef<HTMLElement>(null);
   const [activityView, setActivityView] = useState<"comments" | "history">("comments");
   const [newComment, setNewComment] = useState("");
+  const [newCommentInternal, setNewCommentInternal] = useState(false);
   const [commentOpen, setCommentOpen] = useState(false);
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
@@ -521,11 +526,17 @@ export function IssueDetailModal({
 
     try {
       setIsSubmittingComment(true);
-      const created = await api.comments.create(issue.id, { body: newComment.trim() });
+      const created = await api.comments.create(
+        issue.id,
+        newCommentInternal
+          ? { body: newComment.trim(), is_internal: true }
+          : { body: newComment.trim() },
+      );
       setComments(prev => prev.some(comment => comment.id === created.id) ? prev : [...prev, created]);
       setNewComment("");
+      setNewCommentInternal(false);
       setCommentOpen(false);
-      toast("Comment posted", "success");
+      toast(newCommentInternal ? "Internal note added" : "Comment posted", "success");
     } catch (err: any) {
       toast(err.message || "Failed to post comment", "error");
     } finally {
@@ -774,7 +785,7 @@ export function IssueDetailModal({
                 {...moreActionsMenu.panel}
                 role="menu"
                 aria-label="Issue actions"
-                className="absolute right-0 top-full z-40 mt-1.5 w-52 rounded-xl border border-border bg-popover p-1.5 text-sm shadow-lg"
+                className="dropdown-surface absolute right-0 top-full z-40 mt-1.5 w-52 space-y-0.5 p-1.5 text-sm"
               >
                 {canEditIssues && (
                   issue.flagged ? (
@@ -1298,6 +1309,7 @@ export function IssueDetailModal({
               </section>
 
               <IssueActivitySection
+                replyContext={{ projectId: issue.project_id, identifier: issue.identifier, reporter: issue.reporter_name }}
                 activityView={activityView}
                 onActivityViewChange={setActivityView}
                 comments={comments}
@@ -1327,6 +1339,8 @@ export function IssueDetailModal({
                 onCommentOpenChange={setCommentOpen}
                 newComment={newComment}
                 onNewCommentChange={setNewComment}
+                newCommentInternal={newCommentInternal}
+                onNewCommentInternalChange={setNewCommentInternal}
                 onAddComment={handleAddComment}
                 isSubmittingComment={isSubmittingComment}
                 isCommentUploadPending={commentUpload.pending}
@@ -1653,6 +1667,16 @@ export function IssueDetailModal({
                     {issue.reporter_name}
                   </span>
                 </PropertyRow>
+                {issue.reporter_email && <PropertyRow label="Email">
+                  <span className="break-all">{issue.reporter_email}</span>
+                </PropertyRow>}
+                {Object.entries(issue.form_answers ?? {}).map(([key, answer]) => (
+                  <PropertyRow key={key} label={issue.form_fields?.find(field => field?.key === key)?.label || key}>
+                    <span className="whitespace-pre-wrap break-words">
+                      {typeof answer === "string" ? answer : JSON.stringify(answer)}
+                    </span>
+                  </PropertyRow>
+                ))}
               </dl>
 
               <p className="px-0.5 pt-2 text-xs text-muted-foreground">
@@ -1660,6 +1684,14 @@ export function IssueDetailModal({
               </p>
               <div className="space-y-2 pt-2">
                 <IssueDevelopment issue={issue} canManageIntegrations={canManageIntegrations} onConnectCodingTool={onConnectCodingTool} />
+                <DeliveryTimeline issueId={issue.id} />
+                {canEditIssues && workspaceId && <div key={issue.id} className="space-y-2">
+                  <Installations issue={issue.id} workspace={workspaceId} admin={role==="Owner"||role==="Admin"} />
+                  <SimilarIssues issue={issue.id} />
+                  {canManageIntegrations&&<TicketExchange issue={issue.id}/>}
+                  <RequirementTests issue={issue.id} requirement={issue} initialStatus={statuses.find(status=>status.category==="Todo"||status.category==="Backlog")?.id}/>
+                  <AssistantReview workspace={workspaceId} issue={issue.id} version={issue.updated_at} user={user?.id} admin={role==="Admin"||role==="Owner"} ready={!!aiBotStatus.data?.enabled} />
+                </div>}
                 <IssueTimeTools issueId={issue.id} canEdit={canEditIssues}>
                   {draft ? (
                     <Input label="Story points" type="number" min={0} max={2147483647} step={1}

@@ -219,7 +219,7 @@ export function AssigneePicker({
             role="listbox"
             aria-multiselectable="true"
             aria-label="Workspace members"
-            className="absolute left-0 right-0 top-full z-40 mt-1 max-h-52 space-y-0.5 overflow-y-auto rounded-[0.625rem] border border-border bg-card p-1 shadow-[var(--shadow-xl)]"
+            className="dropdown-surface absolute left-0 right-0 top-full z-40 mt-1.5 max-h-56 space-y-0.5 overflow-y-auto overscroll-contain"
           >
             {filteredMembers.length === 0 ? (
               <div className="px-2.5 py-2 text-xs text-muted-foreground">No matching members</div>
@@ -239,8 +239,14 @@ export function AssigneePicker({
                       setQuery("");
                     }}
                     onMouseEnter={() => setActiveIndex(idx)}
-                    className={`flex w-full items-center justify-between gap-2 rounded-[0.35rem] px-2 py-1.5 text-left text-xs transition-colors ${
-                      active ? "bg-accent text-foreground" : "text-foreground hover:bg-accent/70"
+                    className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors ${
+                      checked
+                        ? active
+                          ? "bg-primary/15 text-primary"
+                          : "bg-primary/10 text-foreground hover:bg-primary/15"
+                        : active
+                          ? "bg-accent text-accent-foreground"
+                          : "text-popover-foreground hover:bg-accent/70"
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2">

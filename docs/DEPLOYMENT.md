@@ -76,7 +76,7 @@ kb logs --tail=100 api web
 curl -I http://127.0.0.1:5173/
 ```
 
-5. Add this site block to the host's Caddyfile (typically `/etc/caddy/Caddyfile`). Replace the domain here too. The bundled Nginx web container (`deploy/nginx.conf`) automatically proxies API requests (`/api/`), WebSocket upgrades, Git Smart HTTP (`/git/`), OCI Container Registry (`/v2/`), ForgeFed ActivityPub (`/ap/`), WebFinger (`/.well-known/webfinger`), and Prometheus `/metrics` to the private API service.
+5. Add this site block to the host's Caddyfile (typically `/etc/caddy/Caddyfile`). Replace the domain here too. The bundled Nginx web container (`deploy/nginx.conf`) serves all SPA routes (including `/service-desk`, `/assets`, `/portal/:slug`, `/csat/:token`, and `/status/:slug`) and automatically proxies API requests (`/api/`), WebSocket upgrades, Git Smart HTTP (`/git/`), OCI Container Registry (`/v2/`), ForgeFed ActivityPub (`/ap/`), WebFinger (`/.well-known/webfinger`), and Prometheus `/metrics` to the private API service.
 
 ```caddyfile
 board.example.com {

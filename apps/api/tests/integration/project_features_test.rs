@@ -610,3 +610,113 @@ async fn seed_demo_populates_full_kanbrix_and_forge_plus_showcase() {
 
     cleanup(&pool, &[owner]).await;
 }
+
+#[tokio::test]
+async fn service_clock_excludes_pauses_and_rejects_late_first_response() {
+    let pool = test_pool().await;
+    let owner = fixture(&pool, "Owner").await;
+    let project = project_id_for_issue(&pool, owner.issue_id).await;
+    let app = test_router(pool.clone());
+    let prefix = format!("/api/v1/projects/{project}");
+    let rule = json_request(
+        &app,
+        &owner.token,
+        Method::POST,
+        &format!("{prefix}/sla-rules"),
+        json!({"name":"Response","first_response_minutes":10,"resolution_minutes":240}),
+        StatusCode::CREATED,
+    )
+    .await;
+    sqlx::query(
+        "UPDATE sla_clock_events SET changed_at=now()-interval '90 minutes' WHERE issue_id=$1",
+    )
+    .bind(owner.issue_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE issues SET first_response_at=now() WHERE id=$1")
+        .bind(owner.issue_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let path = format!("{prefix}/sla-engine/evaluate");
+    let late = json_request(
+        &app,
+        &owner.token,
+        Method::GET,
+        &path,
+        Value::Null,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(late["items"][0]["first_response_met"], false);
+    assert_eq!(late["breached"], 1);
+    sqlx::query("UPDATE sla_rules SET pause_status_names='[\"Open\"]' WHERE id=$1")
+        .bind(rule["id"].as_str().unwrap().parse::<Uuid>().unwrap())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let paused = json_request(
+        &app,
+        &owner.token,
+        Method::GET,
+        &path,
+        Value::Null,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(paused["items"][0]["elapsed_minutes"], 0);
+    assert_eq!(paused["paused"], 1);
+    cleanup(&pool, &[owner]).await;
+}
+
+#[tokio::test]
+async fn populated_schema_is_protected_and_asset_numbers_do_not_repeat() {
+    let pool = test_pool().await;
+    let owner = fixture(&pool, "Owner").await;
+    let app = test_router(pool.clone());
+    let ws = format!("/api/v1/workspaces/{}", owner.workspace_id);
+    let schema = json_request(
+        &app,
+        &owner.token,
+        Method::POST,
+        &format!("{ws}/asset-schemas"),
+        json!({"name":"Devices"}),
+        StatusCode::CREATED,
+    )
+    .await;
+    let path = format!("{ws}/asset-schemas/{}", schema["id"].as_str().unwrap());
+    for n in 1..=3 {
+        let asset = json_request(
+            &app,
+            &owner.token,
+            Method::POST,
+            &format!("{ws}/assets"),
+            json!({"name":format!("Laptop {n}"),"schema_id":schema["id"]}),
+            StatusCode::CREATED,
+        )
+        .await;
+        assert_eq!(asset["asset_key"], format!("AST-{n}"));
+        if n == 1 {
+            json_request(
+                &app,
+                &owner.token,
+                Method::DELETE,
+                &path,
+                Value::Null,
+                StatusCode::CONFLICT,
+            )
+            .await;
+            json_request(
+                &app,
+                &owner.token,
+                Method::DELETE,
+                &format!("{ws}/assets/{}", asset["id"].as_str().unwrap()),
+                Value::Null,
+                StatusCode::NO_CONTENT,
+            )
+            .await;
+        }
+    }
+    cleanup(&pool, &[owner]).await;
+}

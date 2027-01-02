@@ -599,7 +599,7 @@ export default function RichText({
             "m-0 flex flex-wrap items-center gap-1 rounded-t-[inherit] border-0 border-b border-border px-2 py-1.5",
             compact && "bg-muted/40",
           )}>
-            <SelectBox aria-label="Text style" className={compact ? "[--control-height:1.75rem] text-xs" : undefined} value={state.heading} onChange={event => {
+            <SelectBox aria-label="Text style" size={compact ? "sm" : "md"} value={state.heading} onChange={event => {
               const level = Number(event.target.value);
               if (level === 1 || level === 2 || level === 3) editor.chain().focus().setHeading({ level }).run();
               else editor.chain().focus().setParagraph().run();

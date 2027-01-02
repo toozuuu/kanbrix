@@ -166,7 +166,10 @@ export function Header({
           height="32"
           className="h-8 w-8 shrink-0 object-contain"
         />
-        <span className={`truncate font-serif text-xl tracking-tight ${sidebarCollapsed ? "md:hidden" : ""}`}>
+        <span
+          translate="no"
+          className={`notranslate truncate font-serif text-xl tracking-tight ${sidebarCollapsed ? "md:hidden" : ""}`}
+        >
           {cfg?.brand || "Kanbrix"}
         </span>
       </Link>
@@ -184,7 +187,10 @@ export function Header({
           <p className="truncate text-sm font-semibold">{currentProject?.name || "All Projects"}</p>
         </div>
         {currentProject && (
-          <span className="hidden max-w-24 truncate rounded border border-border px-1.5 font-mono text-xs text-muted-foreground xl:inline">
+          <span
+            translate="no"
+            className="notranslate hidden max-w-24 truncate rounded border border-border px-1.5 font-mono text-xs text-muted-foreground xl:inline"
+          >
             {currentProject.project_key}
           </span>
         )}

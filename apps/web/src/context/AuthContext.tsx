@@ -72,6 +72,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         redirectUrl = res.redirect_url;
       }
     } finally {
+      try {
+        for (const key of Object.keys(localStorage)) {
+          if (key.startsWith(`kanbrix:pending-board:${user?.id}:`)) localStorage.removeItem(key);
+          if (key.startsWith(`kanbrix:offline:${user?.id}:`)) localStorage.removeItem(key);
+        }
+      } catch {
+        // Storage can be disabled by the browser. Always clear the live session.
+      }
       queryClient.clear();
       updateSession(null);
     }

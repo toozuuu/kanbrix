@@ -109,7 +109,7 @@ export function IssueSuggestInput({
           id={listboxId}
           role="listbox"
           aria-label="Suggested issues"
-          className="absolute left-0 right-0 top-full z-40 mt-1 max-h-56 space-y-0.5 overflow-y-auto rounded-lg border border-border bg-card p-1 shadow-[var(--shadow-xl)]"
+          className="dropdown-surface absolute left-0 right-0 top-full z-40 mt-1.5 max-h-56 space-y-0.5 overflow-y-auto overscroll-contain"
         >
           {suggestions.map((item, idx) => {
             const active = idx === clampedIndex;
@@ -124,8 +124,8 @@ export function IssueSuggestInput({
                   selectIdentifier(item.identifier);
                 }}
                 onMouseEnter={() => setActiveIndex(idx)}
-                className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors ${
-                  active ? "bg-accent text-foreground" : "text-foreground hover:bg-accent/70"
+                className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
+                  active ? "bg-accent text-accent-foreground" : "text-popover-foreground hover:bg-accent/70"
                 }`}
               >
                 <span className="shrink-0 font-mono font-semibold text-primary">

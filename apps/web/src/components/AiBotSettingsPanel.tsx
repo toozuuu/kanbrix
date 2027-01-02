@@ -35,6 +35,13 @@ const PROVIDER_PRESETS: Record<
     defaultName: "OpenBot",
     defaultHandle: "bot",
   },
+  ollama: {
+    label: "Ollama · local only",
+    baseUrl: "http://127.0.0.1:11434/v1",
+    defaultModel: "llama3.1",
+    defaultName: "Local assistant",
+    defaultHandle: "local",
+  },
   custom: {
     label: "Custom (OpenAI-compatible)",
     baseUrl: "http://localhost:11434/v1",
@@ -64,8 +71,12 @@ export function AiBotSettingsPanel({ workspaceId }: { workspaceId: string }) {
   const [clearKey, setClearKey] = useState(false);
   const [systemPrompt, setSystemPrompt] = useState("");
   const [autoReplyMentions, setAutoReplyMentions] = useState(true);
+  const [dailyBudget, setDailyBudget] = useState(200);
+  const [allowedRoles, setAllowedRoles] = useState<string[]>(["Owner", "Admin", "Member"]);
+  const [retentionDays, setRetentionDays] = useState(90);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [purging, setPurging] = useState(false);
   const [testReply, setTestReply] = useState<string | null>(null);
 
   useEffect(() => {
@@ -81,6 +92,9 @@ export function AiBotSettingsPanel({ workspaceId }: { workspaceId: string }) {
     setClearKey(false);
     setSystemPrompt(data.system_prompt ?? "");
     setAutoReplyMentions(data.auto_reply_mentions);
+    if (typeof data.daily_request_budget === "number") setDailyBudget(data.daily_request_budget);
+    if (Array.isArray(data.allowed_roles)) setAllowedRoles(data.allowed_roles);
+    if (typeof data.retention_days === "number") setRetentionDays(data.retention_days);
   }, [settingsQuery.data]);
 
   const handleProviderChange = (next: AiBotProvider) => {
@@ -111,6 +125,9 @@ export function AiBotSettingsPanel({ workspaceId }: { workspaceId: string }) {
         clear_api_key: clearKey || undefined,
         system_prompt: systemPrompt.trim() || undefined,
         auto_reply_mentions: autoReplyMentions,
+        daily_request_budget: dailyBudget,
+        allowed_roles: allowedRoles,
+        retention_days: retentionDays,
       });
       setApiKey("");
       setClearKey(false);
@@ -141,6 +158,22 @@ export function AiBotSettingsPanel({ workspaceId }: { workspaceId: string }) {
       toast(error instanceof Error ? error.message : "AI Bot test failed", "error");
     } finally {
       setTesting(false);
+    }
+  }
+
+  async function handlePurge() {
+    if (purging) return;
+    setPurging(true);
+    try {
+      const res = await api.aiBot.purge(workspaceId);
+      toast(
+        `Purged ${res.deleted_proposals} expired proposal(s) and ${res.deleted_usage_days} usage day(s)`,
+        "success",
+      );
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not purge retained AI data", "error");
+    } finally {
+      setPurging(false);
     }
   }
 
@@ -224,6 +257,7 @@ export function AiBotSettingsPanel({ workspaceId }: { workspaceId: string }) {
           />
           <Input
             label="API Base URL"
+            readOnly={provider==="ollama"}
             placeholder="https://api.openai.com/v1"
             value={apiBaseUrl}
             onChange={(e) => setApiBaseUrl(e.target.value)}
@@ -244,6 +278,7 @@ export function AiBotSettingsPanel({ workspaceId }: { workspaceId: string }) {
             <div className="flex items-center gap-2">
               <input
                 id="ai-bot-api-key"
+                disabled={provider==="ollama"}
                 type="password"
                 autoComplete="new-password"
                 placeholder={hasSavedKey ? "•••••••••••••••• (leave blank to keep)" : "sk-... or xai-..."}
@@ -297,6 +332,45 @@ export function AiBotSettingsPanel({ workspaceId }: { workspaceId: string }) {
           rows={3}
         />
 
+        <div className="grid gap-4 rounded-lg border border-border/70 bg-secondary/15 p-3 sm:grid-cols-3">
+          <Input
+            label="Daily request budget"
+            type="number"
+            min={1}
+            max={100000}
+            value={dailyBudget}
+            onChange={(e) => setDailyBudget(Math.max(1, Number(e.target.value) || 1))}
+          />
+          <Input
+            label="Retention (days)"
+            type="number"
+            min={1}
+            max={3650}
+            value={retentionDays}
+            onChange={(e) => setRetentionDays(Math.max(1, Number(e.target.value) || 1))}
+          />
+          <fieldset className="space-y-1">
+            <legend className="text-xs font-medium text-foreground">Allowed roles</legend>
+            <div className="flex flex-wrap gap-2 pt-1 text-xs">
+              {(["Owner", "Admin", "Member", "Viewer"] as const).map((r) => (
+                <label key={r} className="inline-flex items-center gap-1">
+                  <input
+                    type="checkbox"
+                    disabled={r === "Owner"}
+                    checked={allowedRoles.includes(r)}
+                    onChange={(e) =>
+                      setAllowedRoles((prev) =>
+                        e.target.checked ? [...new Set([...prev, r])] : prev.filter((x) => x !== r),
+                      )
+                    }
+                  />
+                  {r}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        </div>
+
         {testReply && (
           <div className="flex items-start gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-2.5 text-xs text-foreground">
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
@@ -312,11 +386,21 @@ export function AiBotSettingsPanel({ workspaceId }: { workspaceId: string }) {
             type="button"
             size="sm"
             variant="outline"
+            isLoading={purging}
+            disabled={saving}
+            onClick={() => void handlePurge()}
+          >
+            Purge retained AI data
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
             isLoading={testing}
-            disabled={saving || !hasSavedKey}
+            disabled={saving || (!hasSavedKey && provider!=="ollama")}
             onClick={() => void handleTest()}
             className="gap-1.5"
-            title={!hasSavedKey ? "Save an API key first to test the connection" : undefined}
+            title={!hasSavedKey && provider!=="ollama" ? "Save an API key first to test the connection" : undefined}
           >
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             Test connection

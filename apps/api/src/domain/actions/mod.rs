@@ -17,7 +17,13 @@ use crate::{
         error::AppError,
         state::AppState,
     },
-    domain::git::engine,
+    domain::{
+        git::engine,
+        service_desk::deployment_policy::{
+            evaluate_deployment_policy, normalize_environment_slug, record_gate_decision,
+            DeploymentPolicyInput,
+        },
+    },
 };
 
 pub const RUNNER_TOKEN_PREFIX: &str = "kbx_run_";
@@ -26,6 +32,7 @@ pub const RUNNER_TOKEN_PREFIX: &str = "kbx_run_";
 struct RepoRow {
     id: Uuid,
     workspace_id: Uuid,
+    project_id: Option<Uuid>,
     default_branch: String,
 }
 
@@ -80,6 +87,16 @@ pub struct CiJobResponse {
     pub status: String,
     pub logs: String,
     pub exit_code: Option<i32>,
+    pub job_kind: String,
+    pub project_id: Option<Uuid>,
+    pub target_environment: Option<String>,
+    pub change_request_issue_id: Option<Uuid>,
+    pub commit_sha: Option<String>,
+    pub artifact_version_id: Option<Uuid>,
+    pub gate_status: String,
+    pub blocked_reason: Option<String>,
+    pub blocked_next_action: Option<String>,
+    pub last_gate_evaluated_at: Option<DateTime<Utc>>,
     pub started_at: Option<DateTime<Utc>>,
     pub completed_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
@@ -92,11 +109,24 @@ pub struct CiRunDetailResponse {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct DispatchJobSpec {
+    pub name: String,
+    pub job_kind: Option<String>,
+    pub target_environment: Option<String>,
+    pub change_request_issue_id: Option<Uuid>,
+    pub commit_sha: Option<String>,
+    pub artifact_version_id: Option<Uuid>,
+    pub required_labels: Option<Vec<String>>,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct DispatchRunRequest {
     pub workflow_name: Option<String>,
     pub workflow_path: Option<String>,
     pub git_ref: Option<String>,
+    pub commit_sha: Option<String>,
     pub job_names: Option<Vec<String>>,
+    pub jobs: Option<Vec<DispatchJobSpec>>,
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -162,7 +192,7 @@ async fn load_repo_access(
     user_id: Uuid,
 ) -> Result<(RepoRow, WorkspaceRole), AppError> {
     let repo = sqlx::query_as::<_, RepoRow>(
-        "SELECT id, workspace_id, default_branch FROM repositories WHERE id = $1",
+        "SELECT id, workspace_id, project_id, default_branch FROM repositories WHERE id = $1",
     )
     .bind(repo_id)
     .fetch_optional(pool)
@@ -207,11 +237,29 @@ pub fn workspace_routes() -> Router<AppState> {
         .route("/{workspace_id}/runners/{runner_id}", delete(delete_runner))
 }
 
+pub mod automatic;
 pub fn repository_routes() -> Router<AppState> {
     Router::new()
+        .route(
+            "/{repo_id}/automatic-ci",
+            get(automatic::get).put(automatic::save),
+        )
+        .route(
+            "/{repo_id}/automatic-ci/events",
+            get(automatic::list_events),
+        )
+        .route(
+            "/{repo_id}/automatic-ci/events/{event_id}/retry",
+            post(automatic::retry_event),
+        )
+        .route("/{repo_id}/runs/{run_id}/retry", post(automatic::retry))
         .route("/{repo_id}/runs", get(list_runs).post(dispatch_run))
         .route("/{repo_id}/runs/{run_id}", get(get_run_detail))
         .route("/{repo_id}/runs/{run_id}/cancel", post(cancel_run))
+        .route(
+            "/{repo_id}/runs/{run_id}/reevaluate",
+            post(reevaluate_run_gates),
+        )
         .route("/{repo_id}/runs/{run_id}/ai-triage", post(ai_triage_run))
         .route(
             "/{repo_id}/statuses/{sha}",
@@ -375,9 +423,19 @@ pub async fn dispatch_run(
     engine::validate_git_ref(&git_ref)?;
 
     let disk_path = engine::repo_disk_path(repo.workspace_id, repo.id);
-    let commit_sha = engine::resolve_ref_oid(&disk_path, &git_ref)
+    let resolved_sha = engine::resolve_ref_oid(&disk_path, &git_ref)
         .await
         .unwrap_or_default();
+    let commit_sha = payload
+        .commit_sha
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .unwrap_or(resolved_sha);
+    if !commit_sha.is_empty() {
+        engine::validate_oid(&commit_sha)?;
+    }
 
     let workflow_name = payload
         .workflow_name
@@ -386,6 +444,11 @@ pub async fn dispatch_run(
         .filter(|s| !s.is_empty())
         .unwrap_or("CI Pipeline")
         .to_string();
+    if workflow_name.eq_ignore_ascii_case("ci/automatic")
+        || workflow_name.eq_ignore_ascii_case("qa/requirements")
+    {
+        return Err(AppError::ValidationError("Reserved workflow name".into()));
+    }
     let workflow_path = payload
         .workflow_path
         .as_deref()
@@ -394,11 +457,76 @@ pub async fn dispatch_run(
         .unwrap_or(".kanbrix/workflows/ci.yml")
         .to_string();
 
+    let specs: Vec<DispatchJobSpec> = if let Some(list) = payload.jobs.filter(|v| !v.is_empty()) {
+        list
+    } else {
+        payload
+            .job_names
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| vec!["build-and-test".into()])
+            .into_iter()
+            .map(|name| DispatchJobSpec {
+                name,
+                job_kind: None,
+                target_environment: None,
+                change_request_issue_id: None,
+                commit_sha: None,
+                artifact_version_id: None,
+                required_labels: None,
+            })
+            .collect()
+    };
+
+    for spec in &specs {
+        if spec
+            .required_labels
+            .as_ref()
+            .is_some_and(|labels| labels.iter().any(|label| label.trim() == "isolated-ci"))
+        {
+            return Err(AppError::ValidationError(
+                "The isolated-ci runner pool is reserved for automatic builds".into(),
+            ));
+        }
+        if let Some(cr_issue_id) = spec.change_request_issue_id {
+            let issue_ws: Option<(Uuid, Uuid)> = sqlx::query_as(
+                "SELECT p.workspace_id, i.project_id
+                 FROM issues i
+                 JOIN projects p ON p.id = i.project_id
+                 WHERE i.id = $1 AND i.archived_at IS NULL",
+            )
+            .bind(cr_issue_id)
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(AppError::DatabaseError)?;
+            let Some((ws_id, _)) = issue_ws else {
+                return Err(AppError::NotFound(
+                    "Linked change request issue not found".into(),
+                ));
+            };
+            if ws_id != repo.workspace_id {
+                return Err(AppError::Forbidden(
+                    "Cannot link a change request from a different workspace".into(),
+                ));
+            }
+        }
+        if let Some(ref s_sha) = spec.commit_sha {
+            let trimmed = s_sha.trim();
+            if !trimmed.is_empty() {
+                engine::validate_oid(trimmed)?;
+            }
+        }
+    }
+
+    let mut tx = state.pool.begin().await?;
+    sqlx::query("SELECT id FROM repositories WHERE id=$1 FOR UPDATE")
+        .bind(repo_id)
+        .execute(&mut *tx)
+        .await?;
     let next_num: i32 = sqlx::query_scalar(
         "SELECT COALESCE(MAX(run_number), 0) + 1 FROM ci_workflow_runs WHERE repository_id = $1",
     )
     .bind(repo_id)
-    .fetch_one(&state.pool)
+    .fetch_one(&mut *tx)
     .await
     .map_err(AppError::DatabaseError)?;
 
@@ -420,38 +548,157 @@ pub async fn dispatch_run(
     .bind(&git_ref)
     .bind(&commit_sha)
     .bind(auth_user.id)
-    .fetch_one(&state.pool)
+    .fetch_one(&mut *tx)
     .await
     .map_err(AppError::DatabaseError)?;
 
-    let job_names = payload
-        .job_names
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| vec!["build-and-test".into()]);
-
+    tx.commit().await?;
+    let mut conn = state
+        .pool
+        .acquire()
+        .await
+        .map_err(AppError::DatabaseError)?;
+    let correlation_id = format!("dispatch-{}", run.id);
     let mut jobs = Vec::new();
-    for jname in job_names.into_iter().take(12) {
-        let trimmed = jname.trim();
+    let mut has_standard_job = false;
+
+    for spec in specs.into_iter().take(12) {
+        let trimmed = spec.name.trim();
         if trimmed.is_empty() {
             continue;
         }
+        let job_kind = match spec
+            .job_kind
+            .as_deref()
+            .map(|s| s.trim().to_ascii_lowercase())
+            .as_deref()
+        {
+            Some("deployment") => "deployment".to_string(),
+            _ => "standard".to_string(),
+        };
+        if job_kind != "deployment" {
+            has_standard_job = true;
+        }
+        let target_env = spec
+            .target_environment
+            .as_deref()
+            .map(normalize_environment_slug)
+            .filter(|s| !s.is_empty());
+        let job_sha = spec
+            .commit_sha
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .or_else(|| {
+                if commit_sha.is_empty() {
+                    None
+                } else {
+                    Some(commit_sha.clone())
+                }
+            });
+        let req_labels: Vec<String> = spec
+            .required_labels
+            .unwrap_or_else(|| vec!["linux".into()])
+            .into_iter()
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty() && s.len() <= 40)
+            .collect();
+        let final_labels = if req_labels.is_empty() {
+            vec!["linux".to_string()]
+        } else {
+            req_labels
+        };
+
+        let eval = evaluate_deployment_policy(
+            &mut conn,
+            &DeploymentPolicyInput {
+                workspace_id: repo.workspace_id,
+                project_id: repo.project_id,
+                repository_id: Some(repo.id),
+                job_kind: job_kind.clone(),
+                target_environment: target_env.clone(),
+                change_request_issue_id: spec.change_request_issue_id,
+                commit_sha: job_sha.clone(),
+                artifact_version_id: spec.artifact_version_id,
+                self_workflow_context: Some(workflow_name.clone()),
+            },
+            Utc::now(),
+        )
+        .await?;
+
+        let (gate_status, blocked_reason, blocked_next_action, eval_hash) = if !eval.gate_required {
+            ("not_required", None, None, None)
+        } else if eval.allowed {
+            ("allowed", None, None, Some(eval.decision_hash.clone()))
+        } else {
+            (
+                "blocked",
+                Some(eval.reasons.join("; ")),
+                eval.next_action.clone(),
+                Some(eval.decision_hash.clone()),
+            )
+        };
+
         let job = sqlx::query_as::<_, CiJobResponse>(
             r#"
-            INSERT INTO ci_jobs (run_id, name, status)
-            VALUES ($1, $2, 'queued')
+            INSERT INTO ci_jobs (
+                run_id, name, required_labels, status, job_kind, project_id,
+                target_environment, change_request_issue_id, commit_sha, artifact_version_id,
+                gate_status, blocked_reason, blocked_next_action,
+                last_gate_evaluated_at, last_gate_decision_hash
+            )
+            VALUES ($1, $2, $3, 'queued', $4, $5, $6, $7, $8, $9, $10, $11, $12,
+                    CASE WHEN $10 = 'not_required' THEN NULL ELSE NOW() END, $13)
             RETURNING id, run_id, name, required_labels, runner_id, status,
-                      logs, exit_code, started_at, completed_at, created_at
+                      logs, exit_code, job_kind, project_id, target_environment,
+                      change_request_issue_id, commit_sha, artifact_version_id,
+                      gate_status, blocked_reason, blocked_next_action,
+                      last_gate_evaluated_at, started_at, completed_at, created_at
             "#,
         )
         .bind(run.id)
         .bind(trimmed)
-        .fetch_one(&state.pool)
+        .bind(&final_labels)
+        .bind(&job_kind)
+        .bind(repo.project_id)
+        .bind(&target_env)
+        .bind(spec.change_request_issue_id)
+        .bind(&job_sha)
+        .bind(spec.artifact_version_id)
+        .bind(gate_status)
+        .bind(&blocked_reason)
+        .bind(&blocked_next_action)
+        .bind(&eval_hash)
+        .fetch_one(&mut *conn)
         .await
         .map_err(AppError::DatabaseError)?;
+
+        if eval.gate_required {
+            if let Some(pid) = repo.project_id {
+                let _ = record_gate_decision(
+                    &mut conn,
+                    repo.workspace_id,
+                    pid,
+                    Some(job.id),
+                    spec.change_request_issue_id,
+                    eval.environment_slug.as_deref(),
+                    eval.effective_commit_sha.as_deref(),
+                    gate_status,
+                    &eval.reasons,
+                    eval.next_action.as_deref(),
+                    Some(auth_user.id),
+                    None,
+                    &correlation_id,
+                )
+                .await;
+            }
+        }
+
         jobs.push(job);
     }
 
-    if !commit_sha.is_empty() {
+    if !commit_sha.is_empty() && has_standard_job {
         let _ = sqlx::query(
             r#"
             INSERT INTO ci_commit_statuses (repository_id, commit_sha, context, state, description)
@@ -494,7 +741,166 @@ pub async fn get_run_detail(
     let jobs = sqlx::query_as::<_, CiJobResponse>(
         r#"
         SELECT id, run_id, name, required_labels, runner_id, status,
-               logs, exit_code, started_at, completed_at, created_at
+               logs, exit_code, job_kind, project_id, target_environment,
+               change_request_issue_id, commit_sha, artifact_version_id,
+               gate_status, blocked_reason, blocked_next_action,
+               last_gate_evaluated_at, started_at, completed_at, created_at
+        FROM ci_jobs
+        WHERE run_id = $1
+        ORDER BY created_at ASC
+        "#,
+    )
+    .bind(run_id)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    Ok(Json(CiRunDetailResponse { run, jobs }))
+}
+
+pub async fn reevaluate_run_gates(
+    auth_user: AuthenticatedUser,
+    Path((repo_id, run_id)): Path<(Uuid, Uuid)>,
+    State(state): State<AppState>,
+) -> Result<Json<CiRunDetailResponse>, AppError> {
+    let (repo, role) = load_repo_access(&state.pool, repo_id, auth_user.id).await?;
+    if !role.can_edit_project() {
+        return Err(AppError::Forbidden(
+            "You do not have permission to re-evaluate workflow gates".into(),
+        ));
+    }
+
+    let run = sqlx::query_as::<_, CiWorkflowRunResponse>(
+        r#"
+        SELECT id, repository_id, run_number, workflow_name, workflow_path, event, git_ref,
+               commit_sha, status, triggered_by, started_at, completed_at, created_at
+        FROM ci_workflow_runs
+        WHERE id = $1 AND repository_id = $2
+        "#,
+    )
+    .bind(run_id)
+    .bind(repo_id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?
+    .ok_or_else(|| AppError::NotFound("Workflow run not found".into()))?;
+
+    #[derive(sqlx::FromRow)]
+    struct QueuedJobMeta {
+        id: Uuid,
+        job_kind: String,
+        project_id: Option<Uuid>,
+        target_environment: Option<String>,
+        change_request_issue_id: Option<Uuid>,
+        commit_sha: Option<String>,
+        artifact_version_id: Option<Uuid>,
+        last_gate_decision_hash: Option<String>,
+    }
+
+    let queued = sqlx::query_as::<_, QueuedJobMeta>(
+        r#"
+        SELECT id, job_kind, project_id, target_environment, change_request_issue_id,
+               commit_sha, artifact_version_id, last_gate_decision_hash
+        FROM ci_jobs
+        WHERE run_id = $1 AND status = 'queued'
+        ORDER BY created_at ASC
+        "#,
+    )
+    .bind(run_id)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    let mut conn = state
+        .pool
+        .acquire()
+        .await
+        .map_err(AppError::DatabaseError)?;
+    let correlation_id = format!("reeval-{}", Uuid::new_v4());
+    let now = Utc::now();
+
+    for q in queued {
+        let eval = evaluate_deployment_policy(
+            &mut conn,
+            &DeploymentPolicyInput {
+                workspace_id: repo.workspace_id,
+                project_id: q.project_id.or(repo.project_id),
+                repository_id: Some(repo.id),
+                job_kind: q.job_kind,
+                target_environment: q.target_environment,
+                change_request_issue_id: q.change_request_issue_id,
+                commit_sha: q.commit_sha.or_else(|| {
+                    if run.commit_sha.is_empty() {
+                        None
+                    } else {
+                        Some(run.commit_sha.clone())
+                    }
+                }),
+                artifact_version_id: q.artifact_version_id,
+                self_workflow_context: Some(run.workflow_name.clone()),
+            },
+            now,
+        )
+        .await?;
+
+        if !eval.gate_required {
+            continue;
+        }
+        let gate_status = if eval.allowed { "allowed" } else { "blocked" };
+        let blocked_reason = if eval.allowed {
+            None
+        } else {
+            Some(eval.reasons.join("; "))
+        };
+        sqlx::query(
+            r#"
+            UPDATE ci_jobs
+            SET gate_status = $1,
+                blocked_reason = $2,
+                blocked_next_action = $3,
+                last_gate_evaluated_at = NOW(),
+                last_gate_decision_hash = $4
+            WHERE id = $5
+            "#,
+        )
+        .bind(gate_status)
+        .bind(&blocked_reason)
+        .bind(&eval.next_action)
+        .bind(&eval.decision_hash)
+        .bind(q.id)
+        .execute(&mut *conn)
+        .await
+        .map_err(AppError::DatabaseError)?;
+
+        if q.last_gate_decision_hash.as_deref() != Some(eval.decision_hash.as_str()) {
+            if let Some(pid) = q.project_id.or(repo.project_id) {
+                let _ = record_gate_decision(
+                    &mut conn,
+                    repo.workspace_id,
+                    pid,
+                    Some(q.id),
+                    q.change_request_issue_id,
+                    eval.environment_slug.as_deref(),
+                    eval.effective_commit_sha.as_deref(),
+                    gate_status,
+                    &eval.reasons,
+                    eval.next_action.as_deref(),
+                    Some(auth_user.id),
+                    None,
+                    &correlation_id,
+                )
+                .await;
+            }
+        }
+    }
+
+    let jobs = sqlx::query_as::<_, CiJobResponse>(
+        r#"
+        SELECT id, run_id, name, required_labels, runner_id, status,
+               logs, exit_code, job_kind, project_id, target_environment,
+               change_request_issue_id, commit_sha, artifact_version_id,
+               gate_status, blocked_reason, blocked_next_action,
+               last_gate_evaluated_at, started_at, completed_at, created_at
         FROM ci_jobs
         WHERE run_id = $1
         ORDER BY created_at ASC
@@ -513,7 +919,7 @@ pub async fn cancel_run(
     Path((repo_id, run_id)): Path<(Uuid, Uuid)>,
     State(state): State<AppState>,
 ) -> Result<Json<CiWorkflowRunResponse>, AppError> {
-    let (_repo, role) = load_repo_access(&state.pool, repo_id, auth_user.id).await?;
+    let (repo, role) = load_repo_access(&state.pool, repo_id, auth_user.id).await?;
     if !role.can_edit_project() {
         return Err(AppError::Forbidden(
             "You do not have permission to cancel workflow runs".into(),
@@ -536,16 +942,54 @@ pub async fn cancel_run(
     .map_err(AppError::DatabaseError)?
     .ok_or_else(|| AppError::NotFound("Active workflow run not found".into()))?;
 
-    let _ = sqlx::query(
-        r#"
-        UPDATE ci_jobs
-        SET status = 'cancelled', completed_at = NOW()
-        WHERE run_id = $1 AND status IN ('queued', 'in_progress')
-        "#,
-    )
-    .bind(run_id)
-    .execute(&state.pool)
-    .await;
+    type CancelledGatedJob = (
+        Uuid,
+        Option<Uuid>,
+        Option<Uuid>,
+        Option<String>,
+        Option<String>,
+    );
+    let cancelled_gated: Vec<CancelledGatedJob> =
+        sqlx::query_as(
+            r#"
+            UPDATE ci_jobs
+            SET status = 'cancelled',
+                gate_status = CASE WHEN gate_status = 'not_required' THEN 'not_required' ELSE 'cancelled' END,
+                completed_at = NOW()
+            WHERE run_id = $1 AND status IN ('queued', 'in_progress')
+            RETURNING id, project_id, change_request_issue_id, target_environment, commit_sha
+            "#,
+        )
+        .bind(run_id)
+        .fetch_all(&state.pool)
+        .await
+        .unwrap_or_default();
+
+    if let Ok(mut conn) = state.pool.acquire().await {
+        let corr = format!("cancel-{run_id}");
+        for (jid, pid, cr_id, env, sha) in cancelled_gated {
+            if cr_id.is_some() || env.is_some() {
+                if let Some(project_id) = pid.or(repo.project_id) {
+                    let _ = record_gate_decision(
+                        &mut conn,
+                        repo.workspace_id,
+                        project_id,
+                        Some(jid),
+                        cr_id,
+                        env.as_deref(),
+                        sha.as_deref(),
+                        "cancelled",
+                        &["Workflow run cancelled by user".into()],
+                        None,
+                        Some(auth_user.id),
+                        None,
+                        &corr,
+                    )
+                    .await;
+                }
+            }
+        }
+    }
 
     Ok(Json(run))
 }
@@ -559,7 +1003,10 @@ pub async fn ai_triage_run(
     let jobs = sqlx::query_as::<_, CiJobResponse>(
         r#"
         SELECT id, run_id, name, required_labels, runner_id, status,
-               logs, exit_code, started_at, completed_at, created_at
+               logs, exit_code, job_kind, project_id, target_environment,
+               change_request_issue_id, commit_sha, artifact_version_id,
+               gate_status, blocked_reason, blocked_next_action,
+               last_gate_evaluated_at, started_at, completed_at, created_at
         FROM ci_jobs
         WHERE run_id = $1
         ORDER BY created_at ASC
@@ -664,6 +1111,11 @@ pub async fn upsert_commit_status(
     }
     engine::validate_oid(&sha)?;
     let context = payload.context.trim();
+    if context.eq_ignore_ascii_case("ci/automatic")
+        || context.eq_ignore_ascii_case("qa/requirements")
+    {
+        return Err(AppError::ValidationError("Reserved status context".into()));
+    }
     if context.is_empty() || context.len() > 120 {
         return Err(AppError::ValidationError(
             "Status context must be 1 to 120 characters".into(),
@@ -824,60 +1276,206 @@ pub async fn runner_poll_job(
     .execute(&state.pool)
     .await;
 
+    #[derive(sqlx::FromRow)]
+    struct CandidateJob {
+        id: Uuid,
+        repository_id: Uuid,
+        repo_project_id: Option<Uuid>,
+        workflow_name: String,
+        run_commit_sha: String,
+        job_kind: String,
+        project_id: Option<Uuid>,
+        target_environment: Option<String>,
+        change_request_issue_id: Option<Uuid>,
+        commit_sha: Option<String>,
+        artifact_version_id: Option<Uuid>,
+        last_gate_decision_hash: Option<String>,
+    }
+
     let mut tx = state.pool.begin().await.map_err(AppError::DatabaseError)?;
-    let job_id: Option<Uuid> = sqlx::query_scalar(
+    let candidates = sqlx::query_as::<_, CandidateJob>(
         r#"
-        SELECT j.id
+        SELECT j.id, r.repository_id, repo.project_id AS repo_project_id,
+               r.workflow_name, r.commit_sha AS run_commit_sha,
+               j.job_kind, j.project_id, j.target_environment,
+               j.change_request_issue_id, j.commit_sha, j.artifact_version_id,
+               j.last_gate_decision_hash
         FROM ci_jobs j
         JOIN ci_workflow_runs r ON r.id = j.run_id
         JOIN repositories repo ON repo.id = r.repository_id
+        LEFT JOIN ci_auto_workflows aw ON aw.repository_id = r.repository_id
         WHERE j.status = 'queued'
           AND repo.workspace_id = $1
           AND j.required_labels <@ $2
+          AND (r.auto_key IS NOT NULL) = ('isolated-ci' = ANY($2))
+          AND (r.auto_key IS NULL OR (
+              NOT EXISTS (
+                  SELECT 1 FROM ci_workflow_runs prior WHERE prior.repository_id=r.repository_id
+                  AND prior.git_ref=r.git_ref AND prior.auto_key IS NOT NULL AND prior.run_number<r.run_number
+                  AND prior.status IN ('queued','in_progress')
+              )
+              AND (
+                  SELECT count(*) FROM ci_workflow_runs active
+                  WHERE active.repository_id = r.repository_id
+                    AND active.auto_key IS NOT NULL
+                    AND active.status = 'in_progress'
+              ) < COALESCE(aw.max_concurrent_runs, 1)
+          ))
         ORDER BY j.created_at ASC
         FOR UPDATE OF j SKIP LOCKED
-        LIMIT 1
+        LIMIT 50
         "#,
     )
     .bind(runner.workspace_id)
     .bind(&runner.labels)
-    .fetch_optional(&mut *tx)
+    .fetch_all(&mut *tx)
     .await
     .map_err(AppError::DatabaseError)?;
 
-    let Some(job_id) = job_id else {
+    let now = Utc::now();
+    let correlation_id = format!("poll-{}", Uuid::new_v4());
+
+    for cand in candidates {
+        let effective_project_id = cand.project_id.or(cand.repo_project_id);
+        let effective_sha = cand.commit_sha.clone().or_else(|| {
+            if cand.run_commit_sha.is_empty() {
+                None
+            } else {
+                Some(cand.run_commit_sha.clone())
+            }
+        });
+
+        let eval = evaluate_deployment_policy(
+            &mut tx,
+            &DeploymentPolicyInput {
+                workspace_id: runner.workspace_id,
+                project_id: effective_project_id,
+                repository_id: Some(cand.repository_id),
+                job_kind: cand.job_kind.clone(),
+                target_environment: cand.target_environment.clone(),
+                change_request_issue_id: cand.change_request_issue_id,
+                commit_sha: effective_sha,
+                artifact_version_id: cand.artifact_version_id,
+                self_workflow_context: Some(cand.workflow_name.clone()),
+            },
+            now,
+        )
+        .await?;
+
+        if !eval.allowed {
+            let reason_text = eval.reasons.join("; ");
+            sqlx::query(
+                r#"
+                UPDATE ci_jobs
+                SET gate_status = 'blocked',
+                    blocked_reason = $1,
+                    blocked_next_action = $2,
+                    last_gate_evaluated_at = NOW(),
+                    last_gate_decision_hash = $3
+                WHERE id = $4
+                "#,
+            )
+            .bind(&reason_text)
+            .bind(&eval.next_action)
+            .bind(&eval.decision_hash)
+            .bind(cand.id)
+            .execute(&mut *tx)
+            .await
+            .map_err(AppError::DatabaseError)?;
+
+            if cand.last_gate_decision_hash.as_deref() != Some(eval.decision_hash.as_str()) {
+                if let Some(pid) = effective_project_id {
+                    let _ = record_gate_decision(
+                        &mut tx,
+                        runner.workspace_id,
+                        pid,
+                        Some(cand.id),
+                        cand.change_request_issue_id,
+                        eval.environment_slug.as_deref(),
+                        eval.effective_commit_sha.as_deref(),
+                        "blocked",
+                        &eval.reasons,
+                        eval.next_action.as_deref(),
+                        None,
+                        Some(runner.id),
+                        &correlation_id,
+                    )
+                    .await;
+                }
+            }
+            continue;
+        }
+
+        let gate_status = if eval.gate_required {
+            "allowed"
+        } else {
+            "not_required"
+        };
+        let claimed = sqlx::query_as::<_, CiJobResponse>(
+            r#"
+            UPDATE ci_jobs
+            SET status = 'in_progress',
+                runner_id = $1,
+                started_at = NOW(),
+                gate_status = $2,
+                blocked_reason = NULL,
+                blocked_next_action = NULL,
+                last_gate_evaluated_at = CASE WHEN $2 = 'not_required' THEN last_gate_evaluated_at ELSE NOW() END,
+                last_gate_decision_hash = CASE WHEN $2 = 'not_required' THEN last_gate_decision_hash ELSE $3 END
+            WHERE id = $4
+            RETURNING id, run_id, name, required_labels, runner_id, status,
+                      logs, exit_code, job_kind, project_id, target_environment,
+                      change_request_issue_id, commit_sha, artifact_version_id,
+                      gate_status, blocked_reason, blocked_next_action,
+                      last_gate_evaluated_at, started_at, completed_at, created_at
+            "#,
+        )
+        .bind(runner.id)
+        .bind(gate_status)
+        .bind(&eval.decision_hash)
+        .bind(cand.id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(AppError::DatabaseError)?;
+
+        if eval.gate_required {
+            if let Some(pid) = effective_project_id {
+                let _ = record_gate_decision(
+                    &mut tx,
+                    runner.workspace_id,
+                    pid,
+                    Some(claimed.id),
+                    cand.change_request_issue_id,
+                    eval.environment_slug.as_deref(),
+                    eval.effective_commit_sha.as_deref(),
+                    "claimed",
+                    &[],
+                    None,
+                    None,
+                    Some(runner.id),
+                    &correlation_id,
+                )
+                .await;
+            }
+        }
+
+        let _ = sqlx::query(
+            r#"
+            UPDATE ci_workflow_runs
+            SET status = 'in_progress', started_at = COALESCE(started_at, NOW())
+            WHERE id = $1 AND status = 'queued'
+            "#,
+        )
+        .bind(claimed.run_id)
+        .execute(&mut *tx)
+        .await;
+
         tx.commit().await.map_err(AppError::DatabaseError)?;
-        return Ok(Json(None));
-    };
-
-    let claimed = sqlx::query_as::<_, CiJobResponse>(
-        r#"
-        UPDATE ci_jobs
-        SET status = 'in_progress', runner_id = $1, started_at = NOW()
-        WHERE id = $2
-        RETURNING id, run_id, name, required_labels, runner_id, status,
-                  logs, exit_code, started_at, completed_at, created_at
-        "#,
-    )
-    .bind(runner.id)
-    .bind(job_id)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(AppError::DatabaseError)?;
-
-    let _ = sqlx::query(
-        r#"
-        UPDATE ci_workflow_runs
-        SET status = 'in_progress', started_at = COALESCE(started_at, NOW())
-        WHERE id = $1 AND status = 'queued'
-        "#,
-    )
-    .bind(claimed.run_id)
-    .execute(&mut *tx)
-    .await;
+        return Ok(Json(Some(claimed)));
+    }
 
     tx.commit().await.map_err(AppError::DatabaseError)?;
-    Ok(Json(Some(claimed)))
+    Ok(Json(None))
 }
 
 pub async fn runner_complete_job(
@@ -897,9 +1495,12 @@ pub async fn runner_complete_job(
         r#"
         UPDATE ci_jobs
         SET status = $1, logs = COALESCE($2, logs), exit_code = $3, completed_at = NOW()
-        WHERE id = $4 AND runner_id = $5
+        WHERE id = $4 AND runner_id = $5 AND status='in_progress'
         RETURNING id, run_id, name, required_labels, runner_id, status,
-                  logs, exit_code, started_at, completed_at, created_at
+                  logs, exit_code, job_kind, project_id, target_environment,
+                  change_request_issue_id, commit_sha, artifact_version_id,
+                  gate_status, blocked_reason, blocked_next_action,
+                  last_gate_evaluated_at, started_at, completed_at, created_at
         "#,
     )
     .bind(&payload.status)

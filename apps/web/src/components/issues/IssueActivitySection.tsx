@@ -1,10 +1,11 @@
 import type React from "react";
-import { History, MessageSquare, Pencil, Trash2 } from "lucide-react";
+import { Globe, History, Lock, MessageSquare, Pencil, Trash2 } from "lucide-react";
 import type { Comment, ProjectDoc, WorkspaceMember } from "../../types";
 import { Avatar } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { CompactRichEditor, Markdown } from "../MarkdownEditor";
 import { CommentComposer } from "./CommentComposer";
+import { SavedReplies, type ReplyContext } from "./SavedReplies";
 import { cn, formatRelativeTime } from "../../lib/utils";
 
 export interface ActivityHistoryEntry {
@@ -15,6 +16,7 @@ export interface ActivityHistoryEntry {
 }
 
 interface IssueActivitySectionProps {
+  replyContext?: ReplyContext;
   activityView: "comments" | "history";
   onActivityViewChange: (view: "comments" | "history") => void;
   comments: Comment[];
@@ -38,6 +40,8 @@ interface IssueActivitySectionProps {
   onCommentOpenChange: (open: boolean) => void;
   newComment: string;
   onNewCommentChange: (value: string) => void;
+  newCommentInternal?: boolean;
+  onNewCommentInternalChange?: (internal: boolean) => void;
   onAddComment: () => Promise<void>;
   isSubmittingComment: boolean;
   isCommentUploadPending: boolean;
@@ -53,6 +57,7 @@ interface IssueActivitySectionProps {
 }
 
 export function IssueActivitySection({
+  replyContext,
   activityView,
   onActivityViewChange,
   comments,
@@ -76,6 +81,8 @@ export function IssueActivitySection({
   onCommentOpenChange,
   newComment,
   onNewCommentChange,
+  newCommentInternal,
+  onNewCommentInternalChange,
   onAddComment,
   isSubmittingComment,
   isCommentUploadPending,
@@ -146,7 +153,11 @@ export function IssueActivitySection({
                 ref={comment.id === linkedCommentId ? linkedCommentRef : undefined}
                 className={cn(
                   "flex gap-3 rounded-lg border px-3 py-2.5",
-                  comment.id === linkedCommentId ? "border-primary/60 bg-primary/5" : "border-border/50 bg-secondary/15",
+                  comment.is_internal
+                    ? "border-amber-500/40 bg-amber-500/5"
+                    : comment.id === linkedCommentId
+                      ? "border-primary/60 bg-primary/5"
+                      : "border-border/50 bg-secondary/15",
                 )}
               >
                 <Avatar name={comment.author_name} src={comment.author_avatar_url} size="sm" className="mt-0.5 shrink-0" />
@@ -154,6 +165,18 @@ export function IssueActivitySection({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-baseline gap-2">
                       <span className="text-sm font-semibold text-foreground">{comment.author_name}</span>
+                      {comment.is_internal && (
+                        <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                          <Lock className="h-3 w-3" aria-hidden="true" />
+                          Internal note
+                        </span>
+                      )}
+                      {comment.portal_author_email && (
+                        <span className="inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">
+                          <Globe className="h-3 w-3" aria-hidden="true" />
+                          Customer
+                        </span>
+                      )}
                       <time className="text-xs text-muted-foreground" dateTime={comment.created_at}>
                         {formatRelativeTime(comment.created_at)}
                       </time>
@@ -235,20 +258,57 @@ export function IssueActivitySection({
         </div>
 
         {canComment && (
-          <CommentComposer
-            open={commentOpen}
-            onOpenChange={onCommentOpenChange}
-            value={newComment}
-            onChange={onNewCommentChange}
-            onSubmit={onAddComment}
-            submitting={isSubmittingComment}
-            uploadPending={isCommentUploadPending}
-            onUploadPendingChange={onCommentUploadPendingChange}
-            userName={userName ?? "User"}
-            userAvatarUrl={userAvatarUrl}
-            members={members}
-            docs={docs}
-          />
+          <div className="space-y-2">
+            {commentOpen && onNewCommentInternalChange && (
+              <div className="flex items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => onNewCommentInternalChange(false)}
+                  aria-pressed={!newCommentInternal}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-medium transition-colors",
+                    !newCommentInternal
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <Globe className="h-3 w-3" aria-hidden="true" />
+                  Reply to customer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNewCommentInternalChange(true)}
+                  aria-pressed={Boolean(newCommentInternal)}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-medium transition-colors",
+                    newCommentInternal
+                      ? "border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                      : "border-border text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <Lock className="h-3 w-3" aria-hidden="true" />
+                  Add internal note
+                </button>
+              </div>
+            )}
+            {replyContext && commentOpen && !newCommentInternal && !isSubmittingComment && (
+              <SavedReplies context={replyContext} onInsert={html => onNewCommentChange(newComment + html)} />
+            )}
+            <CommentComposer
+              open={commentOpen}
+              onOpenChange={onCommentOpenChange}
+              value={newComment}
+              onChange={onNewCommentChange}
+              onSubmit={onAddComment}
+              submitting={isSubmittingComment}
+              uploadPending={isCommentUploadPending}
+              onUploadPendingChange={onCommentUploadPendingChange}
+              userName={userName ?? "User"}
+              userAvatarUrl={userAvatarUrl}
+              members={members}
+              docs={docs}
+            />
+          </div>
         )}
       </div>
 

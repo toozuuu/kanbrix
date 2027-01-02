@@ -5,6 +5,7 @@ import { useWorkspace } from "../context/WorkspaceContext";
 import { api } from "../lib/api";
 import type { Issue, Sprint } from "../types";
 import { SprintPlanning } from "../components/sprints/SprintPlanning";
+import { SprintScopePanel } from "../components/sprints/SprintScopePanel";
 import { NewSprintModal } from "../components/sprints/NewSprintModal";
 import { ProjectSpinner } from "../components/ui/ProjectSpinner";
 
@@ -89,6 +90,7 @@ export function BacklogPage({ onIssueClick, onOpenNewIssue }: BacklogPageProps) 
 
   return (
     <div className="mx-auto max-w-[112rem]">
+      <SprintScopePanel sprints={sprints} />
       <SprintPlanning
         sprints={sprints}
         issues={issues}
