@@ -83,6 +83,7 @@ function AppRoutes() {
       <Routes>
         <Route path="/" element={<HomeRoute />} />
         <Route path="/guide" element={<LandingPage />} />
+        <Route path="/user-guide" element={<LandingPage />} />
         <Route path="/login" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading…" />}><LoginPage /></Suspense>} />
         <Route path="/register" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading…" />}><RegisterPage /></Suspense>} />
         <Route path="/forgot-password" element={<Suspense fallback={<ProjectSpinner fullScreen message="Loading…" />}><ForgotPasswordPage /></Suspense>} />

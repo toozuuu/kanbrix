@@ -42,7 +42,7 @@ export const USER_GUIDE_SECTIONS: GuideSection[] = [
     title: "Dashboard & Daily Overview",
     summary:
       "Start every morning with a live pulse of your active project: total issues, items assigned to you, in-progress work, completion ratio, and upcoming or overdue deadlines.",
-    image: "01-dashboard.png",
+    image: "01-dashboard.webp",
     alt: "Kanbrix Dashboard showing KPI cards for total issues, assigned items, in-progress work, completion bar, Assigned to You list, and Project deadlines",
     steps: [
       "Switch workspaces or active projects from the left sidebar at any time.",
@@ -61,7 +61,7 @@ export const USER_GUIDE_SECTIONS: GuideSection[] = [
     title: "Projects, Templates & One-Click Sample Workspace",
     summary:
       "Organize engineering, IT, and product teams into dedicated projects with custom keys, visibility rules, workflow presets, and a one-click sample project to explore every module.",
-    image: "02-projects.png",
+    image: "02-projects.webp",
     alt: "Kanbrix Projects page showing the Sample Forge+ Product card with management action toolbar, Load sample project button, and Made for you templates",
     steps: [
       "Click Load sample project to seed a full Forge+ showcase with issues, sprints, docs, Git repo, PRs, CI runs, and packages.",
@@ -80,7 +80,7 @@ export const USER_GUIDE_SECTIONS: GuideSection[] = [
     title: "Multi-Board Kanban, Views & Releases",
     summary:
       "Visualize continuous delivery across multiple boards per project with drag-and-drop columns, WIP limits, JQL-style search filters, saved custom filters, and Timeline/Calendar/Releases tabs.",
-    image: "03-kanban.png",
+    image: "03-kanban.webp",
     alt: "Kanbrix Kanban Board showing Todo, In Progress, In Review, and Done columns with priority badges, story points, custom filters, and view switcher tabs",
     steps: [
       "Drag issue cards between columns (or use the accessible Move… dropdown on each card for keyboard-only updates).",
@@ -99,7 +99,7 @@ export const USER_GUIDE_SECTIONS: GuideSection[] = [
     title: "Issue Detail, Attachments, Delivery Timeline & QA",
     summary:
       "Answer every engineering and support question from one ticket: rich descriptions, drag-and-drop attachments up to 100 MiB, subtasks, linked issues, delivery timeline, QA test coverage, and AI Assistant.",
-    image: "04-issue-detail.png",
+    image: "04-issue-detail.webp",
     alt: "Kanbrix Issue Detail modal displaying title, description, drag-and-drop attachment dropzone up to 100 MiB, subtasks, linked issues, comments, and metadata sidebar",
     steps: [
       "Click any card or bookmarkable /issues/:id URL to open the full ticket workspace.",
@@ -118,7 +118,7 @@ export const USER_GUIDE_SECTIONS: GuideSection[] = [
     title: "Backlog Grooming & Sprint Planning",
     summary:
       "Plan time-boxed iterations with sprint goals, date ranges, story-point totals, and one-click backlog triage so teams always know what ships next.",
-    image: "05-backlog.png",
+    image: "05-backlog.webp",
     alt: "Kanbrix Sprint Planning & Backlog page displaying an active sprint with goal, story points total, issue rows, and Complete Sprint action",
     steps: [
       "Click + New Sprint to define a sprint name, goal, and start/end dates.",
@@ -137,7 +137,7 @@ export const USER_GUIDE_SECTIONS: GuideSection[] = [
     title: "Native Git Hosting, Branches & Pull Requests",
     summary:
       "Host bare Git repositories right beside your boards with Smart HTTP push/pull, OpenSSH keys, branch protection rules, unified PR diffs, inline code reviews, and ForgeFed federation.",
-    image: "06-code-git.png",
+    image: "06-code-git.webp",
     alt: "Kanbrix Code & Git Repositories page showing clone URL, Files, Commits, Pull requests, Actions, and Branch protection tabs with repository file tree and README",
     steps: [
       "Click + New repository to create a bare Git repository linked to the active project.",
@@ -156,7 +156,7 @@ export const USER_GUIDE_SECTIONS: GuideSection[] = [
     title: "Kanbrix Actions CI/CD, Automatic CI & Runners",
     summary:
       "Automate builds, tests, and gated production deployments on your own self-hosted runners with masked secrets, automatic push/PR triggers, concurrency limits, and change-approval enforcement.",
-    image: "07-actions-ci.png",
+    image: "07-actions-ci.webp",
     alt: "Kanbrix Actions CI/CD panel inside Code showing Workflow runs, Self-hosted runners, Secrets, Automatic CI configuration, manual dispatch form, and run history",
     steps: [
       "Open the Actions tab inside any repository and expand Automatic CI to configure push/PR branch and path triggers.",
@@ -175,7 +175,7 @@ export const USER_GUIDE_SECTIONS: GuideSection[] = [
     title: "Project Docs, Mermaid Diagrams & Public Sharing",
     summary:
       "Keep architecture specs, runbooks, and release notes next to your tickets with nested pages, Markdown import, dark-mode Mermaid diagrams, version history, and controlled public links.",
-    image: "08-docs.png",
+    image: "08-docs.webp",
     alt: "Kanbrix Project Docs page showing nested page tree on the left and Architecture Overview with a rendered dark-mode Mermaid system flow diagram on the right",
     steps: [
       "Create nested pages with + New page or bring existing Markdown documentation in via Import .md.",
@@ -194,7 +194,7 @@ export const USER_GUIDE_SECTIONS: GuideSection[] = [
     title: "Service Desk, Queues, Business-Hours SLAs & ITIL",
     summary:
       "Run full IT Service Management alongside engineering: triaged queues, business-hours SLA calendars, CSAT surveys, CAB approvals, change freezes, deployment gates, alerts, on-call rotations, and problem records.",
-    image: "09-service-desk.png",
+    image: "09-service-desk.webp",
     alt: "Kanbrix Service Desk & ITIL workspace showing tabs for Queues & Replies, Portal Forms & Orgs, SLAs CSAT & KB, Approvals & Changes, Alerts On-Call & Status, and Problems",
     steps: [
       "Work incoming tickets from Queues & Replies using built-in queues (All Open, Unassigned, Urgent, Waiting for Customer) or custom auto-assigned queues.",
@@ -213,7 +213,7 @@ export const USER_GUIDE_SECTIONS: GuideSection[] = [
     title: "Branded Customer Help Center & Virtual Agent",
     summary:
       "Give external customers a clean, self-service portal with Knowledge Base suggestions, an interactive Virtual Agent, dynamic request forms, file attachments, and one-click fix confirmation.",
-    image: "10-customer-portal.png",
+    image: "10-customer-portal.webp",
     alt: "Kanbrix Branded Customer Help Center showing Knowledge Base search bar, Ask Assistant button, categorized request types, dynamic form fields, and attachment upload",
     steps: [
       "Enable the portal in Service Desk -> Portal, Forms & Orgs and share its /portal/<slug> link with customers.",
@@ -232,7 +232,7 @@ export const USER_GUIDE_SECTIONS: GuideSection[] = [
     title: "Assets & CMDB Dependency Graph",
     summary:
       "Maintain a structured Configuration Management Database of servers, databases, microservices, laptops, and licenses with JSON attributes and upstream/downstream dependency links.",
-    image: "11-assets-cmdb.png",
+    image: "11-assets-cmdb.webp",
     alt: "Kanbrix Assets & CMDB page showing Object Schemas, CMDB Inventory with SVC-CHECKOUT, DB-PG-01, and SRV-API-01, and the Dependency Graph relations",
     steps: [
       "Create Object Schemas on the left (such as Production Server, Microservice, or Hardware) to classify infrastructure.",
@@ -251,7 +251,7 @@ export const USER_GUIDE_SECTIONS: GuideSection[] = [
     title: "Built-in Package & OCI Container Registry",
     summary:
       "Publish and download Docker/OCI container images (/v2/), npm packages, Cargo crates, PyPI wheels, and generic release binaries with automatic SHA-256 verification and Local or S3 storage.",
-    image: "12-packages.png",
+    image: "12-packages.webp",
     alt: "Kanbrix Package & Container Registry page showing ecosystem filter pills, CLI upload snippets, package list, and selected npm package details with SHA-256 digest and Download button",
     steps: [
       "Filter packages by ecosystem: Docker / OCI, npm, Cargo, PyPI, or Generic binaries.",
@@ -270,7 +270,7 @@ export const USER_GUIDE_SECTIONS: GuideSection[] = [
     title: "Portfolio, P50/P80 Forecasting, Whiteboard & Apps",
     summary:
       "Manage cross-project delivery from one executive command center: Monte Carlo P50/P80 forecasts, shared releases, an offline-capable Whiteboard canvas, resource capacity, declarative Workspace Apps, and Extensions.",
-    image: "13-portfolio-whiteboard.png",
+    image: "13-portfolio-whiteboard.webp",
     alt: "Kanbrix Portfolio & Governance page showing Scenarios & forecasts, Whiteboard, Offline, Applications, Resources & costs, and Extensions tabs with sticky notes on the Whiteboard canvas",
     steps: [
       "Open Portfolio Overview to inspect cross-project completion health, open/overdue issue counts, and the searchable Audit Log.",
@@ -289,7 +289,7 @@ export const USER_GUIDE_SECTIONS: GuideSection[] = [
     title: "Workspace Profile, Workflows & System Controls",
     summary:
       "Configure workspace identity, custom project statuses and transition rules, personal API tokens and SSH keys, and system-level instance settings from one clean panel.",
-    image: "14-settings-automations.png",
+    image: "14-settings-automations.webp",
     alt: "Kanbrix Settings page showing navigation for Workspace, Organization, Project workflow, Integrations, Personal, and System with workspace profile and project quick links",
     steps: [
       "Update your Workspace name, avatar, and URL slug under Workspace, or jump straight to any project's Boards and Workflow.",
@@ -308,7 +308,7 @@ export const USER_GUIDE_SECTIONS: GuideSection[] = [
     title: "Built-in AI Bot Governance, Automations & Sync",
     summary:
       "Connect self-hosted Ollama, OpenAI, Grok, or OpenRouter with strict daily budgets, retention policies, and role limits—plus multi-step workflow automations, webhooks, ticket exchange, and Jira/GitHub/Linear imports.",
-    image: "15-integrations-ai.png",
+    image: "15-integrations-ai.webp",
     alt: "Kanbrix Settings Integrations panel showing Built-in AI Bot configuration with Provider, Model, API Base URL, custom system prompt, daily request budget, retention days, and allowed roles",
     steps: [
       "Choose your LLM provider (OpenAI, Grok, OpenRouter, or a local Ollama/OpenAI-compatible endpoint) and set your model and custom system prompt.",
@@ -327,7 +327,7 @@ export const USER_GUIDE_SECTIONS: GuideSection[] = [
     title: "Team Members, Organization Teams & SCIM 2.0",
     summary:
       "Manage workspace membership, role-based access control (Owner, Admin, Member, Viewer), reusable Organization Teams for Git & project permissions, and Enterprise SCIM 2.0 directory provisioning.",
-    image: "16-members.png",
+    image: "16-members.webp",
     alt: "Kanbrix Team Members page showing workspace member table, Organization Teams section with @core-engineering, and Enterprise SCIM 2.0 Provisioning token generator",
     steps: [
       "Click + Invite Member to add teammates with Owner, Admin, Member, or Viewer permissions.",

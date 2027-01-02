@@ -47,11 +47,137 @@ function escapeXml(str) {
     .replaceAll("'", "&apos;");
 }
 
+function renderStaticHeader(base) {
+  return createElement(
+    "div",
+    { className: "launch-nav-wrap" },
+    createElement(
+      "header",
+      { className: "launch-nav" },
+      createElement(
+        "a",
+        { href: base, className: "launch-brand" },
+        createElement("img", {
+          src: `${base}kanbrix.svg`,
+          width: 32,
+          height: 32,
+          alt: "Kanbrix logo",
+        }),
+        createElement("span", null, "Kanbrix"),
+      ),
+      createElement(
+        "nav",
+        { "aria-label": "Site" },
+        createElement("a", { href: `${base}#demo` }, "Live board"),
+        createElement("a", { href: `${base}user-guide/` }, "User guide"),
+        createElement("a", { href: `${base}compare/` }, "Compare"),
+        createElement("a", { href: `${base}service-desk/` }, "Service Desk"),
+        createElement("a", { href: `${base}install/` }, "Install"),
+        createElement(
+          "a",
+          {
+            className: "launch-nav-cta",
+            href: "https://github.com/toozuuu/kanbrix",
+          },
+          "GitHub →",
+        ),
+      ),
+    ),
+  );
+}
+
+function renderStaticCta(base) {
+  return createElement(
+    "section",
+    {
+      "aria-label": "Get started with Kanbrix",
+      className:
+        "mt-12 rounded-2xl border border-border bg-card p-6 sm:p-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between",
+    },
+    createElement(
+      "div",
+      { className: "space-y-1" },
+      createElement(
+        "h2",
+        { className: "text-xl font-bold text-foreground" },
+        "Self-host Kanbrix in 15 seconds",
+      ),
+      createElement(
+        "p",
+        { className: "text-sm text-muted-foreground" },
+        "Runs on 1 vCPU & 1 GB RAM under AGPL-3.0 with zero per-seat fees.",
+      ),
+    ),
+    createElement(
+      "div",
+      { className: "flex flex-wrap gap-3" },
+      createElement(
+        "a",
+        { href: `${base}#demo`, className: "launch-btn-primary" },
+        "Try live board",
+      ),
+      createElement(
+        "a",
+        { href: `${base}install/`, className: "launch-btn-secondary" },
+        "Docker quickstart",
+      ),
+      createElement(
+        "a",
+        {
+          href: "https://github.com/toozuuu/kanbrix",
+          className: "launch-btn-secondary",
+        },
+        "Star on GitHub",
+      ),
+    ),
+  );
+}
+
+function renderStaticFooter(base, version) {
+  return createElement(
+    "footer",
+    { className: "launch-footer" },
+    createElement(
+      "div",
+      { className: "launch-footer-inner" },
+      createElement(
+        "div",
+        { className: "launch-footer-brand" },
+        createElement("img", {
+          src: `${base}kanbrix.svg`,
+          width: 24,
+          height: 24,
+          alt: "",
+        }),
+        createElement("span", null, `Kanbrix v${version}`),
+      ),
+      createElement(
+        "div",
+        { className: "launch-footer-links" },
+        createElement("a", { href: base }, "Home"),
+        createElement("a", { href: `${base}user-guide/` }, "Visual User Guide"),
+        createElement("a", { href: `${base}compare/` }, "Compare vs Jira & Linear"),
+        createElement("a", { href: `${base}service-desk/` }, "Service Desk & ITSM"),
+        createElement("a", { href: `${base}install/` }, "Install with Docker"),
+        createElement(
+          "a",
+          {
+            href: "https://github.com/toozuuu/kanbrix",
+            target: "_blank",
+            rel: "noopener noreferrer",
+          },
+          "GitHub",
+        ),
+      ),
+    ),
+  );
+}
+
 try {
   const { StaticRouter } = await vite.ssrLoadModule("react-router-dom");
   const { LandingPage, LANDING_DESCRIPTION, LANDING_FAQS, LANDING_FEATURES } =
     await vite.ssrLoadModule("/src/pages/LandingPage.tsx");
-  const { USER_GUIDE_SECTIONS } = await vite.ssrLoadModule(
+  const { LandingUserGuide, USER_GUIDE_SECTIONS } = await vite.ssrLoadModule(
     "/src/pages/LandingUserGuide.tsx",
   );
   const base = vite.config.base;
@@ -72,7 +198,7 @@ try {
   );
 
   const primaryImage = canonical
-    ? new URL("guide/03-kanban.png", canonical).href
+    ? new URL("og-card.png", canonical).href
     : undefined;
   const logoUrl = canonical ? new URL("kanbrix.svg", canonical).href : undefined;
 
@@ -133,7 +259,11 @@ try {
       "Portfolio P50/P80 Forecasting, Offline Whiteboard & Declarative Workspace Apps",
     ],
     ...(canonical ? { url: canonical.href } : {}),
-    ...(screenshots ? { screenshot: screenshots } : primaryImage ? { screenshot: primaryImage } : {}),
+    ...(screenshots
+      ? { screenshot: screenshots }
+      : primaryImage
+        ? { screenshot: primaryImage }
+        : {}),
   };
 
   const faqPage = {
@@ -146,7 +276,7 @@ try {
     })),
   };
 
-  const userGuideHowTo = {
+  const buildHowTo = (baseUrlObj) => ({
     "@context": "https://schema.org",
     "@type": "HowTo",
     name: "How to Use Kanbrix — Full Self-Hosted Project Management, ITSM & Software Forge Guide",
@@ -158,14 +288,16 @@ try {
       position: idx + 1,
       name: `${section.title} (${section.route})`,
       text: `${section.summary} ${section.steps.join(" ")}`,
-      ...(canonical
+      ...(baseUrlObj && canonical
         ? {
-            url: new URL(`#${section.id}`, canonical).href,
+            url: new URL(`#${section.id}`, baseUrlObj).href,
             image: new URL(`guide/${section.image}`, canonical).href,
           }
         : {}),
     })),
-  };
+  });
+
+  const userGuideHowTo = buildHowTo(canonical);
 
   const serializeLd = (data) => JSON.stringify(data).replaceAll("<", "\\u003c");
   const headTags = [
@@ -207,7 +339,12 @@ try {
     "## Key Links",
     "- Repository: https://github.com/toozuuu/kanbrix",
     "- Releases: https://github.com/toozuuu/kanbrix/releases",
-    ...(canonical ? [`- Website & Visual User Guide: ${canonical.href}`] : []),
+    ...(canonical
+      ? [
+          `- Website: ${canonical.href}`,
+          `- Full 16-Chapter Visual User Guide: ${new URL("user-guide/", canonical).href}`,
+        ]
+      : []),
   ];
 
   const llmsFullLines = [
@@ -215,8 +352,7 @@ try {
     "",
     "## Visual User Guide Chapters (16 Sections)",
     ...USER_GUIDE_SECTIONS.map(
-      (s) =>
-        `- Chapter ${s.chapter} — ${s.title} (${s.route}): ${s.summary}`,
+      (s) => `- Chapter ${s.chapter} — ${s.title} (${s.route}): ${s.summary}`,
     ),
     "",
     "## Frequently Asked Questions",
@@ -233,7 +369,6 @@ try {
       description: LANDING_DESCRIPTION,
       publisher: { "@type": "Organization", name: "Kanbrix" },
     });
-    // Rewrite relative og:image / twitter:image in home HTML to absolute canonical URLs
     home = home
       .replace(
         /<meta property="og:image" content="[^"]*"\s*\/?>/i,
@@ -254,11 +389,13 @@ try {
         loc: canonical.href,
         priority: "1.0",
         changefreq: "weekly",
-        images: USER_GUIDE_SECTIONS.map((s) => ({
-          loc: new URL(`guide/${s.image}`, canonical).href,
-          title: `Kanbrix — ${s.title}`,
-          caption: s.alt,
-        })),
+        images: [
+          {
+            loc: primaryImage,
+            title: "Kanbrix — Open-Source Self-Hosted Jira, Service Desk & Software Forge",
+            caption: LANDING_DESCRIPTION,
+          },
+        ],
       },
     ];
 
@@ -267,6 +404,95 @@ try {
         new URL("../../../docs/screenshots/kanban-board.png", import.meta.url),
         "dist/kanban-board.png",
       );
+
+      // 1. Standalone static /user-guide/ page with all 16 visual chapters
+      const userGuideUrl = new URL("user-guide/", canonical).href;
+      const userGuideTitle =
+        "Full Kanbrix User Guide (16 Chapters with Live Screenshots)";
+      const userGuideDesc =
+        "Complete visual walkthrough of every Kanbrix module: Dashboard, Projects, Kanban Boards, Issue Details, Backlog & Sprints, Native Git & PRs, Actions CI/CD, Docs, Service Desk, Customer Portal, Assets & CMDB, Package Registry, Portfolio & Whiteboard, Settings, AI Bot Governance, and SCIM 2.0.";
+      const userGuideMarkup = renderToStaticMarkup(
+        createElement(
+          "div",
+          { className: "launch" },
+          renderStaticHeader(base),
+          createElement(
+            "main",
+            null,
+            createElement(
+              "nav",
+              {
+                "aria-label": "Breadcrumb",
+                className:
+                  "pt-6 flex flex-wrap items-center gap-2 text-sm text-muted-foreground",
+              },
+              createElement(
+                "a",
+                { href: base, className: "underline hover:text-foreground" },
+                "Kanbrix Home",
+              ),
+              createElement("span", { "aria-hidden": "true" }, "/"),
+              createElement("span", null, "Full User Guide"),
+            ),
+            createElement(LandingUserGuide),
+            renderStaticCta(base),
+          ),
+          renderStaticFooter(base, pkg.version),
+        ),
+      );
+      const userGuideBreadcrumbLd = serializeLd({
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Kanbrix", item: canonical.href },
+          {
+            "@type": "ListItem",
+            position: 2,
+            name: "Full User Guide",
+            item: userGuideUrl,
+          },
+        ],
+      });
+      const userGuideHowToLd = serializeLd(buildHowTo(new URL("user-guide/", canonical)));
+      const userGuideHtml = shell
+        .replace(/<script type="module"[^>]*><\/script>/g, "")
+        .replace(/<link rel="modulepreload"[^>]*>/g, "")
+        .replace('<div id="root"></div>', () => userGuideMarkup)
+        .replace(/<title>[^<]*<\/title>/, `<title>${userGuideTitle} | Kanbrix</title>`)
+        .replace(
+          /(<meta (?:name|property)="(?:og:title|twitter:title)" content=")[^"]*"/g,
+          `$1${userGuideTitle} | Kanbrix"`,
+        )
+        .replace(
+          /(<meta (?:name|property)="(?:description|og:description|twitter:description)" content=")[^"]*"/g,
+          `$1${userGuideDesc}"`,
+        )
+        .replace(
+          /<meta property="og:image" content="[^"]*"\s*\/?>/i,
+          `<meta property="og:image" content="${primaryImage}" />`,
+        )
+        .replace(
+          /<meta name="twitter:image" content="[^"]*"\s*\/?>/i,
+          `<meta name="twitter:image" content="${primaryImage}" />`,
+        )
+        .replace(
+          "</head>",
+          `<link rel="canonical" href="${userGuideUrl}">\n<meta property="og:url" content="${userGuideUrl}">\n<script type="application/ld+json">${userGuideBreadcrumbLd}</script>\n<script type="application/ld+json">${userGuideHowToLd}</script>\n</head>`,
+        );
+      await mkdir("dist/user-guide", { recursive: true });
+      await writeFile("dist/user-guide/index.html", userGuideHtml);
+      sitemapEntries.push({
+        loc: userGuideUrl,
+        priority: "0.95",
+        changefreq: "weekly",
+        images: USER_GUIDE_SECTIONS.map((s) => ({
+          loc: new URL(`guide/${s.image}`, canonical).href,
+          title: `Kanbrix — ${s.title}`,
+          caption: s.alt,
+        })),
+      });
+
+      // 2. 13 static markdown SEO guides
       const guideLinks = {
         "DEPLOYMENT.md": "../install/",
         "MANUAL-INSTALL.md": "../manual-install/",
@@ -291,16 +517,17 @@ try {
           description:
             "Side-by-side comparison of Kanbrix against Jira Cloud, Jira Service Management, Linear, Plane, and Forgejo for self-hosted engineering teams.",
           priority: "0.95",
-          image: "guide/03-kanban.png",
+          image: "guide/03-kanban.webp",
         },
         {
           path: "service-desk",
           file: "SERVICE-DESK.md",
-          title: "Open-Source Self-Hosted Jira Service Management Alternative (ITSM & CMDB)",
+          title:
+            "Open-Source Self-Hosted Jira Service Management Alternative (ITSM & CMDB)",
           description:
             "Self-host ITIL Service Desk, Branded Customer Help Center, business-hours SLAs, CAB approvals, deployment gates, alerts, Statuspage, and Assets/CMDB with Kanbrix.",
           priority: "0.95",
-          image: "guide/09-service-desk.png",
+          image: "guide/09-service-desk.webp",
         },
         {
           path: "install",
@@ -309,7 +536,7 @@ try {
           description:
             "Install Kanbrix with Docker Compose, prebuilt multi-arch GHCR images, Caddy HTTPS, or Kubernetes Helm in minutes on 1 vCPU / 1 GB RAM.",
           priority: "0.9",
-          image: "guide/02-projects.png",
+          image: "guide/02-projects.webp",
         },
         {
           path: "manual-install",
@@ -318,7 +545,7 @@ try {
           description:
             "Run Kanbrix natively as a single Rust binary with PostgreSQL and systemd on Arch Linux, Debian, or Ubuntu without Docker.",
           priority: "0.8",
-          image: "guide/01-dashboard.png",
+          image: "guide/01-dashboard.webp",
         },
         {
           path: "import-from-jira",
@@ -327,7 +554,7 @@ try {
           description:
             "Preview external tickets, map workflow statuses, and migrate projects from Jira, GitHub, Linear, or Forgejo into Kanbrix with zero lock-in.",
           priority: "0.85",
-          image: "guide/15-integrations-ai.png",
+          image: "guide/15-integrations-ai.webp",
         },
         {
           path: "mcp",
@@ -336,7 +563,7 @@ try {
           description:
             "Use Kanbrix's built-in Model Context Protocol (MCP) server over local stdio or remote HTTPS OAuth 2.1.",
           priority: "0.85",
-          image: "guide/15-integrations-ai.png",
+          image: "guide/15-integrations-ai.webp",
         },
         {
           path: "mcp-oauth",
@@ -345,7 +572,7 @@ try {
           description:
             "Deploy Kanbrix's remote HTTPS MCP endpoint with OAuth 2.1 PKCE authentication for cloud AI coding assistants.",
           priority: "0.75",
-          image: "guide/15-integrations-ai.png",
+          image: "guide/15-integrations-ai.webp",
         },
         {
           path: "keycloak-sso",
@@ -354,7 +581,7 @@ try {
           description:
             "Run Kanbrix with Keycloak OIDC single sign-on, Single Logout, SCIM 2.0 user provisioning, and automatic workspace role synchronization.",
           priority: "0.8",
-          image: "guide/16-members.png",
+          image: "guide/16-members.webp",
         },
         {
           path: "oauth-github-gitlab",
@@ -363,7 +590,7 @@ try {
           description:
             "Enable social OAuth sign-in with GitHub and GitLab accounts on your self-hosted Kanbrix instance.",
           priority: "0.7",
-          image: "guide/14-settings-automations.png",
+          image: "guide/14-settings-automations.webp",
         },
         {
           path: "mariadb",
@@ -372,7 +599,7 @@ try {
           description:
             "Deploy Kanbrix on existing MariaDB 10.11+ infrastructure using the built-in Rust PostgreSQL-to-MariaDB compatibility bridge.",
           priority: "0.8",
-          image: "guide/14-settings-automations.png",
+          image: "guide/14-settings-automations.webp",
         },
         {
           path: "wasm",
@@ -381,7 +608,7 @@ try {
           description:
             "Run Kanbrix with an ultra-lightweight pure Rust WebAssembly (WASM) UI alongside the React + Vite frontend.",
           priority: "0.75",
-          image: "guide/03-kanban.png",
+          image: "guide/03-kanban.webp",
         },
         {
           path: "caching",
@@ -390,7 +617,7 @@ try {
           description:
             "How Kanbrix achieves sub-millisecond reads with a built-in Rust L1 HashMap cache and optional Redis L2 horizontal scaling.",
           priority: "0.7",
-          image: "guide/01-dashboard.png",
+          image: "guide/01-dashboard.webp",
         },
         {
           path: "architecture",
@@ -399,7 +626,7 @@ try {
           description:
             "Technical overview of Kanbrix's modular Rust monolith, PostgreSQL schema, Redis cache, Git Smart HTTP, Actions runners, and WebSocket sync.",
           priority: "0.75",
-          image: "guide/08-docs.png",
+          image: "guide/08-docs.webp",
         },
       ];
 
@@ -417,78 +644,85 @@ try {
           .slice(0, 6);
         const content = renderToStaticMarkup(
           createElement(
-            "main",
-            {
-              className: "mx-auto max-w-3xl px-5 py-10",
-            },
+            "div",
+            { className: "launch" },
+            renderStaticHeader(base),
             createElement(
-              "nav",
+              "main",
               {
-                "aria-label": "Breadcrumb",
-                className:
-                  "mb-8 flex flex-wrap items-center gap-2 text-sm text-muted-foreground",
+                className: "mx-auto max-w-4xl px-5 py-10",
               },
               createElement(
-                "a",
-                { href: base, className: "underline hover:text-foreground" },
-                "Kanbrix Home",
-              ),
-              createElement("span", { "aria-hidden": "true" }, "/"),
-              createElement("span", null, guide.title),
-            ),
-            createElement(
-              "article",
-              { className: "prose max-w-none dark:prose-invert" },
-              createElement(
-                ReactMarkdown,
+                "nav",
                 {
-                  urlTransform: (u) => guideLinks[u] ?? defaultUrlTransform(u),
+                  "aria-label": "Breadcrumb",
+                  className:
+                    "mb-8 flex flex-wrap items-center gap-2 text-sm text-muted-foreground",
                 },
-                markdown,
-              ),
-            ),
-            createElement(
-              "aside",
-              {
-                "aria-label": "Related Kanbrix guides",
-                className: "mt-12 border-t border-border pt-8",
-              },
-              createElement(
-                "h2",
-                { className: "mb-4 text-lg font-semibold text-foreground" },
-                "Explore more Kanbrix guides",
-              ),
-              createElement(
-                "ul",
-                { className: "grid gap-2 sm:grid-cols-2 text-sm" },
                 createElement(
-                  "li",
-                  null,
-                  createElement(
-                    "a",
-                    {
-                      href: `${base}#user-guide`,
-                      className: "text-primary underline hover:opacity-80",
-                    },
-                    "Full 16-Chapter Visual User Guide",
-                  ),
+                  "a",
+                  { href: base, className: "underline hover:text-foreground" },
+                  "Kanbrix Home",
                 ),
-                ...related.map((other) =>
+                createElement("span", { "aria-hidden": "true" }, "/"),
+                createElement("span", null, guide.title),
+              ),
+              createElement(
+                "article",
+                { className: "prose max-w-none dark:prose-invert" },
+                createElement(
+                  ReactMarkdown,
+                  {
+                    urlTransform: (u) => guideLinks[u] ?? defaultUrlTransform(u),
+                  },
+                  markdown,
+                ),
+              ),
+              renderStaticCta(base),
+              createElement(
+                "aside",
+                {
+                  "aria-label": "Related Kanbrix guides",
+                  className: "mt-10 border-t border-border pt-8",
+                },
+                createElement(
+                  "h2",
+                  { className: "mb-4 text-lg font-semibold text-foreground" },
+                  "Explore more Kanbrix guides",
+                ),
+                createElement(
+                  "ul",
+                  { className: "grid gap-2 sm:grid-cols-2 text-sm" },
                   createElement(
                     "li",
-                    { key: other.path },
+                    null,
                     createElement(
                       "a",
                       {
-                        href: `../${other.path}/`,
+                        href: `${base}user-guide/`,
                         className: "text-primary underline hover:opacity-80",
                       },
-                      other.title,
+                      "Full 16-Chapter Visual User Guide",
+                    ),
+                  ),
+                  ...related.map((other) =>
+                    createElement(
+                      "li",
+                      { key: other.path },
+                      createElement(
+                        "a",
+                        {
+                          href: `../${other.path}/`,
+                          className: "text-primary underline hover:opacity-80",
+                        },
+                        other.title,
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
+            renderStaticFooter(base, pkg.version),
           ),
         );
         const breadcrumbLd = serializeLd({
@@ -534,11 +768,11 @@ try {
           )
           .replace(
             /<meta property="og:image" content="[^"]*"\s*\/?>/i,
-            `<meta property="og:image" content="${guideImg}" />`,
+            `<meta property="og:image" content="${primaryImage}" />`,
           )
           .replace(
             /<meta name="twitter:image" content="[^"]*"\s*\/?>/i,
-            `<meta name="twitter:image" content="${guideImg}" />`,
+            `<meta name="twitter:image" content="${primaryImage}" />`,
           )
           .replace(
             "</head>",

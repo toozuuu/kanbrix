@@ -12,7 +12,7 @@
 
 Run Kanban & Scrum boards, a full ITIL Service Desk & branded Customer Portal, Assets/CMDB, shareable docs, native Git hosting, AI-reviewed pull requests, self-hosted CI/CD runners, an OCI/npm/Cargo registry, Keycloak SSO, SCIM 2.0, and an MCP server on a $4/mo VPS or Kubernetes—with **zero per-seat fees** and **no enterprise paywall** under AGPL-3.0.
 
-[Live Demo](https://toozuuu.github.io/kanbrix/#demo) · [15s Quick Start](#quick-start) · [Manual Install (No Docker)](docs/MANUAL-INSTALL.md) · [WASM UI (Zero npm)](docs/WASM-FRONTEND.md) · [MariaDB Bridge](docs/MARIADB.md) · [Caching](docs/CACHING.md) · [Compare vs Jira & Linear](docs/COMPARE.md) · [Import from Jira](docs/IMPORT-FROM-JIRA.md) · [MCP for AI Agents](docs/MCP.md) · [Roadmap](docs/ROADMAP.md)
+[Live Demo](https://toozuuu.github.io/kanbrix/#demo) · [Visual User Guide](https://toozuuu.github.io/kanbrix/user-guide/) · [Service Desk & ITSM](docs/SERVICE-DESK.md) · [15s Quick Start](#quick-start) · [Manual Install (No Docker)](docs/MANUAL-INSTALL.md) · [WASM UI (Zero npm)](docs/WASM-FRONTEND.md) · [MariaDB Bridge](docs/MARIADB.md) · [Caching](docs/CACHING.md) · [Compare vs Jira & Linear](docs/COMPARE.md) · [Import from Jira](docs/IMPORT-FROM-JIRA.md) · [MCP for AI Agents](docs/MCP.md) · [Roadmap](docs/ROADMAP.md)
 
 </div>
 

@@ -170,7 +170,7 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
     canonicalPath: "/",
     robots: "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1",
     ogType: "website",
-    ogImage: `${import.meta.env.BASE_URL}guide/03-kanban.png`,
+    ogImage: `${import.meta.env.BASE_URL}og-card.png`,
   });
   const [positions, setPositions] = useState(initial);
   const [list, setList] = useState(false);
@@ -545,6 +545,7 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
             </a>
             {marketingOnly && (
               <>
+                <a href={`${import.meta.env.BASE_URL}user-guide/`}>Visual User Guide</a>
                 <a href={`${import.meta.env.BASE_URL}compare/`}>Kanbrix vs Jira &amp; Linear</a>
                 <a href={`${import.meta.env.BASE_URL}service-desk/`}>Service Desk &amp; ITSM</a>
                 <a href={`${import.meta.env.BASE_URL}install/`}>Install with Docker</a>
