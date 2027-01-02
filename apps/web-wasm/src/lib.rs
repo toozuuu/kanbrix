@@ -787,7 +787,7 @@ mod tests {
             &mut state,
             "system_status",
             200,
-            r#"{"status":"operational","api_version":"1.4.0","environment":"production","uptime_seconds":3600,"storage_backend":"local","realtime_subscribers":2,"database":{"status":"connected","backend":"mariadb-bridge","latency_ms":2,"pool_size":5,"idle_connections":4},"cache":{"status":"connected","backend":"memory","memory_entries":24,"file_entries":3,"hits":99,"misses":4,"estimated_memory_bytes":4096}}"#,
+            r#"{"status":"operational","api_version":"1.5.0","environment":"production","uptime_seconds":3600,"storage_backend":"local","realtime_subscribers":2,"database":{"status":"connected","backend":"mariadb-bridge","latency_ms":2,"pool_size":5,"idle_connections":4},"cache":{"status":"connected","backend":"memory","memory_entries":24,"file_entries":3,"hits":99,"misses":4,"estimated_memory_bytes":4096}}"#,
         ))
         .unwrap();
         let sys_html = sys_frame.get_str("html").unwrap();

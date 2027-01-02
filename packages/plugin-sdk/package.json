@@ -1,7 +1,27 @@
 {
   "name": "@kanbrix/plugin-sdk",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.5.0",
+  "description": "Dependency-free ESM SDK for declarative Kanbrix local extensions.",
+  "license": "AGPL-3.0-only",
+  "author": {
+    "name": "Sachin Dilshan",
+    "email": "sachindilshan040@gmail.com",
+    "url": "https://sachindilshan.com"
+  },
+  "homepage": "https://toozuuu.github.io/kanbrix",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/toozuuu/kanbrix.git",
+    "directory": "packages/plugin-sdk"
+  },
+  "bugs": {
+    "url": "https://github.com/toozuuu/kanbrix/issues"
+  },
+  "funding": {
+    "type": "buymeacoffee",
+    "url": "https://buymeacoffee.com/toozuuu"
+  },
   "type": "module",
   "exports": { ".": { "types": "./index.d.ts", "import": "./index.js" } },
   "scripts": { "test": "node --test index.test.js" }

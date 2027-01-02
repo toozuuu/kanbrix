@@ -427,7 +427,7 @@ Standard `git clone`, `git fetch`, and `git push` work over HTTPS/HTTP using HTT
 
 ---
 
-## Service Desk, Customer Portal, ITIL & CMDB Assets
+## Service Desk, Customer Portal, ITIL & CMDB Assets (v1.5.0)
 
 ### Customer Organizations & Workspace Assets/CMDB
 - `GET/POST /api/v1/workspaces/{workspace_id}/customer-orgs` & `PATCH/DELETE .../customer-orgs/{org_id}` — Manages customer organizations (`name`, `domains`, `sla_tier`, `notes`) with automatic email-domain matching for inbound emails and portal users.
@@ -513,3 +513,16 @@ Automated comments carry an [Automation] prefix and use the latest rule publishe
 - New automation executions include a nullable sample of rule inputs visible to workspace administrators. Earlier rows have no sample. Event times describe execution, including delayed executions.
 - Specialist generation returns the source ticket identifier, its update timestamp, description availability and ordered public comment IDs. The source list describes the supplied context. A model citation still requires review. Direct specialist comment posting is rejected.
 - The extension catalog exposes the latest 100 successful actions. Each installed extension has a shared limit of 60 runs per minute per workspace. The API returns HTTP 429 above the limit.
+
+---
+
+## Agile, Workflow & Self-Hosting Power Features (v1.5.0)
+
+- **Manual Ticket Worklogs:** `GET/POST /api/v1/projects/{project_id}/issues/{issue_id}/worklogs` and `DELETE .../worklogs/{worklog_id}` — Logs manual minutes and notes alongside live timers.
+- **Sprint Commitment & Scope-Change Report:** `GET /api/v1/projects/{project_id}/sprints/{sprint_id}/scope-report` — Returns initial committed scope, mid-sprint additions/removals, completion percentage, and scope creep metrics.
+- **Cross-Project Unified Board:** `GET /api/v1/workspaces/{workspace_id}/portfolio/board` — Aggregates active issues across workspace projects (respecting private-project membership) into a unified category board.
+- **Workflow Transition Validators & Post-Functions:** `GET/POST /api/v1/projects/{project_id}/workflow/validators` and `DELETE .../validators/{validator_id}` — Enforces server-side transition rules (`require_assignee`, `require_resolution`, `require_description`, `require_comment`, `post_set_resolution`).
+- **Saved Filter Digest Subscriptions:** `GET/POST /api/v1/projects/{project_id}/filter-subscriptions` and `DELETE .../filter-subscriptions/{subscription_id}` — Schedules recurring saved-filter digest notifications.
+- **Server-Side JQL History & Sorting:** `GET /api/v1/projects/{project_id}/issues?jql=...` — Supports `status WAS "..."`, `status CHANGED`, `priority CHANGED`, and `ORDER BY` clauses.
+- **Workspace Backup & SHA-256 Integrity Verifier:** `POST /api/v1/workspaces/{workspace_id}/backups/export` and `POST /api/v1/workspaces/{workspace_id}/backups/verify` — Generates signed workspace JSON snapshots and validates SHA-256 checksums.
+- **PWA Web Push Subscriptions:** `GET/POST/DELETE /api/v1/push/subscriptions` — Registers and manages browser push notification endpoints.

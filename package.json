@@ -1,0 +1,24 @@
+{
+  "name": "kanbrix",
+  "version": "1.5.0",
+  "private": true,
+  "description": "Self-hosted project management, service desk, Git hosting, CI/CD, and package registry.",
+  "license": "AGPL-3.0-only",
+  "author": {
+    "name": "Sachin Dilshan",
+    "email": "sachindilshan040@gmail.com",
+    "url": "https://sachindilshan.com"
+  },
+  "homepage": "https://toozuuu.github.io/kanbrix",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/toozuuu/kanbrix.git"
+  },
+  "bugs": {
+    "url": "https://github.com/toozuuu/kanbrix/issues"
+  },
+  "funding": {
+    "type": "buymeacoffee",
+    "url": "https://buymeacoffee.com/toozuuu"
+  }
+}

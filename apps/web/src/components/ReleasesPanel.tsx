@@ -146,7 +146,7 @@ export function ReleasesPanel({ projectId, onFilterByRelease }: ReleasesPanelPro
           <div className="grid gap-3 sm:grid-cols-2">
             <Input
               label="Release name"
-              placeholder="e.g. v1.4.0"
+              placeholder="e.g. v1.5.0"
               value={name}
               onChange={(e) => setName(e.target.value)}
               required

@@ -1,7 +1,27 @@
 {
   "name": "kanbrix-mcp-server",
-  "version": "1.4.0",
+  "version": "1.5.0",
+  "description": "Model Context Protocol (MCP) server for Kanbrix supporting local stdio and remote HTTPS OAuth 2.1.",
   "private": true,
+  "license": "AGPL-3.0-only",
+  "author": {
+    "name": "Sachin Dilshan",
+    "email": "sachindilshan040@gmail.com",
+    "url": "https://sachindilshan.com"
+  },
+  "homepage": "https://toozuuu.github.io/kanbrix",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/toozuuu/kanbrix.git",
+    "directory": "apps/mcp"
+  },
+  "bugs": {
+    "url": "https://github.com/toozuuu/kanbrix/issues"
+  },
+  "funding": {
+    "type": "buymeacoffee",
+    "url": "https://buymeacoffee.com/toozuuu"
+  },
   "type": "module",
   "engines": {
     "node": ">=24"

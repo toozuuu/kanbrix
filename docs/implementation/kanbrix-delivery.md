@@ -1,12 +1,12 @@
 # Kanbrix Master Delivery Tracker
 
-Persistent progress checklist for the 6-phase Kanbrix delivery roadmap (`v1.5`–`v2.0` planning labels; current package version `1.4.0`).
+Persistent progress checklist for the 6-phase Kanbrix delivery roadmap (shipped in `v1.5.0`; planning labels `v1.5`–`v2.0`).
 
 ## Baseline & Environment
 
-- **Branch**: `feat/jsm-service-management` (uncommitted working tree preserved; no commits or pushes made)
+- **Branch**: `develop` (promoted from `feat/jsm-service-management` via PR #99; package version `1.5.0`)
 - **Verification Environment**:
-  - Isolated PostgreSQL test container (`kanbrix-test-postgres`, `kanbrix_test` database, 72 migrations applied)
+  - Isolated PostgreSQL test container (`kanbrix-test-postgres`, `kanbrix_test` database, 73 migrations applied)
   - Rust `1.94.0-alpine` test image (`kanbrix-rust-tester:1.94`) with `cargo fmt`, `cargo clippy`, and `cargo test --locked`
   - Host Node.js 26 + npm for Web (`tsc`, Biome, Vitest, Vite production build), Plugin SDK tests, and MariaDB static schema verification
 
@@ -36,16 +36,16 @@ Persistent progress checklist for the 6-phase Kanbrix delivery roadmap (`v1.5`�
 ## Final Verification Summary (2027-01-02)
 
 - **Migrations & Schema Parity**:
-  - PostgreSQL applied all **72 migrations** cleanly in isolated `kanbrix_test`.
-  - `node scripts/generate-mariadb-schema.mjs --check && node scripts/test-mariadb-schema.mjs`: **PASS** — **145 tables across 72 migrations, 0 InnoDB/PG incompatibilities** (static parity verified; live MariaDB runtime migration remains separately validated).
+  - PostgreSQL applied all **73 migrations** cleanly.
+  - `node scripts/generate-mariadb-schema.mjs --check && node scripts/test-mariadb-schema.mjs`: **PASS** — **150 tables across 73 migrations, 0 InnoDB/PG incompatibilities** (static parity verified; live MariaDB runtime migration remains separately validated).
 - **Rust (`kanbrix-api`)**:
   - `cargo fmt --all -- --check`: **PASS**
   - `cargo clippy --locked --all-targets -- -D warnings`: **PASS (0 warnings, 0 errors)**
-  - Unit tests (`cargo test --locked --lib`): **242 / 242 passed**
+  - Unit tests (`cargo test --locked --lib`): **243 / 243 passed**
   - Integration tests (`cargo test --locked --test integration`): **218 / 218 passed** (including live DAG approval resumption, automatic offline tombstone triggers, and notification retry worker)
 - **Web (`apps/web`), MCP (`apps/mcp`) & Plugin SDK (`packages/plugin-sdk`)**:
   - `node --test packages/plugin-sdk/index.test.js`: **2 / 2 passed**
   - `apps/mcp` (`npm test`): **19 / 19 passed**
-  - `npm run lint` (`tsc --noEmit && biome lint src`): **280 files checked, 0 errors/warnings**
-  - `npm test` (Vitest): **488 / 488 passed** across 91 test files
+  - `npm run lint` (`tsc --noEmit && biome lint src`): **289 files checked, 0 errors/warnings**
+  - `npm test` (Vitest): **493 / 493 passed** across 93 test files
   - `npm run build` (`tsc && vite build && node scripts/render-home.mjs`): **PASS**

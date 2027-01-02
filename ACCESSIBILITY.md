@@ -26,7 +26,8 @@ We aim to conform to **WCAG 2.2 Level AA** across the Kanbrix web application (`
 
 ## Testing Practices
 
-- **Static a11y linting (v1.4.0):** `npm run lint` runs Biome accessibility (`a11y`) rules across the entire frontend with zero errors and zero warnings.
+- **Static a11y linting (v1.5.0):** `npm run lint` runs Biome accessibility (`a11y`) rules across the entire frontend with zero errors and zero warnings.
+- **Internationalization & RTL (v1.5.0):** Ships 7 built-in language packs (`en`, `es`, `fr`, `de`, `ja`, `ar` RTL, `si`) and browser-translation DOM guards (`translate="yes"` with `notranslate` protection for code, keys, and diagrams).
 - **Component tests:** Frontend tests in `apps/web` prioritize accessible Testing Library queries (`getByRole`, `getByLabelText`) to catch missing labels and broken semantics.
 - **Browser tests:** End-to-end Playwright checks in `scripts/` interact with the UI through ARIA roles and accessible names.
 

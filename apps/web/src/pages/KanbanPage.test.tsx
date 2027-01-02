@@ -317,7 +317,7 @@ describe("KanbanPage column editing permissions", () => {
     const createReleaseSpy = vi.spyOn(api.releases, "create").mockResolvedValue({
       id: "rel-1",
       project_id: "proj-1",
-      name: "v1.4.0",
+      name: "v1.5.0",
       status: "unreleased",
       total_issues: 0,
       completed_issues: 0,
@@ -328,7 +328,7 @@ describe("KanbanPage column editing permissions", () => {
     const updateReleaseSpy = vi.spyOn(api.releases, "update").mockResolvedValue({
       id: "rel-1",
       project_id: "proj-1",
-      name: "v1.4.0",
+      name: "v1.5.0",
       status: "released",
       total_issues: 1,
       completed_issues: 1,
@@ -342,14 +342,14 @@ describe("KanbanPage column editing permissions", () => {
     fireEvent.click(releaseBtn);
 
     fireEvent.change(screen.getByLabelText("Version name"), {
-      target: { value: "v1.4.0" },
+      target: { value: "v1.5.0" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Release version" }));
 
     await waitFor(() => {
       expect(createReleaseSpy).toHaveBeenCalledWith(
         "proj-1",
-        expect.objectContaining({ name: "v1.4.0" }),
+        expect.objectContaining({ name: "v1.5.0" }),
       );
       expect(bulkUpdateSpy).toHaveBeenCalledWith("proj-1", {
         issue_ids: ["iss-1"],
