@@ -346,7 +346,7 @@ impl AppState {
         let cache = val.get("cache")?;
         Some(SystemStatus {
             status: val.get_str("status").unwrap_or("unknown").to_string(),
-            api_version: val.get_str("api_version").unwrap_or("1.4.0").to_string(),
+            api_version: val.get_str("api_version").unwrap_or("1.5.0").to_string(),
             environment: val.get_str("environment").unwrap_or("production").to_string(),
             uptime_seconds: val.get_u64("uptime_seconds").unwrap_or(0),
             storage_backend: val.get_str("storage_backend").unwrap_or("local").to_string(),

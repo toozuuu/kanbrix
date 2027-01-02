@@ -1,7 +1,27 @@
 {
   "name": "kanbrix-web",
   "private": true,
-  "version": "1.4.0",
+  "version": "1.5.0",
+  "description": "Self-hosted Kanbrix React & TypeScript web client for Kanban/Scrum boards, ITIL Service Desk, CMDB, Docs, Git, CI/CD, and Package Registry.",
+  "license": "AGPL-3.0-only",
+  "author": {
+    "name": "Sachin Dilshan",
+    "email": "sachindilshan040@gmail.com",
+    "url": "https://sachindilshan.com"
+  },
+  "homepage": "https://toozuuu.github.io/kanbrix",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/toozuuu/kanbrix.git",
+    "directory": "apps/web"
+  },
+  "bugs": {
+    "url": "https://github.com/toozuuu/kanbrix/issues"
+  },
+  "funding": {
+    "type": "buymeacoffee",
+    "url": "https://buymeacoffee.com/toozuuu"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

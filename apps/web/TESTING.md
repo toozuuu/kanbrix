@@ -20,7 +20,7 @@ npm run test:ui
 # Run tests with coverage
 npm run test:coverage
 
-# Type-check and run Biome zero-warning lint (v1.4.0 enforces 0 errors, 0 warnings)
+# Type-check and run Biome zero-warning lint (v1.5.0 enforces 0 errors, 0 warnings)
 npm run lint
 ```
 

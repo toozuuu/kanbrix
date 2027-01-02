@@ -4,7 +4,7 @@ Comparing self-hosted open-source issue tracking and project management tools fo
 
 ## Side-by-Side Feature & Cost Comparison
 
-| Feature | Kanbrix (v1.4.0) | Jira Cloud | Linear | Plane (CE) | Forgejo |
+| Feature | Kanbrix (v1.5.0) | Jira Cloud | Linear | Plane (CE) | Forgejo |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | **License** | **GNU AGPL-3.0** | Proprietary | Proprietary | AGPL-3.0 | GPL-3.0 |
 | **Per-seat pricing** | **$0 (Self-hosted)** | \$8–\$17+/user/mo | \$8–\$14+/user/mo | Paid tiers | \$0 (Self-hosted) |

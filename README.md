@@ -61,11 +61,11 @@ docker compose up --build --wait
 | API readiness & Prometheus metrics | http://localhost:8080/ready · http://localhost:8080/metrics |
 | Swagger UI | http://localhost:8080/swagger-ui |
 
-## Why Kanbrix v1.4.0?
+## Why Kanbrix v1.5.0?
 
 Everything—including **Keycloak SSO, SCIM 2.0, Private Projects, AI Bot, and MCP**—ships in the AGPL-3.0 open-source build with no feature paywalls.
 
-| Capability | Kanbrix v1.4.0 | Jira Cloud | Linear | Plane (CE) | Forgejo |
+| Capability | Kanbrix v1.5.0 | Jira Cloud | Linear | Plane (CE) | Forgejo |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | Self-hosted single Docker Compose & Helm | Yes | No | No | Yes | Yes |
 | Lightweight Rust + React stack | Yes | — | — | Python/Next | Go |
@@ -84,7 +84,7 @@ Everything—including **Keycloak SSO, SCIM 2.0, Private Projects, AI Bot, and M
 
 ## Features
 
-- **Boards, sprints & roadmaps** — Multi-board projects, Workspace Portfolio dashboard, drag-and-drop Kanban with live SLA countdown badges, inline quick-edit List, Timeline, Calendar, Summary, Milestones & SHA-256 release assets, AI-drafted release notes, public customer Roadmap & feature voting (`/roadmap/:slug`), recurring issues, JQL-style filters (`OR`, lists, `points:>=5`), and CSV/JSON export
+- **Boards, sprints & roadmaps** — Multi-board projects, Workspace Portfolio & Cross-Project Unified Board, drag-and-drop Kanban with live SLA countdown badges, Manual Ticket Worklogs, Sprint Commitment & Scope-Change Reports, inline quick-edit List, Timeline, Calendar, Summary, Milestones & SHA-256 release assets, AI-drafted release notes, public customer Roadmap & feature voting (`/roadmap/:slug`), recurring issues, Workflow Transition Validators & Post-Functions, JQL history & `ORDER BY` queries (`WAS`, `CHANGED`, `ORDER BY`, `OR`, lists, `points:>=5`), Saved Filter Digest Subscriptions, Workspace Backup & SHA-256 Verifier, PWA Web Push, 7 native language packs (with RTL & browser-translation safety), and CSV/JSON export
 - **Service Desk, Customer Portal, ITIL & CMDB Assets (`/service-desk`, `/assets`)** — Branded Help Center (`/portal/:slug`) with customer accounts, dynamic conditional request forms, 100 MiB attachments (including clipboard screenshot paste), inline request/reply editing (automatically locked once assigned to a developer or in progress), Customer Organizations with domain auto-linking, internal notes & two-way email threading, Queues (round-robin & least-loaded auto-assignment), Canned Responses, Business-Hours SLA calendars with pause/resume, 1–5 star CSAT surveys (`/csat/:token`), KB deflection & Virtual Assistant, Multi-approver workflow gates, Change Calendar with freeze/maintenance windows & CI/CD deployment gates, Alert ingestion/dedup (Prometheus/Grafana/Datadog/CloudWatch), On-Call rotation schedules, Public Statuspage (`/status/:slug`), Problem Management with one-click linked incident resolution, and Workspace Assets/CMDB dependency graphs
 - **Native Git hosting & Code Browser (`/code`)** — Bare Git repos via Smart HTTP v1 (`git clone`/`push`/`pull` with PATs), branch/tag switcher, line-numbered code viewer, `README.md` preview, commit log with `Verified` signature badges and diffs, `.tar.gz` archives, Branch Protection Rules, and OpenSSH public key management
 - **Pull Requests & AI Code Review** — Unified diffs, resolvable inline line comments, Merge / Squash / Rebase strategies, auto-closing `Closes KEY-123`, branch protection checks, and one-click **Review with AI Bot**

@@ -15,7 +15,7 @@ import { ReleaseWorkflow } from "./ReleaseWorkflow";
 import { LandingUserGuide } from "./LandingUserGuide";
 import "./landing.css";
 
-const stableVersion = "1.4.0";
+const stableVersion = "1.5.0";
 const dockerQuickstart = `git clone https://github.com/toozuuu/kanbrix.git\ncd kanbrix\ndocker compose -f docker-compose.yml -f docker-compose.prebuilt.yml up -d --no-build --pull always --wait`;
 
 export const LANDING_DESCRIPTION =
@@ -115,7 +115,7 @@ export const LANDING_FAQS = [
   {
     question: "How does Kanbrix compare to Jira Cloud, Linear, Plane, and Forgejo?",
     answer:
-      "Unlike Jira Cloud or Linear, Kanbrix runs on your own hardware in a single Rust binary + PostgreSQL (or MariaDB via bridge) with no per-seat billing. In v1.4.0, Kanbrix combines full Jira-style project management (multi-board Kanban/Scrum, Docs, SLA countdowns, Public Roadmaps) with a complete self-hosted forge: native Git hosting, Pull Requests with AI code review, self-hosted CI/CD Actions, an OCI/npm/Cargo package registry, ForgeFed federation, Keycloak SSO, SCIM 2.0, an OAuth 2.1 MCP server, a tiered native Rust in-memory + Redis cache, and an optional zero-npm Rust WebAssembly frontend.",
+      "Unlike Jira Cloud or Linear, Kanbrix runs on your own hardware in a single Rust binary + PostgreSQL (or MariaDB via bridge) with no per-seat billing. In v1.5.0, Kanbrix combines full Jira-style project management (multi-board Kanban/Scrum, Cross-Project Boards, Sprint Scope Reports, Manual Worklogs, Docs, Whiteboards, Public Roadmaps), a complete Jira Service Management / ITIL Service Desk & Assets/CMDB suite, and a self-hosted forge: native Git hosting, Pull Requests with AI code review, automatic CI/CD Actions with runner-enforced deployment gates, an OCI/npm/Cargo package registry, ForgeFed federation, Keycloak SSO, SCIM 2.0, an OAuth 2.1 MCP server, a tiered native Rust in-memory + Redis cache, and an optional zero-npm Rust WebAssembly frontend.",
   },
   {
     question: "Can external users view, comment on, or edit shared docs without an account?",
@@ -150,7 +150,7 @@ export const LANDING_FAQS = [
   {
     question: "Can I try every feature without manually setting up data?",
     answer:
-      "Yes. After signing in, click Load sample project to automatically seed a full v1.4.0 showcase project with 10 enriched issues, 3 sprints, boards, SLA policies, public roadmap, Mermaid docs, milestones, v1.3.0/v1.4.0 releases with a binary asset, a live Git repo with branches, v1.4.0 tag, and PR #1, CI runs, and OCI/npm/generic packages.",
+      "Yes. After signing in, click Load sample project to automatically seed a full v1.5.0 showcase project with 10 enriched issues, 3 sprints, boards, SLA policies, public roadmap, Mermaid docs, milestones, v1.4.0/v1.5.0 releases with a binary asset, a live Git repo with branches, v1.5.0 tag, and PR #1, CI runs, and OCI/npm/generic packages.",
   },
 ];
 

@@ -573,7 +573,7 @@ For operators running inside minimal jails, `systemd-nspawn`, LXC, or FreeBSD/Li
 
 ```sh
 cd /tmp/kanbrix-src
-git fetch --tags && git checkout v1.4.0
+git fetch --tags && git checkout v1.5.0
 cp -a .sqlx apps/api/.sqlx
 SQLX_OFFLINE=true SQLX_OFFLINE_DIR="$(pwd)/apps/api/.sqlx" \
   cargo build --locked --release -p kanbrix-api
