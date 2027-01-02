@@ -72,11 +72,12 @@
       if(!retained.some(x=>x.id===current.id))retained.push(current);
     }
     view.items=retained;
-    // Best-effort incremental docs & tombstones sync
+    // Best-effort incremental docs & tombstones sync (do not lock/wipe on 404)
     try{
       const qs=view.synced_at?"?since="+encodeURIComponent(view.synced_at):"";
-      const delta=await api("projects/"+view.project+"/offline-sync"+qs);
-      if(delta){
+      const res=await fetch("/api/v1/projects/"+view.project+"/offline-sync"+qs,{credentials:"same-origin",cache:"no-store"});
+      if(res.ok){
+        const delta=await res.json();
         const deletedIssues=new Set((delta.tombstones||[]).filter(t=>t.entity_type==="issue").map(t=>t.entity_id));
         if(deletedIssues.size)view.items=view.items.filter(i=>!deletedIssues.has(i.id));
         const deletedDocs=new Set((delta.tombstones||[]).filter(t=>t.entity_type==="doc").map(t=>t.entity_id));
