@@ -2,6 +2,7 @@ pub mod ai_bot;
 mod apps;
 pub mod automations;
 pub mod avatar;
+pub mod backups;
 pub mod configuration;
 pub mod dto;
 pub mod email;
@@ -203,6 +204,19 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/{workspace_id}/projects/{project}/renumber",
             get(renumber::preview).post(renumber::apply),
+        )
+        .route("/{workspace_id}/backups", get(backups::list_backups))
+        .route(
+            "/{workspace_id}/backups/export",
+            post(backups::export_backup),
+        )
+        .route(
+            "/{workspace_id}/backups/verify",
+            post(backups::verify_backup),
+        )
+        .route(
+            "/{workspace_id}/portfolio/board",
+            get(portfolio::get_cross_project_board),
         )
         .route(
             "/{workspace_id}/teams",

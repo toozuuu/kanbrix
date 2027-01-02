@@ -220,6 +220,8 @@ pub async fn start_sprint(
     if changed.rows_affected() == 0 {
         return Err(AppError::Conflict("Sprint already completed".into()));
     }
+    crate::domain::sprints::scope::record_sprint_commitment(&state.pool, sprint_id, auth_user.id)
+        .await?;
     Ok(StatusCode::OK)
 }
 

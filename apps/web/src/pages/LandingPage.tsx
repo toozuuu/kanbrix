@@ -286,7 +286,7 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
         <header className="launch-nav">
           <Link to="/" className="launch-brand">
             <img src={`${import.meta.env.BASE_URL}kanbrix.svg`} width="32" height="32" alt="Kanbrix logo" />
-            <span>Kanbrix</span>
+            <span translate="no" className="notranslate">Kanbrix</span>
           </Link>
           <nav aria-label="Site">
             <a href="#demo">Live board</a>
@@ -442,7 +442,7 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
                   <span>{copiedCmd ? "Copied" : "Copy"}</span>
                 </button>
               </div>
-              <pre><code>{dockerQuickstart}</code></pre>
+              <pre translate="no" className="notranslate"><code>{dockerQuickstart}</code></pre>
             </div>
           </div>
         </section>
@@ -533,7 +533,7 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
         <div className="launch-footer-inner">
           <div className="launch-footer-brand">
             <img src={`${import.meta.env.BASE_URL}kanbrix.svg`} width="24" height="24" alt="" />
-            <span>Kanbrix v{stableVersion}</span>
+            <span translate="no" className="notranslate">Kanbrix v{stableVersion}</span>
           </div>
           <div className="launch-footer-links">
             <a href="#user-guide">Full user guide</a>

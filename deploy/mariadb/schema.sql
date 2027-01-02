@@ -1,6 +1,6 @@
 -- ============================================================================
 -- Kanbrix Complete MariaDB 10.11+ / 11.x Compatibility Schema
--- Auto-generated from 72 PostgreSQL migrations in apps/api/migrations/
+-- Auto-generated from 73 PostgreSQL migrations in apps/api/migrations/
 -- Regenerate with: node scripts/generate-mariadb-schema.mjs
 -- ============================================================================
 
@@ -10,7 +10,7 @@ SET foreign_key_checks = 0;
 SET sql_mode = 'STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION,ANSI_QUOTES';
 
 -- SQLx migrations ledger (pre-populated so kanbrix-api via kanbrix-mariadb-bridge
--- recognizes all 72 schema revisions as applied).
+-- recognizes all 73 schema revisions as applied).
 CREATE TABLE IF NOT EXISTS _sqlx_migrations (
     version BIGINT PRIMARY KEY,
     description TEXT NOT NULL,
@@ -2633,6 +2633,93 @@ CREATE INDEX IF NOT EXISTS idx_customer_notifications_retry
 CREATE INDEX IF NOT EXISTS idx_exchange_deliveries_retry
     ON exchange_deliveries(status, next_retry_at);
 
+-- Migration: 20270117000000_roadmap_v16_power_features.sql
+ALTER TABLE issue_time_entries
+    ADD COLUMN IF NOT EXISTS note TEXT;
+
+CREATE TABLE IF NOT EXISTS sprint_scope_events (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    sprint_id CHAR(36) NOT NULL REFERENCES sprints(id) ON DELETE CASCADE,
+    issue_id CHAR(36) NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+    event_type VARCHAR(24) NOT NULL CHECK (event_type IN ('committed', 'added', 'removed', 'completed')),
+    story_points INTEGER,
+    actor_id CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    occurred_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS idx_sprint_scope_events_sprint
+    ON sprint_scope_events(sprint_id, occurred_at);
+
+CREATE INDEX IF NOT EXISTS idx_sprint_scope_events_issue
+    ON sprint_scope_events(issue_id);
+
+CREATE TABLE IF NOT EXISTS workflow_transition_rules (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    project_id CHAR(36) NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    from_status_id CHAR(36) REFERENCES issue_statuses(id) ON DELETE CASCADE,
+    to_status_id CHAR(36) NOT NULL REFERENCES issue_statuses(id) ON DELETE CASCADE,
+    require_assignee TINYINT(1) NOT NULL DEFAULT 0,
+    require_resolution TINYINT(1) NOT NULL DEFAULT 0,
+    require_description TINYINT(1) NOT NULL DEFAULT 0,
+    require_comment TINYINT(1) NOT NULL DEFAULT 0,
+    post_set_resolution VARCHAR(64),
+    post_add_label_id CHAR(36) REFERENCES labels(id) ON DELETE SET NULL,
+    enabled TINYINT(1) NOT NULL DEFAULT 1,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS idx_workflow_transition_rules_project
+    ON workflow_transition_rules(project_id, to_status_id);
+
+CREATE TABLE IF NOT EXISTS filter_subscriptions (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    project_id CHAR(36) NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    user_id CHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name VARCHAR(120) NOT NULL,
+    query TEXT NOT NULL DEFAULT (''),
+    cadence VARCHAR(16) NOT NULL DEFAULT 'daily' CHECK (cadence IN ('daily', 'weekly')),
+    enabled TINYINT(1) NOT NULL DEFAULT 1,
+    last_sent_at DATETIME(6),
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS idx_filter_subscriptions_project_user
+    ON filter_subscriptions(project_id, user_id);
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    user_id CHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    endpoint VARCHAR(512) NOT NULL,
+    p256dh VARCHAR(512) NOT NULL,
+    auth VARCHAR(256) NOT NULL,
+    user_agent TEXT,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    UNIQUE (user_id, endpoint)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user
+    ON push_subscriptions(user_id);
+
+CREATE TABLE IF NOT EXISTS workspace_backups (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    workspace_id CHAR(36) NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    created_by CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    item_count INTEGER NOT NULL DEFAULT 0,
+    size_bytes BIGINT NOT NULL DEFAULT 0,
+    sha256 VARCHAR(64) NOT NULL,
+    status VARCHAR(24) NOT NULL DEFAULT 'completed',
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS idx_workspace_backups_workspace
+    ON workspace_backups(workspace_id, created_at DESC);
+
 -- ============================================================================
 -- MariaDB Stored Functions (PostgreSQL compatibility equivalents)
 -- ============================================================================
@@ -2757,5 +2844,6 @@ INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, ex
 INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (20270114000000, 'phase5 whiteboard exchange offline', 1, UNHEX('36d01029d674cec7e915536b07c8087b71c45753c20c6e9ba1c690437d733b96436984e1592884cace4a19095d299fbf'), 0);
 INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (20270115000000, 'phase6 apps and extensions', 1, UNHEX('67c35ecc2988fe1767f641e2b6ad26b2ed3ddb6cfe6b36509414c6ec235e4793c69812f3340d6f3c9cef8632637dfc7b'), 0);
 INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (20270116000000, 'offline tombstones and retries', 1, UNHEX('61780263534d3e01f2c96e5e2d05dde1574e479029276c18f0400798d8591c92de170874a048ae1ac3478e86e4e62d63'), 0);
+INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (20270117000000, 'roadmap v16 power features', 1, UNHEX('ba1e83b1205ca69ab392e225939b458254a2edba939f9b7007a8e9438a4cca2703018d069a961ed73d2f13cc451a6bdc'), 0);
 
 SET foreign_key_checks = 1;

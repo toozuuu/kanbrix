@@ -11,6 +11,7 @@ pub mod releases;
 pub mod roadmap;
 pub mod sla;
 pub mod templates;
+pub mod validators;
 mod whiteboard;
 pub mod workflow;
 
@@ -81,6 +82,22 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/{project_id}/workflow",
             get(workflow::read).put(workflow::publish),
+        )
+        .route(
+            "/{project_id}/transition-rules",
+            get(validators::list_transition_rules).post(validators::create_transition_rule),
+        )
+        .route(
+            "/{project_id}/transition-rules/{rule_id}",
+            axum::routing::delete(validators::delete_transition_rule),
+        )
+        .route(
+            "/{project_id}/filter-subscriptions",
+            get(validators::list_filter_subscriptions).post(validators::create_filter_subscription),
+        )
+        .route(
+            "/{project_id}/filter-subscriptions/{sub_id}",
+            axum::routing::delete(validators::delete_filter_subscription),
         )
         .route(
             "/{project_id}/filters",

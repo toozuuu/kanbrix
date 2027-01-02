@@ -1,9 +1,10 @@
 use axum::{
     extract::{Path, State},
+    http::StatusCode,
     Json,
 };
-use chrono::{DateTime, Utc};
-use serde::Serialize;
+use chrono::{DateTime, Duration, Utc};
+use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
@@ -216,4 +217,123 @@ pub async fn stop(
     .execute(&state.pool)
     .await?;
     current(&state.pool, issue_id, user.id).await
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct WorklogEntry {
+    pub id: i64,
+    pub issue_id: Uuid,
+    pub user_id: Option<Uuid>,
+    pub user_name: String,
+    pub started_at: DateTime<Utc>,
+    pub stopped_at: Option<DateTime<Utc>>,
+    pub duration_seconds: i64,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ManualWorklogRequest {
+    pub minutes: i32,
+    pub note: Option<String>,
+    pub started_at: Option<DateTime<Utc>>,
+}
+
+pub async fn list_entries(
+    user: AuthenticatedUser,
+    State(state): State<AppState>,
+    Path(issue_id): Path<Uuid>,
+) -> Result<Json<Vec<WorklogEntry>>, AppError> {
+    require_access(&state.pool, issue_id, user.id, false).await?;
+    let rows = sqlx::query_as::<_, WorklogEntry>(
+        r#"
+        SELECT e.id,
+               e.issue_id,
+               e.user_id,
+               COALESCE(u.name, 'Unknown') AS user_name,
+               e.started_at,
+               e.stopped_at,
+               COALESCE(FLOOR(EXTRACT(EPOCH FROM (COALESCE(e.stopped_at, clock_timestamp()) - e.started_at))), 0)::bigint AS duration_seconds,
+               e.note
+        FROM issue_time_entries e
+        LEFT JOIN users u ON u.id = e.user_id
+        WHERE e.issue_id = $1
+        ORDER BY e.started_at DESC
+        LIMIT 100
+        "#,
+    )
+    .bind(issue_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(rows))
+}
+
+pub async fn log_manual(
+    user: AuthenticatedUser,
+    State(state): State<AppState>,
+    Path(issue_id): Path<Uuid>,
+    Json(payload): Json<ManualWorklogRequest>,
+) -> Result<(StatusCode, Json<TicketTime>), AppError> {
+    require_access(&state.pool, issue_id, user.id, true).await?;
+    if payload.minutes <= 0 || payload.minutes > 24 * 60 * 14 {
+        return Err(AppError::ValidationError(
+            "Minutes must be between 1 and 20160".into(),
+        ));
+    }
+    let end_at = payload
+        .started_at
+        .map(|s| s + Duration::minutes(i64::from(payload.minutes)))
+        .unwrap_or_else(Utc::now);
+    let start_at = payload
+        .started_at
+        .unwrap_or_else(|| end_at - Duration::minutes(i64::from(payload.minutes)));
+    let note = payload
+        .note
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.chars().take(500).collect::<String>());
+
+    sqlx::query(
+        "INSERT INTO issue_time_entries (issue_id, user_id, started_at, stopped_at, note)
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(issue_id)
+    .bind(user.id)
+    .bind(start_at)
+    .bind(end_at)
+    .bind(note)
+    .execute(&state.pool)
+    .await?;
+
+    Ok((
+        StatusCode::CREATED,
+        current(&state.pool, issue_id, user.id).await?,
+    ))
+}
+
+pub async fn delete_entry(
+    user: AuthenticatedUser,
+    State(state): State<AppState>,
+    Path((issue_id, entry_id)): Path<(Uuid, i64)>,
+) -> Result<StatusCode, AppError> {
+    require_access(&state.pool, issue_id, user.id, true).await?;
+    let res = sqlx::query(
+        "DELETE FROM issue_time_entries
+         WHERE id = $1 AND issue_id = $2
+           AND (user_id = $3 OR EXISTS (
+                SELECT 1 FROM issues i
+                JOIN projects p ON p.id = i.project_id
+                JOIN workspace_members wm ON wm.workspace_id = p.workspace_id
+                WHERE i.id = $2 AND wm.user_id = $3 AND wm.role IN ('Owner', 'Admin')
+           ))",
+    )
+    .bind(entry_id)
+    .bind(issue_id)
+    .bind(user.id)
+    .execute(&state.pool)
+    .await?;
+    if res.rows_affected() == 0 {
+        return Err(AppError::NotFound("Worklog entry not found".into()));
+    }
+    Ok(StatusCode::NO_CONTENT)
 }

@@ -1068,6 +1068,9 @@ pub async fn update_issue(
     struct IssueBeforeUpdate {
         workspace_id: Uuid,
         project_id: Uuid,
+        status_id: Uuid,
+        sprint_id: Option<Uuid>,
+        story_points: Option<i32>,
         kind: String,
         priority: String,
         custom_values: serde_json::Value,
@@ -1078,13 +1081,16 @@ pub async fn update_issue(
     let IssueBeforeUpdate {
         workspace_id: ws,
         project_id,
+        status_id: old_status_id,
+        sprint_id: old_sprint_id,
+        story_points: old_story_points,
         kind: old_kind,
         priority: old_priority,
         custom_values: old_values,
         title: old_title,
         description: old_description,
     } = sqlx::query_as(
-        "SELECT p.workspace_id, p.id AS project_id, i.type AS kind, i.priority, i.custom_values, i.title,
+        "SELECT p.workspace_id, p.id AS project_id, i.status_id, i.sprint_id, i.story_points, i.type AS kind, i.priority, i.custom_values, i.title,
                 CASE WHEN $2 THEN i.description END AS description
          FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.id = $1 FOR UPDATE OF i",
     )
@@ -1236,6 +1242,30 @@ pub async fn update_issue(
         .execute(&mut *tx)
         .await
         .map_err(AppError::DatabaseError)?;
+    }
+
+    if let Some(new_status_id) = payload.status_id {
+        crate::domain::projects::validators::enforce_and_apply_transition_rules(
+            &mut tx,
+            project_id,
+            issue_id,
+            old_status_id,
+            new_status_id,
+        )
+        .await?;
+    }
+
+    if let Some(new_sprint_opt) = payload.sprint_id {
+        let pts = payload.story_points.unwrap_or(old_story_points);
+        crate::domain::sprints::scope::record_sprint_change(
+            &mut tx,
+            issue_id,
+            old_sprint_id,
+            new_sprint_opt,
+            pts,
+            auth_user.id,
+        )
+        .await?;
     }
 
     // Record audit log

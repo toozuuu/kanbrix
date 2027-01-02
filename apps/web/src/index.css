@@ -100,6 +100,22 @@
     line-height: 1.43;
   }
 
+  /* Keep browser-injected translation wrappers (<font>) visually seamless and code LTR under RTL translations */
+  font[style*="vertical-align"] {
+    font: inherit;
+    color: inherit;
+  }
+
+  html[dir="rtl"] code,
+  html[dir="rtl"] pre,
+  html[dir="rtl"] kbd,
+  html.translated-rtl code,
+  html.translated-rtl pre,
+  html.translated-rtl kbd {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
   dialog {
     padding: 0;
     max-width: none;

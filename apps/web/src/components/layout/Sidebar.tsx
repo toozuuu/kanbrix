@@ -10,28 +10,33 @@ import {
 import { useAuth } from "../../context/AuthContext";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { useTheme } from "../../context/ThemeContext";
+import { useI18n } from "../../i18n/I18nContext";
+import type { TranslationKey } from "../../i18n";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { Avatar } from "../ui/Avatar";
 import { ConfirmModal } from "../ui/ConfirmModal";
 import { cn } from "../../lib/utils";
 
-const groups = [
+const groups: Array<{
+  label: string;
+  items: Array<{ key: TranslationKey; href: string; icon: typeof LayoutDashboard }>;
+}> = [
   { label: "Project views", items: [
-    { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-    { label: "Board", href: "/kanban", icon: Kanban },
-    { label: "Backlog & sprints", href: "/backlog", icon: ListTodo },
-    { label: "Code", href: "/code", icon: Code2 },
-    { label: "Docs", href: "/docs", icon: FileText },
-    { label: "Service Desk", href: "/service-desk", icon: Headphones },
+    { key: "nav.dashboard", href: "/dashboard", icon: LayoutDashboard },
+    { key: "nav.board", href: "/kanban", icon: Kanban },
+    { key: "nav.backlog", href: "/backlog", icon: ListTodo },
+    { key: "nav.code", href: "/code", icon: Code2 },
+    { key: "nav.docs", href: "/docs", icon: FileText },
+    { key: "nav.serviceDesk", href: "/service-desk", icon: Headphones },
   ] },
   { label: "Workspace", items: [
-    { label: "My Work", href: "/my-work", icon: UserCheck },
-    { label: "Portfolio", href: "/portfolio", icon: Briefcase },
-    { label: "Projects", href: "/projects", icon: FolderKanban },
-    { label: "Assets & CMDB", href: "/assets", icon: Database },
-    { label: "Packages", href: "/packages", icon: Package },
-    { label: "Team members", href: "/members", icon: Users },
-    { label: "Settings", href: "/settings", icon: Settings },
+    { key: "nav.myWork", href: "/my-work", icon: UserCheck },
+    { key: "nav.portfolio", href: "/portfolio", icon: Briefcase },
+    { key: "nav.projects", href: "/projects", icon: FolderKanban },
+    { key: "nav.assets", href: "/assets", icon: Database },
+    { key: "nav.packages", href: "/packages", icon: Package },
+    { key: "nav.members", href: "/members", icon: Users },
+    { key: "nav.settings", href: "/settings", icon: Settings },
   ] },
 ];
 const themes = [
@@ -49,6 +54,7 @@ export function Sidebar({ collapsed, onCollapsedChange }: {
   const { currentProject, projects, setCurrentProject, currentWorkspace, projectStatus, refreshProjects } = useWorkspace();
   const workflow=useWorkflow();
   const { theme, setTheme } = useTheme();
+  const { t } = useI18n();
   const toggle = () => onCollapsedChange(!collapsed);
   const closeMobileNavigation = () => {
     if (window.innerWidth < 768 && !collapsed) onCollapsedChange(true);
@@ -77,7 +83,11 @@ export function Sidebar({ collapsed, onCollapsedChange }: {
                 {"Active project"}
               </label>
               {currentProject && (
-                <span aria-hidden="true" className="inline-flex max-w-full items-center gap-1.5 rounded border border-border px-1.5 py-0.5 text-xs font-mono text-muted-foreground [overflow-wrap:anywhere]">
+                <span
+                  aria-hidden="true"
+                  translate="no"
+                  className="notranslate inline-flex max-w-full items-center gap-1.5 rounded border border-border px-1.5 py-0.5 text-xs font-mono text-muted-foreground [overflow-wrap:anywhere]"
+                >
                   {currentProject.theme_color ? (
                     <span
                       className="h-2 w-2 shrink-0 rounded-full"
@@ -109,7 +119,10 @@ export function Sidebar({ collapsed, onCollapsedChange }: {
           {groups.map((group,index) => <section key={group.label} aria-label={group.label}
             className={cn("space-y-1", index > 0 && "mt-5 border-t border-border pt-5")}>
             {!collapsed && <h2 className="mb-2 px-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{group.label}</h2>}
-            {group.items.filter(item=>item.href!=="/backlog" || workflow.data?.sprints!==false).map(({ label, href, icon: Icon }) => <NavLink key={href} to={href} aria-label={label} title={collapsed ? label : undefined}
+            {group.items.filter(item=>item.href!=="/backlog" || workflow.data?.sprints!==false).map(({ key, href, icon: Icon }) => {
+              const label = t(key);
+              return (
+              <NavLink key={href} to={href} aria-label={label} title={collapsed ? label : undefined}
               onClick={closeMobileNavigation}
               className={({isActive}) => cn("relative flex min-h-9 items-center gap-3 rounded-lg text-sm font-medium transition-all duration-150",
                 collapsed ? "justify-center" : "px-3",
@@ -117,7 +130,9 @@ export function Sidebar({ collapsed, onCollapsedChange }: {
                   ? "bg-primary/10 font-semibold text-primary shadow-sm before:absolute before:bottom-2 before:left-0 before:top-2 before:w-1 before:rounded-r-full before:bg-primary"
                   : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground")}>
               <Icon size={18}/>{!collapsed && label}
-            </NavLink>)}
+            </NavLink>
+              );
+            })}
           </section>)}
         </nav>
         <footer className="space-y-3 border-t border-border p-2">

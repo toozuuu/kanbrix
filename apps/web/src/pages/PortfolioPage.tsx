@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { PlanningTools } from "../components/PlanningTools";
+import { CrossProjectBoard } from "../components/portfolio/CrossProjectBoard";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -34,7 +35,7 @@ export function PortfolioPage() {
   const canExportAudit =
     Boolean(currentWorkspace) && ["Owner", "Admin"].includes(currentWorkspace!.role);
 
-  const [activeTab, setActiveTab] = useState<"overview" | "audit">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "board" | "audit">("overview");
   const [auditFilter, setAuditFilter] = useState("");
 
   const portfolioQuery = useQuery({
@@ -92,6 +93,18 @@ export function PortfolioPage() {
             )}
           >
             Portfolio Overview
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("board")}
+            className={cn(
+              "rounded-md px-3 py-1.5 font-semibold transition-colors",
+              activeTab === "board"
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            Cross-Project Board
           </button>
           <button
             type="button"
@@ -298,6 +311,8 @@ export function PortfolioPage() {
             </div>
           </div>
         )
+      ) : activeTab === "board" ? (
+        <CrossProjectBoard workspaceId={currentWorkspace.id} />
       ) : (
         <section className="space-y-4 rounded-xl border border-border bg-card p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">

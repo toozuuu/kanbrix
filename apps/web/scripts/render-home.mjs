@@ -63,7 +63,7 @@ function renderStaticHeader(base) {
           height: 32,
           alt: "Kanbrix logo",
         }),
-        createElement("span", null, "Kanbrix"),
+        createElement("span", { translate: "no", className: "notranslate" }, "Kanbrix"),
       ),
       createElement(
         "nav",
@@ -149,7 +149,7 @@ function renderStaticFooter(base, version) {
           height: 24,
           alt: "",
         }),
-        createElement("span", null, `Kanbrix v${version}`),
+        createElement("span", { translate: "no", className: "notranslate" }, `Kanbrix v${version}`),
       ),
       createElement(
         "div",
@@ -674,6 +674,24 @@ try {
                   ReactMarkdown,
                   {
                     urlTransform: (u) => guideLinks[u] ?? defaultUrlTransform(u),
+                    components: {
+                      code: (props) =>
+                        createElement("code", {
+                          ...props,
+                          translate: "no",
+                          className: [props.className, "notranslate"]
+                            .filter(Boolean)
+                            .join(" "),
+                        }),
+                      pre: (props) =>
+                        createElement("pre", {
+                          ...props,
+                          translate: "no",
+                          className: [props.className, "notranslate"]
+                            .filter(Boolean)
+                            .join(" "),
+                        }),
+                    },
                   },
                   markdown,
                 ),

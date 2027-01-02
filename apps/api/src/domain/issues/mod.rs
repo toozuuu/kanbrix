@@ -8,6 +8,7 @@ pub mod evidence;
 pub mod exchange;
 pub mod handlers;
 pub mod interactions;
+pub mod jql;
 pub mod key_history;
 pub mod live;
 mod proposals;
@@ -83,6 +84,12 @@ pub fn routes() -> Router<AppState> {
             post(evidence::record_result),
         )
         .route("/{issue_id}/time", get(tracking::read))
+        .route("/{issue_id}/time/entries", get(tracking::list_entries))
+        .route("/{issue_id}/time/manual", post(tracking::log_manual))
+        .route(
+            "/{issue_id}/time/entries/{entry_id}",
+            delete(tracking::delete_entry),
+        )
         .route(
             "/{issue_id}/time/estimate",
             axum::routing::put(tracking::set_estimate),
@@ -116,6 +123,7 @@ pub fn routes() -> Router<AppState> {
 
 pub fn project_routes() -> Router<AppState> {
     Router::new()
+        .route("/{project_id}/issues/query", get(jql::query_project_issues))
         .route("/{project_id}/deadlines", get(deadlines::list))
         .route("/{project_id}/report", get(report::report))
         .route("/{project_id}/reports/velocity", get(report::velocity))

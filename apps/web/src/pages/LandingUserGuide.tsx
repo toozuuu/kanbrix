@@ -454,7 +454,7 @@ export function LandingUserGuide() {
                 <div className="launch-guide-meta">
                   <span className="launch-guide-chapter">Chapter {section.chapter}</span>
                   <span className="launch-guide-cat">{section.categoryLabel}</span>
-                  <code className="launch-guide-route">{section.route}</code>
+                  <code translate="no" className="notranslate launch-guide-route">{section.route}</code>
                 </div>
                 <h3>{section.title}</h3>
                 <p className="launch-guide-summary">{section.summary}</p>
@@ -483,7 +483,7 @@ export function LandingUserGuide() {
                     <i />
                     <i />
                   </span>
-                  <span className="demo-chrome-path">kanbrix {section.route}</span>
+                  <span translate="no" className="notranslate demo-chrome-path">kanbrix {section.route}</span>
                 </div>
                 <button
                   type="button"
