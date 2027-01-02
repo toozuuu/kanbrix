@@ -12,13 +12,14 @@ import { useDocumentMeta } from "../lib/useDocumentMeta";
 import { copyTextToClipboard } from "../lib/utils";
 import { version as featuredVersion } from "../../package.json";
 import { ReleaseWorkflow } from "./ReleaseWorkflow";
+import { LandingUserGuide } from "./LandingUserGuide";
 import "./landing.css";
 
 const stableVersion = "1.4.0";
 const dockerQuickstart = `git clone https://github.com/toozuuu/kanbrix.git\ncd kanbrix\ndocker compose -f docker-compose.yml -f docker-compose.prebuilt.yml up -d --no-build --pull always --wait`;
 
 export const LANDING_DESCRIPTION =
-  "Self-host Kanbrix, an open-source Jira alternative with Kanban and Scrum boards, project docs, Git hosting, AI code review and CI/CD. Start with 1 vCPU and 1 GB RAM.";
+  "Self-host Kanbrix, an open-source Jira & Jira Service Management alternative with Kanban/Scrum boards, ITIL Service Desk, CMDB, Docs, native Git, CI/CD Actions, OCI registry, and AI MCP. Starts at 1 vCPU & 1 GB RAM.";
 
 export const LANDING_FEATURES = [
   {
@@ -137,6 +138,16 @@ export const LANDING_FAQS = [
       "The built-in Model Context Protocol (MCP) connector works with ChatGPT, Claude, Cursor, GitHub Copilot Chat in VS Code, and Claude Code over local stdio or remote HTTPS with OAuth 2.1 (native, Auth0, or Keycloak).",
   },
   {
+    question: "Can Kanbrix replace Jira Service Management (ITSM, Customer Portal, SLAs, and CMDB)?",
+    answer:
+      "Yes. Kanbrix includes a branded Customer Help Center (/portal/<slug>) with isolated customer sessions, Knowledge Base deflection, Virtual Agent Q&A, dynamic request forms, file attachments up to 100 MiB, business-hours SLA calendars, CSAT surveys, CAB approvals, change freezes, deployment gates, incident alerts, on-call rotations, public Statuspage, problem records, and an Assets & CMDB dependency graph—with zero per-agent fees.",
+  },
+  {
+    question: "Can I run Kanbrix with MariaDB or without any paid AI or cloud account?",
+    answer:
+      "Yes. Kanbrix runs natively on PostgreSQL or MariaDB 10.11+ (via the included MariaDB compatibility bridge), supports local filesystem or S3-compatible object storage, and works completely offline without any paid AI or cloud account. When you want AI features, point the built-in AI Bot at a local Ollama server or your own OpenAI-compatible endpoint with daily request budgets and role limits.",
+  },
+  {
     question: "Can I try every feature without manually setting up data?",
     answer:
       "Yes. After signing in, click Load sample project to automatically seed a full v1.4.0 showcase project with 10 enriched issues, 3 sprints, boards, SLA policies, public roadmap, Mermaid docs, milestones, v1.3.0/v1.4.0 releases with a binary asset, a live Git repo with branches, v1.4.0 tag, and PR #1, CI runs, and OCI/npm/generic packages.",
@@ -154,8 +165,12 @@ const useBoardLayoutEffect = typeof window === "undefined" ? useEffect : useLayo
 
 export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean }) {
   useDocumentMeta({
-    title: "Kanbrix | Open-Source Self-Hosted Jira Alternative",
+    title: "Kanbrix | Open-Source Self-Hosted Jira, Service Desk & Software Forge",
     description: LANDING_DESCRIPTION,
+    canonicalPath: "/",
+    robots: "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1",
+    ogType: "website",
+    ogImage: `${import.meta.env.BASE_URL}guide/03-kanban.png`,
   });
   const [positions, setPositions] = useState(initial);
   const [list, setList] = useState(false);
@@ -276,6 +291,7 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
           <nav aria-label="Site">
             <a href="#demo">Live board</a>
             <a href="#features">Capabilities</a>
+            <a href="#user-guide">User guide</a>
             <a href="#self-host">Self-host</a>
             <a href="#hardware">Hardware</a>
             <a href="#faq">FAQ</a>
@@ -329,6 +345,9 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
               )}
               <a className="launch-btn-secondary" href="#demo">
                 Try the live board <ArrowDown size={15} aria-hidden="true" />
+              </a>
+              <a className="launch-btn-secondary" href="#user-guide">
+                Full user guide <ArrowDown size={15} aria-hidden="true" />
               </a>
             </div>
             <section className="launch-proof" aria-label="Key capabilities">
@@ -395,6 +414,8 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
             ))}
           </div>
         </section>
+
+        <LandingUserGuide />
 
         <section id="self-host" className="launch-section" aria-labelledby="self-host-heading">
           <div className="launch-deploy">
@@ -515,6 +536,7 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
             <span>Kanbrix v{stableVersion}</span>
           </div>
           <div className="launch-footer-links">
+            <a href="#user-guide">Full user guide</a>
             <a href="https://github.com/toozuuu/kanbrix" target="_blank" rel="noopener noreferrer">
               Kanbrix source code on GitHub
             </a>
@@ -524,10 +546,15 @@ export function LandingPage({ marketingOnly = false }: { marketingOnly?: boolean
             {marketingOnly && (
               <>
                 <a href={`${import.meta.env.BASE_URL}compare/`}>Kanbrix vs Jira &amp; Linear</a>
+                <a href={`${import.meta.env.BASE_URL}service-desk/`}>Service Desk &amp; ITSM</a>
                 <a href={`${import.meta.env.BASE_URL}install/`}>Install with Docker</a>
+                <a href={`${import.meta.env.BASE_URL}manual-install/`}>Bare-Metal Install</a>
                 <a href={`${import.meta.env.BASE_URL}import-from-jira/`}>Import from Jira</a>
                 <a href={`${import.meta.env.BASE_URL}mcp/`}>MCP for AI Agents</a>
                 <a href={`${import.meta.env.BASE_URL}keycloak-sso/`}>Keycloak SSO</a>
+                <a href={`${import.meta.env.BASE_URL}mariadb/`}>MariaDB Bridge</a>
+                <a href={`${import.meta.env.BASE_URL}wasm/`}>Rust WASM UI</a>
+                <a href={`${import.meta.env.BASE_URL}architecture/`}>Architecture</a>
               </>
             )}
           </div>

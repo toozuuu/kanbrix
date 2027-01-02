@@ -577,7 +577,7 @@ pub async fn create_issue(
     Ok((StatusCode::CREATED, Json(parent)))
 }
 
-async fn create_issue_in_transaction(
+pub(crate) async fn create_issue_in_transaction(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     auth_user: &AuthenticatedUser,
     project_id: Uuid,
@@ -602,21 +602,11 @@ async fn create_issue_in_transaction(
         &values,
         &serde_json::Value::Null,
     )?;
-    // Atomically increment project issue counter
-    let updated_proj = sqlx::query!(
-        r#"
-        UPDATE projects
-        SET issue_counter = issue_counter + 1
-        WHERE id = $1
-        RETURNING issue_counter
-        "#,
-        project_id
-    )
-    .fetch_one(&mut **tx)
-    .await
-    .map_err(AppError::DatabaseError)?;
-
-    let issue_number = updated_proj.issue_counter;
+    // Imported tickets may have advanced the sequence beyond the project counter.
+    let issue_number:i32=sqlx::query_scalar("UPDATE projects SET issue_counter =
+        greatest(issue_counter,coalesce((SELECT max(issue_number) FROM issues WHERE project_id=$1),0))+1
+        WHERE id=$1 RETURNING issue_counter")
+        .bind(project_id).fetch_one(&mut **tx).await?;
 
     let new_pos = if let Some(before_issue_id) = payload.before_issue_id {
         issue_position_before(tx, project_id, payload.status_id, before_issue_id).await?

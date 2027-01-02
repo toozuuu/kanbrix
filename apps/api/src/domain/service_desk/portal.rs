@@ -1151,6 +1151,7 @@ pub async fn portal_create_request(
         ));
     }
 
+    let receipt_email = customer.as_ref().map(|c| c.email.clone());
     let (reporter_email, reporter_name, customer_org_id) = match customer {
         Some(c) => (Some(c.email), Some(c.name), c.customer_org_id),
         None => {
@@ -1303,6 +1304,31 @@ pub async fn portal_create_request(
     let identifier = format!("{}-{next_num}", portal.project_key);
     let upload_token = portal_upload_token(&state.config.database_url, portal.owner_id, issue_id);
     tx.commit().await?;
+    // Never use an anonymous form's free-text email as a delivery destination.
+    if let Some(recipient) = receipt_email {
+        let pool = state.pool.clone();
+        let origin = state.config.client_origin.trim_end_matches('/');
+        let subject = format!("Request {identifier} received");
+        let body = format!(
+            "We received request {identifier}. Sign in to view updates or reply.\n\n{origin}/portal/{}?request={issue_id}",
+            portal.slug
+        );
+        tokio::spawn(async move {
+            if crate::domain::workspaces::email::send_workspace_email(
+                &pool,
+                portal.workspace_id,
+                &recipient,
+                &subject,
+                &body,
+                false,
+            )
+            .await
+            .is_err()
+            {
+                tracing::warn!(%issue_id, "Portal receipt could not be delivered");
+            }
+        });
+    }
 
     Ok((
         StatusCode::CREATED,
@@ -1344,6 +1370,8 @@ fn portal_edit_lock_reason(is_assigned: bool, status_bucket: &str) -> Option<&'s
 
 #[derive(Debug, Serialize)]
 pub struct PortalRequestDetail {
+    pub installation_updates: Vec<Value>,
+    pub delivery_confirmations: Vec<Value>,
     pub id: Uuid,
     pub identifier: String,
     pub title: String,
@@ -1464,7 +1492,25 @@ pub async fn portal_get_request(
     };
     let can_edit = owns && lock_reason.is_none();
 
+    let delivery_confirmations: Vec<Value> = sqlx::query_scalar(
+        "SELECT jsonb_build_object('id', id, 'status', status, 'label', label, 'actor', actor_label, 'occurred_at', occurred_at) \
+         FROM issue_delivery_events \
+         WHERE issue_id = $1 AND event_kind = 'customer_confirmation' AND is_public = TRUE \
+         ORDER BY occurred_at DESC LIMIT 20",
+    )
+    .bind(row.id)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
     Ok(Json(PortalRequestDetail {
+        installation_updates: crate::domain::issues::evidence::public_updates(
+            &state.pool,
+            row.id,
+            row.customer_org_id,
+        )
+        .await?,
+        delivery_confirmations,
         id: row.id,
         identifier: row.identifier,
         title: row.title,
@@ -1822,6 +1868,132 @@ pub async fn portal_reopen_request(
         "id": issue_id,
         "status_id": open_status_id,
         "status_name": open_status_name,
+    })))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct PortalConfirmFixRequest {
+    pub confirmed: bool,
+    pub note: Option<String>,
+}
+
+pub async fn portal_confirm_fix(
+    State(state): State<AppState>,
+    Path((slug, issue_id)): Path<(String, Uuid)>,
+    headers: HeaderMap,
+    Json(req): Json<PortalConfirmFixRequest>,
+) -> Result<Json<Value>, AppError> {
+    let portal = resolve_enabled_portal(&state.pool, &slug).await?;
+    let customer = resolve_portal_customer(&state.pool, portal.workspace_id, &headers)
+        .await?
+        .ok_or_else(|| AppError::Unauthorized("Portal sign-in required".into()))?;
+
+    let issue: Option<(Option<String>, Option<Uuid>, String)> = sqlx::query_as(
+        "SELECT i.reporter_email, i.customer_org_id, s.category \
+         FROM issues i JOIN issue_statuses s ON s.id = i.status_id \
+         WHERE i.id = $1 AND i.project_id = $2 AND i.archived_at IS NULL",
+    )
+    .bind(issue_id)
+    .bind(portal.project_id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?;
+    let Some((rep_email, org_id, status_category)) = issue else {
+        return Err(AppError::NotFound("Request not found".into()));
+    };
+    let owns = rep_email
+        .as_deref()
+        .is_some_and(|e| e.eq_ignore_ascii_case(&customer.email));
+    let same_org = customer.customer_org_id.is_some() && org_id == customer.customer_org_id;
+    if !owns && !same_org {
+        return Err(AppError::NotFound("Request not found".into()));
+    }
+
+    let note = req
+        .note
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.chars().take(2000).collect::<String>());
+    let status_label = if req.confirmed {
+        "confirmed"
+    } else {
+        "reopened"
+    };
+    let event_label = match (&note, req.confirmed) {
+        (Some(n), true) => format!("Customer confirmed fix: {n}"),
+        (None, true) => "Customer confirmed fix in production".to_string(),
+        (Some(n), false) => format!("Customer reported issue persists: {n}"),
+        (None, false) => "Customer reported issue still broken".to_string(),
+    };
+
+    let mut tx = state.pool.begin().await?;
+    let event_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO issue_delivery_events \
+            (issue_id, event_kind, environment, label, status, actor_label, is_public, metadata) \
+         VALUES ($1, 'customer_confirmation', 'production', $2, $3, $4, TRUE, $5) \
+         RETURNING id",
+    )
+    .bind(issue_id)
+    .bind(event_label.chars().take(240).collect::<String>())
+    .bind(status_label)
+    .bind(&customer.name)
+    .bind(json!({ "customer_email": customer.email, "confirmed": req.confirmed }))
+    .fetch_one(&mut *tx)
+    .await?;
+
+    let comment_body = if req.confirmed {
+        match &note {
+            Some(n) => format!("Confirmed fix: {n}"),
+            None => "Confirmed that the fix resolves this request.".to_string(),
+        }
+    } else {
+        match &note {
+            Some(n) => format!("Fix did not resolve the issue: {n}"),
+            None => "Reported that the issue is still occurring after the fix.".to_string(),
+        }
+    };
+    sqlx::query(
+        "INSERT INTO comments (issue_id, author_id, body, is_internal, portal_author_email, portal_author_name) \
+         VALUES ($1, $2, $3, FALSE, $4, $5)",
+    )
+    .bind(issue_id)
+    .bind(portal.owner_id)
+    .bind(&comment_body)
+    .bind(&customer.email)
+    .bind(&customer.name)
+    .execute(&mut *tx)
+    .await?;
+
+    let mut reopened = false;
+    if !req.confirmed && status_category.eq_ignore_ascii_case("Done") {
+        if let Some(open_status_id) = sqlx::query_scalar::<_, Uuid>(
+            "SELECT id FROM issue_statuses \
+             WHERE project_id = $1 AND category <> 'Done' \
+             ORDER BY CASE WHEN category = 'Todo' THEN 0 ELSE 1 END, position ASC \
+             LIMIT 1",
+        )
+        .bind(portal.project_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        {
+            sqlx::query(
+                "UPDATE issues SET status_id = $1, resolved_at = NULL, updated_at = NOW() WHERE id = $2",
+            )
+            .bind(open_status_id)
+            .bind(issue_id)
+            .execute(&mut *tx)
+            .await?;
+            reopened = true;
+        }
+    }
+
+    tx.commit().await?;
+    Ok(Json(json!({
+        "event_id": event_id,
+        "confirmed": req.confirmed,
+        "reopened": reopened,
+        "status": status_label,
     })))
 }
 

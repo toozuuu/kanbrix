@@ -194,6 +194,8 @@ export interface IssueApproval {
   title: string;
   required_approvals: number;
   status: string;
+  reviewed_commit_sha?: string | null;
+  expires_at?: string | null;
   created_at: string;
   decided_at?: string | null;
   votes: Array<{
@@ -218,7 +220,69 @@ export interface ChangeRequestItem {
   backout_plan?: string | null;
   implementation_plan?: string | null;
   cab_approved: boolean;
+  repository_id?: string | null;
+  commit_sha?: string | null;
+  artifact_version_id?: string | null;
+  target_environment?: string | null;
+  approved_commit_sha?: string | null;
   updated_at: string;
+}
+
+export interface DeploymentEnvironment {
+  id: string;
+  project_id: string;
+  name: string;
+  slug: string;
+  is_protected: boolean;
+  require_change_request: boolean;
+  require_approval: boolean;
+  require_checks: boolean;
+  enforce_freezes: boolean;
+  required_check_contexts: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProjectDeploymentJob {
+  job_id: string;
+  run_id: string;
+  repository_id: string;
+  repository_name: string;
+  run_number: number;
+  workflow_name: string;
+  job_name: string;
+  job_kind: string;
+  target_environment?: string | null;
+  change_request_issue_id?: string | null;
+  change_identifier?: string | null;
+  commit_sha?: string | null;
+  artifact_version_id?: string | null;
+  status: string;
+  gate_status: string;
+  blocked_reason?: string | null;
+  blocked_next_action?: string | null;
+  runner_id?: string | null;
+  last_gate_evaluated_at?: string | null;
+  started_at?: string | null;
+  completed_at?: string | null;
+  created_at: string;
+}
+
+export interface DeploymentGateDecision {
+  id: string;
+  workspace_id: string;
+  project_id: string;
+  job_id?: string | null;
+  issue_id?: string | null;
+  environment_slug?: string | null;
+  commit_sha?: string | null;
+  decision: string;
+  reasons: string[];
+  next_action?: string | null;
+  actor_id?: string | null;
+  runner_id?: string | null;
+  correlation_id: string;
+  created_at: string;
 }
 
 export interface ChangeFreezeWindow {
@@ -383,6 +447,8 @@ export interface PortalAttachment {
 }
 
 export interface PortalRequestDetail {
+  installation_updates?: {product:string; line:string; status:string; observed_at:string}[];
+  delivery_confirmations?: {id:string; status:string; label:string; actor?:string | null; occurred_at:string}[];
   id: string;
   identifier: string;
   title: string;
@@ -511,7 +577,7 @@ export const serviceDeskApi = {
   // Tier 3: Approvals, Changes, Alerts, On-Call, Statuspage, Problems, CMDB
   approvals: {
     listProject: (projectId: string) => sdRequest<IssueApproval[]>(`/projects/${projectId}/approvals`),
-    create: (projectId: string, issueId: string, body: { title: string; required_approvals?: number; approver_emails: string[]; target_status_id?: string | null; decline_status_id?: string | null }) =>
+    create: (projectId: string, issueId: string, body: { title: string; required_approvals?: number; approver_emails: string[]; target_status_id?: string | null; decline_status_id?: string | null; reviewed_commit_sha?: string; expires_at?: string | null }) =>
       sdRequest<IssueApproval>(`/projects/${projectId}/issues/${issueId}/approvals`, { method: "POST", body: JSON.stringify(body) }),
     decide: (projectId: string, approvalId: string, body: { decision: "approved" | "declined"; comment?: string }) =>
       sdRequest<{ approval_id: string; status: string }>(`/projects/${projectId}/approvals/${approvalId}/decide`, { method: "POST", body: JSON.stringify(body) }),
@@ -519,15 +585,29 @@ export const serviceDeskApi = {
 
   changes: {
     list: (projectId: string) => sdRequest<ChangeRequestItem[]>(`/projects/${projectId}/changes`),
-    upsert: (projectId: string, issueId: string, body: { change_type: string; risk_level: string; impact: string; planned_start?: string | null; planned_end?: string | null; backout_plan?: string; implementation_plan?: string; cab_approved?: boolean }) =>
+    upsert: (projectId: string, issueId: string, body: { change_type: string; risk_level: string; impact: string; planned_start?: string | null; planned_end?: string | null; backout_plan?: string; implementation_plan?: string; cab_approved?: boolean; repository_id?: string | null; commit_sha?: string | null; target_environment?: string | null }) =>
       sdRequest<Record<string, unknown>>(`/projects/${projectId}/issues/${issueId}/change`, { method: "PUT", body: JSON.stringify(body) }),
     deploymentGate: (projectId: string, issueId: string) =>
-      sdRequest<{ allowed: boolean; reasons: string[]; active_freezes: string[] }>(`/projects/${projectId}/issues/${issueId}/deployment-gate`),
+      sdRequest<{ allowed: boolean; reasons: string[]; active_freezes: string[]; next_action?: string | null; target_environment?: string | null; commit_sha?: string | null }>(`/projects/${projectId}/issues/${issueId}/deployment-gate`),
     listFreezes: (projectId: string) => sdRequest<ChangeFreezeWindow[]>(`/projects/${projectId}/change-freezes`),
     createFreeze: (projectId: string, body: { name: string; window_type: string; starts_at: string; ends_at: string; reason?: string }) =>
       sdRequest<ChangeFreezeWindow>(`/projects/${projectId}/change-freezes`, { method: "POST", body: JSON.stringify(body) }),
     deleteFreeze: (projectId: string, winId: string) =>
       sdRequest<void>(`/projects/${projectId}/change-freezes/${winId}`, { method: "DELETE" }),
+    listEnvironments: (projectId: string) =>
+      sdRequest<DeploymentEnvironment[]>(`/projects/${projectId}/deployment-environments`),
+    upsertEnvironment: (projectId: string, body: { name: string; slug?: string; is_protected: boolean; require_change_request: boolean; require_approval: boolean; require_checks: boolean; enforce_freezes: boolean; required_check_contexts: string[] }) =>
+      sdRequest<DeploymentEnvironment>(`/projects/${projectId}/deployment-environments`, { method: "POST", body: JSON.stringify(body) }),
+    deleteEnvironment: (projectId: string, envId: string) =>
+      sdRequest<void>(`/projects/${projectId}/deployment-environments/${envId}`, { method: "DELETE" }),
+    listDeploymentJobs: (projectId: string) =>
+      sdRequest<ProjectDeploymentJob[]>(`/projects/${projectId}/deployment-jobs`),
+    listDeploymentDecisions: (projectId: string) =>
+      sdRequest<DeploymentGateDecision[]>(`/projects/${projectId}/deployment-decisions`),
+    reevaluateRun: (repoId: string, runId: string) =>
+      sdRequest<Record<string, unknown>>(`/repositories/${repoId}/runs/${runId}/reevaluate`, { method: "POST" }),
+    cancelRun: (repoId: string, runId: string) =>
+      sdRequest<Record<string, unknown>>(`/repositories/${repoId}/runs/${runId}/cancel`, { method: "POST" }),
   },
 
   incidents: {
@@ -655,6 +735,12 @@ export const serviceDeskApi = {
       ),
     reopenRequest: (slug: string, issueId: string, token: string) =>
       sdRequest<{ id: string; status_name: string }>(`/portal/${encodeURIComponent(slug)}/requests/${issueId}/reopen`, { method: "POST" }, token),
+    confirmFix: (slug: string, issueId: string, body: { confirmed: boolean; note?: string }, token: string) =>
+      sdRequest<{ event_id: string; confirmed: boolean; reopened: boolean; status: string }>(
+        `/portal/${encodeURIComponent(slug)}/requests/${issueId}/confirm-fix`,
+        { method: "POST", body: JSON.stringify(body) },
+        token,
+      ),
     kbSuggest: (slug: string, q: string) =>
       sdRequest<KbArticleSuggestion[]>(`/portal/${encodeURIComponent(slug)}/kb/suggest?q=${encodeURIComponent(q)}`),
     kbDeflect: (slug: string, body: { query: string; doc_id?: string; customer_email?: string; deflected: boolean; source?: string }) =>

@@ -1,6 +1,6 @@
 -- ============================================================================
 -- Kanbrix Complete MariaDB 10.11+ / 11.x Compatibility Schema
--- Auto-generated from 56 PostgreSQL migrations in apps/api/migrations/
+-- Auto-generated from 72 PostgreSQL migrations in apps/api/migrations/
 -- Regenerate with: node scripts/generate-mariadb-schema.mjs
 -- ============================================================================
 
@@ -10,7 +10,7 @@ SET foreign_key_checks = 0;
 SET sql_mode = 'STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION,ANSI_QUOTES';
 
 -- SQLx migrations ledger (pre-populated so kanbrix-api via kanbrix-mariadb-bridge
--- recognizes all 56 schema revisions as applied).
+-- recognizes all 72 schema revisions as applied).
 CREATE TABLE IF NOT EXISTS _sqlx_migrations (
     version BIGINT PRIMARY KEY,
     description TEXT NOT NULL,
@@ -1941,6 +1941,698 @@ CREATE TABLE IF NOT EXISTS issue_assets (
 
 CREATE INDEX IF NOT EXISTS idx_issue_assets_asset ON issue_assets(asset_id);
 
+-- Migration: 20270102000000_service_workflows.sql
+CREATE TABLE IF NOT EXISTS sla_clock_events (
+    issue_id CHAR(36) NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+    changed_at DATETIME(6) NOT NULL,
+    status_name text NOT NULL,
+    manually_paused TINYINT(1) NOT NULL,
+    PRIMARY KEY (issue_id, changed_at)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE issues ADD COLUMN IF NOT EXISTS sla_legacy_pause_seconds bigint NOT NULL DEFAULT 0;
+
+ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS asset_counter bigint NOT NULL DEFAULT 0;
+
+CREATE INDEX IF NOT EXISTS inbound_message_lookup ON email_thread_messages(message_id,issue_id);
+
+-- Migration: 20270102000001_phase1a_deployment_gates.sql
+CREATE TABLE IF NOT EXISTS deployment_environments (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    project_id CHAR(36) NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    name VARCHAR(120) NOT NULL,
+    slug VARCHAR(64) NOT NULL,
+    is_protected TINYINT(1) NOT NULL DEFAULT 1,
+    require_change_request TINYINT(1) NOT NULL DEFAULT 1,
+    require_approval TINYINT(1) NOT NULL DEFAULT 1,
+    require_checks TINYINT(1) NOT NULL DEFAULT 1,
+    enforce_freezes TINYINT(1) NOT NULL DEFAULT 1,
+    required_check_contexts JSON NOT NULL DEFAULT '{}',
+    created_by CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    UNIQUE (project_id, slug)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS idx_deployment_environments_project
+    ON deployment_environments (project_id, is_protected);
+
+ALTER TABLE change_requests
+    ADD COLUMN IF NOT EXISTS repository_id CHAR(36) REFERENCES repositories(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS commit_sha VARCHAR(64),
+    ADD COLUMN IF NOT EXISTS artifact_version_id CHAR(36) REFERENCES registry_package_versions(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS target_environment VARCHAR(64),
+    ADD COLUMN IF NOT EXISTS approved_commit_sha VARCHAR(64);
+
+ALTER TABLE issue_approvals
+    ADD COLUMN IF NOT EXISTS reviewed_commit_sha VARCHAR(64),
+    ADD COLUMN IF NOT EXISTS expires_at DATETIME(6);
+
+ALTER TABLE ci_jobs
+    ADD COLUMN IF NOT EXISTS job_kind VARCHAR(32) NOT NULL DEFAULT 'standard',
+    ADD COLUMN IF NOT EXISTS project_id CHAR(36) REFERENCES projects(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS target_environment VARCHAR(64),
+    ADD COLUMN IF NOT EXISTS change_request_issue_id CHAR(36) REFERENCES issues(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS commit_sha VARCHAR(64),
+    ADD COLUMN IF NOT EXISTS artifact_version_id CHAR(36) REFERENCES registry_package_versions(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS gate_status VARCHAR(32) NOT NULL DEFAULT 'not_required',
+    ADD COLUMN IF NOT EXISTS blocked_reason TEXT,
+    ADD COLUMN IF NOT EXISTS blocked_next_action TEXT,
+    ADD COLUMN IF NOT EXISTS last_gate_evaluated_at DATETIME(6),
+    ADD COLUMN IF NOT EXISTS last_gate_decision_hash VARCHAR(64);
+
+CREATE INDEX IF NOT EXISTS idx_ci_jobs_gate_status
+    ON ci_jobs (status, gate_status, created_at);
+
+CREATE INDEX IF NOT EXISTS idx_ci_jobs_change_request
+    ON ci_jobs (change_request_issue_id);
+
+CREATE TABLE IF NOT EXISTS deployment_gate_decisions (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    workspace_id CHAR(36) NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    project_id CHAR(36) NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    job_id CHAR(36) REFERENCES ci_jobs(id) ON DELETE SET NULL,
+    issue_id CHAR(36) REFERENCES issues(id) ON DELETE SET NULL,
+    environment_slug VARCHAR(64),
+    commit_sha VARCHAR(64),
+    decision VARCHAR(32) NOT NULL,
+    reasons JSON NOT NULL DEFAULT ('[]'),
+    next_action TEXT,
+    actor_id CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    runner_id CHAR(36) REFERENCES ci_runners(id) ON DELETE SET NULL,
+    correlation_id VARCHAR(64) NOT NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS idx_deployment_gate_decisions_project
+    ON deployment_gate_decisions (project_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_deployment_gate_decisions_job
+    ON deployment_gate_decisions (job_id, created_at DESC);
+
+-- Migration: 20270103000000_automatic_ci.sql
+CREATE TABLE IF NOT EXISTS ci_auto_workflows (
+    repository_id CHAR(36) PRIMARY KEY REFERENCES repositories(id) ON DELETE CASCADE,
+    enabled TINYINT(1) NOT NULL DEFAULT 0,
+    on_push TINYINT(1) NOT NULL DEFAULT 1,
+    on_pr TINYINT(1) NOT NULL DEFAULT 1,
+    branch_pattern VARCHAR(120) NOT NULL DEFAULT '*',
+    path_prefix VARCHAR(255) NOT NULL DEFAULT '',
+    revision BIGINT NOT NULL DEFAULT 1
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE ci_workflow_runs ADD COLUMN IF NOT EXISTS auto_key VARCHAR(255);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ci_auto_event ON ci_workflow_runs(repository_id,auto_key);
+
+-- Migration: 20270104000000_delivery_and_quality.sql
+CREATE TABLE IF NOT EXISTS installation_reports (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    issue_id CHAR(36) NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+    organization_id CHAR(36) NOT NULL REFERENCES customer_organizations(id) ON DELETE CASCADE,
+    operation_id CHAR(36) NOT NULL,
+    actor_id CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    product VARCHAR(100) NOT NULL,
+    environment VARCHAR(64) NOT NULL,
+    release_line VARCHAR(64) NOT NULL,
+    installed VARCHAR(100) NOT NULL,
+    fixed_version VARCHAR(100) NOT NULL,
+    outcome VARCHAR(32) NOT NULL,
+    source VARCHAR(24) NOT NULL,
+    observed_at DATETIME(6) NOT NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    published TINYINT(1) NOT NULL DEFAULT 0,
+    UNIQUE(issue_id,operation_id)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS installation_reports_history ON installation_reports(issue_id,observed_at DESC);
+
+CREATE TABLE IF NOT EXISTS issue_match_decisions (
+    issue_id CHAR(36) NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+    candidate_id CHAR(36) NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+    actor_id CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    decision VARCHAR(20) NOT NULL CHECK(decision IN ('grouped','dismissed')),
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY(issue_id,candidate_id),
+    CHECK(issue_id < candidate_id)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS requirement_cases (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    issue_id CHAR(36) NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+    suite VARCHAR(100) NOT NULL,
+    title VARCHAR(240) NOT NULL,
+    expected TEXT NOT NULL,
+    author_id CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    UNIQUE(issue_id,suite,title)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS case_results (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    case_id CHAR(36) NOT NULL REFERENCES requirement_cases(id) ON DELETE CASCADE,
+    operation_id CHAR(36) NOT NULL,
+    actor_id CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    build VARCHAR(128) NOT NULL,
+    outcome VARCHAR(12) NOT NULL CHECK(outcome IN ('passed','failed','skipped')),
+    notes TEXT NOT NULL DEFAULT (''),
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    UNIQUE(case_id,operation_id)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS case_results_history ON case_results(case_id,created_at DESC);
+
+CREATE TABLE IF NOT EXISTS automation_versions (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    rule_id CHAR(36) NOT NULL REFERENCES workspace_automation_rules(id) ON DELETE CASCADE,
+    actor_id CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    definition JSON NOT NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS automation_version_history ON automation_versions(rule_id,id);
+
+ALTER TABLE automation_events ADD COLUMN IF NOT EXISTS available_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6);
+
+ALTER TABLE automation_events ADD COLUMN IF NOT EXISTS deferred_rule CHAR(36) REFERENCES workspace_automation_rules(id) ON DELETE CASCADE;
+
+ALTER TABLE automation_events ADD COLUMN IF NOT EXISTS deferred_version BIGINT REFERENCES automation_versions(id) ON DELETE CASCADE;
+
+CREATE INDEX IF NOT EXISTS automation_due ON automation_events(available_at,id);
+
+-- Migration: 20270105000000_rules_assistance_planning.sql
+ALTER TABLE workspace_automation_rules ADD CONSTRAINT workspace_automation_rules_action_type_check CHECK (action_type IN ('webhook','set_status','assign_user','add_label','post_comment','notify_user'));
+
+ALTER TABLE workspace_automation_rules ADD CONSTRAINT workspace_automation_rules_trigger_check CHECK (trigger IN ('issue.created','issue.status_changed','schedule'));
+
+CREATE TABLE IF NOT EXISTS ai_daily_usage (
+    workspace_id CHAR(36) NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    usage_day DATE NOT NULL,
+    requests INT NOT NULL,
+    PRIMARY KEY (workspace_id,usage_day)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS assistant_proposals (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    issue_id CHAR(36) NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+    author_id CHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    specialist VARCHAR(30) NOT NULL,
+    content TEXT NOT NULL,
+    issue_version DATETIME(6) NOT NULL,
+    revision INT NOT NULL DEFAULT 1,
+    state VARCHAR(20) NOT NULL DEFAULT 'draft',
+    reviewer_id CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    comment_id CHAR(36) REFERENCES comments(id) ON DELETE SET NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS assistant_proposals_ticket ON assistant_proposals(issue_id,created_at DESC);
+
+CREATE TABLE IF NOT EXISTS project_board_notes (
+    id CHAR(36) PRIMARY KEY,
+    project_id CHAR(36) NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    author_id CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    body TEXT NOT NULL,
+    x INT NOT NULL,
+    y INT NOT NULL,
+    revision INT NOT NULL DEFAULT 1,
+    issue_id CHAR(36) REFERENCES issues(id) ON DELETE SET NULL,
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS board_project ON project_board_notes(project_id,updated_at);
+
+CREATE TABLE IF NOT EXISTS workspace_allocations (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    workspace_id CHAR(36) NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    project_id CHAR(36) REFERENCES projects(id) ON DELETE CASCADE,
+    user_id CHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    work_day DATE NOT NULL,
+    kind VARCHAR(20) NOT NULL,
+    percent INT NOT NULL CHECK(percent BETWEEN 1 AND 100),
+    rate_cents INT NOT NULL DEFAULT 0,
+    approved_at DATETIME(6),
+    operation_id CHAR(36) NOT NULL,
+    UNIQUE (workspace_id,operation_id)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS allocation_day ON workspace_allocations(workspace_id,work_day,user_id);
+
+-- Migration: 20270106000000_workspace_extensions.sql
+CREATE TABLE IF NOT EXISTS workspace_app_versions (
+    workspace_id CHAR(36) NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    slug VARCHAR(64) NOT NULL,
+    revision INT NOT NULL,
+    definition JSON NOT NULL,
+    actor_id CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (workspace_id,slug,revision)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS workspace_app_records (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    workspace_id CHAR(36) NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    slug VARCHAR(64) NOT NULL,
+    revision INT NOT NULL,
+    creator_id CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    reviewer_id CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    fields JSON NOT NULL,
+    state VARCHAR(20) NOT NULL DEFAULT 'submitted',
+    asset_id CHAR(36) REFERENCES assets(id) ON DELETE SET NULL,
+    operation_id CHAR(36) NOT NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    UNIQUE(workspace_id,operation_id)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS app_records_schema ON workspace_app_records(workspace_id,slug,revision);
+
+CREATE TABLE IF NOT EXISTS workspace_extensions (
+    workspace_id CHAR(36) NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    slug VARCHAR(64) NOT NULL,
+    manifest JSON NOT NULL,
+    previous JSON,
+    enabled TINYINT(1) NOT NULL DEFAULT 0,
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (workspace_id,slug)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exchange_channels (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    workspace_id CHAR(36) NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    issue_id CHAR(36) NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+    signing_key BYTEA NOT NULL,
+    public_key VARCHAR(64) NOT NULL,
+    peer_key VARCHAR(64),
+    revoked_at DATETIME(6),
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    UNIQUE(workspace_id,public_key)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exchange_messages (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    channel_id CHAR(36) NOT NULL REFERENCES exchange_channels(id) ON DELETE CASCADE,
+    incoming TINYINT(1) NOT NULL,
+    sequence_number INT NOT NULL,
+    payload TEXT NOT NULL,
+    signature TEXT NOT NULL,
+    actor_id CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    UNIQUE(channel_id,incoming,sequence_number)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Migration: 20270107000000_local_receiver.sql
+CREATE TABLE IF NOT EXISTS extension_receipts (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    workspace_id CHAR(36) NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    operation_id CHAR(36) NOT NULL,
+    message VARCHAR(500) NOT NULL,
+    actor_id CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    UNIQUE(workspace_id,operation_id)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Migration: 20270108000000_resolution_policy.sql
+CREATE TABLE IF NOT EXISTS delivery_resolution_policies (
+    issue_id CHAR(36) PRIMARY KEY REFERENCES issues(id) ON DELETE CASCADE,
+    product VARCHAR(100) NOT NULL,
+    release_line VARCHAR(64) NOT NULL,
+    prior_status_id CHAR(36) REFERENCES issue_statuses(id) ON DELETE SET NULL,
+    resolved_status_id CHAR(36) REFERENCES issue_statuses(id) ON DELETE SET NULL,
+    changed_by CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Migration: 20270109000000_execution_evidence.sql
+ALTER TABLE automation_executions ADD COLUMN IF NOT EXISTS sample JSON;
+
+CREATE TABLE IF NOT EXISTS sprint_completion_items (
+    sprint_id CHAR(36) NOT NULL REFERENCES sprints(id) ON DELETE CASCADE,
+    issue_id CHAR(36) NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+    completed TINYINT(1) NOT NULL,
+    captured_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (sprint_id,issue_id)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE sprints ADD COLUMN IF NOT EXISTS snapshot_at DATETIME(6);
+
+CREATE TABLE IF NOT EXISTS extension_activity (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    workspace_id CHAR(36) NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    actor_id CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    slug VARCHAR(80) NOT NULL,
+    action VARCHAR(24) NOT NULL,
+    version INTEGER NOT NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS extension_activity_recent ON extension_activity(workspace_id,slug,action,created_at);
+
+-- Migration: 20270110000000_phase1_delivery_completeness.sql
+ALTER TABLE ci_auto_workflows
+    ADD COLUMN IF NOT EXISTS max_concurrent_runs INT NOT NULL DEFAULT 1
+    CHECK (max_concurrent_runs BETWEEN 1 AND 20);
+
+CREATE TABLE IF NOT EXISTS ci_trigger_events (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    repository_id CHAR(36) NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    event_key VARCHAR(255) NOT NULL,
+    event_type VARCHAR(40) NOT NULL,
+    git_ref VARCHAR(255) NOT NULL,
+    old_sha VARCHAR(64) NOT NULL DEFAULT '',
+    commit_sha VARCHAR(64) NOT NULL,
+    status VARCHAR(24) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'processed', 'failed')),
+    attempts INT NOT NULL DEFAULT 0,
+    last_error TEXT,
+    available_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    processed_at DATETIME(6),
+    UNIQUE (repository_id, event_key)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS ci_trigger_events_pending ON ci_trigger_events(status, available_at, id);
+
+CREATE TABLE IF NOT EXISTS issue_delivery_events (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    issue_id CHAR(36) NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+    event_kind VARCHAR(40) NOT NULL,
+    environment VARCHAR(64) NOT NULL DEFAULT '',
+    label VARCHAR(240) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    commit_sha VARCHAR(64) NOT NULL DEFAULT '',
+    actor_id CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    actor_label VARCHAR(120),
+    evidence_url VARCHAR(500),
+    is_public TINYINT(1) NOT NULL DEFAULT 0,
+    metadata JSON NOT NULL DEFAULT ('{}'),
+    occurred_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS idx_issue_delivery_events_issue ON issue_delivery_events(issue_id, occurred_at DESC);
+
+ALTER TABLE delivery_resolution_policies
+    ADD COLUMN IF NOT EXISTS require_all_installations TINYINT(1) NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS customer_notification_preferences (
+    organization_id CHAR(36) NOT NULL REFERENCES customer_organizations(id) ON DELETE CASCADE,
+    channel VARCHAR(32) NOT NULL DEFAULT 'email',
+    enabled TINYINT(1) NOT NULL DEFAULT 1,
+    notify_on_fix_available TINYINT(1) NOT NULL DEFAULT 1,
+    notify_on_verified_fixed TINYINT(1) NOT NULL DEFAULT 1,
+    notify_on_rollback TINYINT(1) NOT NULL DEFAULT 1,
+    recipient_email VARCHAR(255),
+    updated_by CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (organization_id, channel)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS customer_notifications (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    workspace_id CHAR(36) NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    issue_id CHAR(36) NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+    organization_id CHAR(36) NOT NULL REFERENCES customer_organizations(id) ON DELETE CASCADE,
+    operation_id CHAR(36) NOT NULL,
+    channel VARCHAR(32) NOT NULL DEFAULT 'email',
+    recipient VARCHAR(255) NOT NULL,
+    subject VARCHAR(240) NOT NULL,
+    body TEXT NOT NULL,
+    status VARCHAR(24) NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'sent', 'suppressed', 'failed')),
+    attempts INT NOT NULL DEFAULT 0,
+    last_error TEXT,
+    approved_by CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    sent_at DATETIME(6),
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    UNIQUE (workspace_id, operation_id)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS idx_customer_notifications_issue ON customer_notifications(issue_id, created_at DESC);
+
+-- Migration: 20270111000000_phase2_automation_and_incidents.sql
+ALTER TABLE workspace_automation_rules
+    ADD COLUMN IF NOT EXISTS steps JSON NOT NULL DEFAULT ('[]');
+
+CREATE TABLE IF NOT EXISTS automation_step_executions (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    workspace_id CHAR(36) NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    execution_id BIGINT REFERENCES automation_executions(id) ON DELETE CASCADE,
+    rule_id CHAR(36) NOT NULL REFERENCES workspace_automation_rules(id) ON DELETE CASCADE,
+    issue_id CHAR(36) REFERENCES issues(id) ON DELETE CASCADE,
+    step_id VARCHAR(64) NOT NULL,
+    step_kind VARCHAR(32) NOT NULL,
+    status VARCHAR(24) NOT NULL CHECK (status IN ('pending', 'waiting_approval', 'succeeded', 'failed', 'skipped')),
+    attempts INT NOT NULL DEFAULT 1,
+    redacted_input JSON NOT NULL DEFAULT ('{}'),
+    message TEXT,
+    approved_by CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    approved_at DATETIME(6),
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS idx_automation_step_exec_rule ON automation_step_executions(workspace_id, rule_id, created_at DESC);
+
+-- Migration: 20270112000000_phase3_ai_governance_and_forecasts.sql
+ALTER TABLE workspace_ai_bot_settings
+    ADD COLUMN IF NOT EXISTS daily_request_budget INT NOT NULL DEFAULT 200
+        CHECK (daily_request_budget BETWEEN 1 AND 100000),
+    ADD COLUMN IF NOT EXISTS allowed_roles JSON NOT NULL DEFAULT ('["Owner","Admin","Member"]'),
+    ADD COLUMN IF NOT EXISTS retention_days INT NOT NULL DEFAULT 90
+        CHECK (retention_days BETWEEN 1 AND 3650);
+
+ALTER TABLE assistant_proposals
+    ADD COLUMN IF NOT EXISTS citation_warnings JSON NOT NULL DEFAULT ('[]'),
+    ADD COLUMN IF NOT EXISTS applied_target_type VARCHAR(32),
+    ADD COLUMN IF NOT EXISTS applied_target_id CHAR(36);
+
+CREATE TABLE IF NOT EXISTS forecast_snapshots (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    workspace_id CHAR(36) NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    project_id CHAR(36) NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    open_count INT NOT NULL,
+    p50_sprints INT,
+    p80_sprints INT,
+    median_throughput DOUBLE,
+    risk_factors JSON NOT NULL DEFAULT ('[]'),
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS idx_forecast_snapshots_proj ON forecast_snapshots(project_id, created_at DESC);
+
+-- Migration: 20270113000000_phase4_planning_qa_budgets.sql
+CREATE TABLE IF NOT EXISTS workspace_shared_releases (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    workspace_id CHAR(36) NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    name VARCHAR(120) NOT NULL,
+    target_date DATE,
+    status VARCHAR(24) NOT NULL DEFAULT 'planned' CHECK (status IN ('planned', 'in_progress', 'released', 'cancelled')),
+    project_ids CHAR(36)[] NOT NULL DEFAULT '{}',
+    notes TEXT NOT NULL DEFAULT (''),
+    created_by CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS idx_shared_releases_ws ON workspace_shared_releases(workspace_id, target_date);
+
+CREATE TABLE IF NOT EXISTS planning_scenarios (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    workspace_id CHAR(36) NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    name VARCHAR(120) NOT NULL,
+    description TEXT NOT NULL DEFAULT (''),
+    changes_json JSON NOT NULL DEFAULT ('[]'),
+    revision INT NOT NULL DEFAULT 1,
+    status VARCHAR(24) NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'applied', 'archived')),
+    created_by CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    updated_by CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS idx_planning_scenarios_ws ON planning_scenarios(workspace_id, updated_at DESC);
+
+ALTER TABLE case_results
+    ADD COLUMN IF NOT EXISTS runner_id CHAR(36) REFERENCES ci_runners(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS ci_run_id CHAR(36) REFERENCES ci_workflow_runs(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS provenance VARCHAR(32) NOT NULL DEFAULT 'manual';
+
+CREATE TABLE IF NOT EXISTS qa_test_plans (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    project_id CHAR(36) NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    name VARCHAR(160) NOT NULL,
+    target_build VARCHAR(128) NOT NULL DEFAULT '',
+    status VARCHAR(24) NOT NULL DEFAULT 'active' CHECK (status IN ('draft', 'active', 'completed', 'archived')),
+    revision INT NOT NULL DEFAULT 1,
+    case_ids CHAR(36)[] NOT NULL DEFAULT '{}',
+    created_by CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS idx_qa_test_plans_proj ON qa_test_plans(project_id, updated_at DESC);
+
+ALTER TABLE workspace_allocations
+    ADD CONSTRAINT workspace_allocations_percent_check CHECK (percent BETWEEN -100 AND 100 AND percent <> 0);
+
+ALTER TABLE workspace_allocations
+    ADD COLUMN IF NOT EXISTS currency VARCHAR(3) NOT NULL DEFAULT 'USD',
+    ADD COLUMN IF NOT EXISTS correction_of CHAR(36) REFERENCES workspace_allocations(id) ON DELETE RESTRICT,
+    ADD COLUMN IF NOT EXISTS note VARCHAR(500) NOT NULL DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS workspace_work_calendars (
+    workspace_id CHAR(36) PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
+    name VARCHAR(80) NOT NULL DEFAULT 'Standard',
+    timezone VARCHAR(64) NOT NULL DEFAULT 'UTC',
+    work_days INT[] NOT NULL DEFAULT ('["1","2","3","4","5"]'),
+    hours_per_day INT NOT NULL DEFAULT 8 CHECK (hours_per_day BETWEEN 1 AND 24),
+    holidays JSON NOT NULL DEFAULT '{}'[],
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS workspace_exchange_rates (
+    workspace_id CHAR(36) NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    from_currency VARCHAR(3) NOT NULL,
+    to_currency VARCHAR(3) NOT NULL,
+    rate DOUBLE NOT NULL CHECK (rate > 0),
+    effective_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (workspace_id, from_currency, to_currency)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS project_budgets (
+    project_id CHAR(36) PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    workspace_id CHAR(36) NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    currency VARCHAR(3) NOT NULL DEFAULT 'USD',
+    budget_cents BIGINT NOT NULL CHECK (budget_cents >= 0),
+    alert_threshold_pct INT NOT NULL DEFAULT 80 CHECK (alert_threshold_pct BETWEEN 1 AND 100),
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Migration: 20270114000000_phase5_whiteboard_exchange_offline.sql
+ALTER TABLE project_board_notes
+    ADD COLUMN IF NOT EXISTS kind VARCHAR(24) NOT NULL DEFAULT 'sticky'
+        CHECK (kind IN ('sticky', 'shape', 'frame', 'connector')),
+    ADD COLUMN IF NOT EXISTS width INT NOT NULL DEFAULT 192
+        CHECK (width BETWEEN 40 AND 2000),
+    ADD COLUMN IF NOT EXISTS height INT NOT NULL DEFAULT 144
+        CHECK (height BETWEEN 40 AND 2000),
+    ADD COLUMN IF NOT EXISTS meta JSON NOT NULL DEFAULT ('{}');
+
+CREATE TABLE IF NOT EXISTS whiteboard_snapshots (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    project_id CHAR(36) NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    name VARCHAR(120) NOT NULL,
+    nodes_json JSON NOT NULL,
+    created_by CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS idx_whiteboard_snapshots_proj ON whiteboard_snapshots(project_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS whiteboard_presence (
+    project_id CHAR(36) NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    user_id CHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    cursor_x INT NOT NULL DEFAULT 0,
+    cursor_y INT NOT NULL DEFAULT 0,
+    seen_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (project_id, user_id)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE exchange_channels
+    ADD COLUMN IF NOT EXISTS field_mapping JSON NOT NULL DEFAULT ('{}'),
+    ADD COLUMN IF NOT EXISTS peer_endpoint VARCHAR(500);
+
+CREATE TABLE IF NOT EXISTS exchange_deliveries (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    channel_id CHAR(36) NOT NULL REFERENCES exchange_channels(id) ON DELETE CASCADE,
+    message_id CHAR(36) NOT NULL REFERENCES exchange_messages(id) ON DELETE CASCADE,
+    target_url VARCHAR(500) NOT NULL,
+    status VARCHAR(24) NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'delivered', 'failed')),
+    attempts INT NOT NULL DEFAULT 0,
+    http_status INT,
+    last_error TEXT,
+    next_retry_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    delivered_at DATETIME(6),
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    UNIQUE (message_id)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS idx_exchange_deliveries_channel ON exchange_deliveries(channel_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS project_sync_tombstones (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    project_id CHAR(36) NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    entity_type VARCHAR(24) NOT NULL CHECK (entity_type IN ('issue', 'doc', 'attachment')),
+    entity_id CHAR(36) NOT NULL,
+    deleted_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX IF NOT EXISTS idx_project_sync_tombstones_proj ON project_sync_tombstones(project_id, deleted_at);
+
+-- Migration: 20270115000000_phase6_apps_and_extensions.sql
+ALTER TABLE workspace_app_records
+    ADD COLUMN IF NOT EXISTS computed_fields JSON NOT NULL DEFAULT ('{}');
+
+ALTER TABLE extension_activity
+    ADD COLUMN IF NOT EXISTS status VARCHAR(24) NOT NULL DEFAULT 'succeeded',
+    ADD COLUMN IF NOT EXISTS error_message TEXT;
+
+CREATE TABLE IF NOT EXISTS workspace_extension_signing_keys (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    workspace_id CHAR(36) NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    key_name VARCHAR(80) NOT NULL,
+    public_key_hex VARCHAR(64) NOT NULL,
+    created_by CHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    UNIQUE (workspace_id, public_key_hex)
+)
+  ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Migration: 20270116000000_offline_tombstones_and_retries.sql
+ALTER TABLE customer_notifications
+    ADD COLUMN IF NOT EXISTS next_retry_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6);
+
+CREATE INDEX IF NOT EXISTS idx_customer_notifications_retry
+    ON customer_notifications(status, next_retry_at);
+
+CREATE INDEX IF NOT EXISTS idx_exchange_deliveries_retry
+    ON exchange_deliveries(status, next_retry_at);
+
 -- ============================================================================
 -- MariaDB Stored Functions (PostgreSQL compatibility equivalents)
 -- ============================================================================
@@ -2049,5 +2741,21 @@ INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, ex
 INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (20261218110000, 'sprint external ids', 1, UNHEX('6fafce9cccbf7a61c074d3958e13f79f25dac3ed7eba364b6ff7b48d00cf741443c88cca5fe9aab38f208d09d8bc59b7'), 0);
 INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (20261222000000, 'issue key history', 1, UNHEX('2a822911c707e0f54b5f07fe66f199e5e4494560469e847e56ddf1b22c17f169d252b332f2426bb5c7de04b7ff761026'), 0);
 INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (20270101000000, 'jsm service management', 1, UNHEX('f0e26e1506817a0a84b8abbbbe37ef71469094dba2f54c0d06272ba8205cb260fb19a7ab714d7f0cc0fe4629531dd4db'), 0);
+INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (20270102000000, 'service workflows', 1, UNHEX('1ff85956b78be837aa3aff33d0241ed2a9852c5293f90d837b1298b8a86cd6180bcc4cead1f359d1424ac467b2fba01c'), 0);
+INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (20270102000001, 'phase1a deployment gates', 1, UNHEX('1ef04024765cb98ef07ebfec21dae258bb4a7516608fe2af5c795a2e6a8faecf19548b2c69abda5c3a02f4bbe7355d67'), 0);
+INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (20270103000000, 'automatic ci', 1, UNHEX('657f750b147b351cd576ad4c960dc630151f9bc6061296cfc6615e594c7a766d4c6ae1234fc26418ec19e8c2659b8bd4'), 0);
+INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (20270104000000, 'delivery and quality', 1, UNHEX('0cd5a75294fa3b8069d39e84ffb2228abf435af55263905c9c919a3ce41c24277dd560adc66b0799c26832d6569ef892'), 0);
+INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (20270105000000, 'rules assistance planning', 1, UNHEX('b1110522d0727a90cf5a01c152807dd9fe30b51f799fc842ca68861041fb10d3bd59a8dc0345c1a01bb29ec43c109a34'), 0);
+INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (20270106000000, 'workspace extensions', 1, UNHEX('ed430bca480bf87f0bbe24648b3fc7af8bfe116e426c9b279ef9e52f75fd1692b11b81de332a3caf0b519d969decf905'), 0);
+INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (20270107000000, 'local receiver', 1, UNHEX('2c22ab927e2343301655894fa7455558fa5eea392cca0dc722403727a7419e6674c0442d3c692a7badae57d32d6bd7e6'), 0);
+INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (20270108000000, 'resolution policy', 1, UNHEX('2df2fe413e1306715f4f95d3da92ddb32fab5cec33b7572c7e5ef46a32d29617eb015dd7a6a8b3f0d7d19a6c4d129005'), 0);
+INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (20270109000000, 'execution evidence', 1, UNHEX('d6d9b39683bde08404cb7b34b96a23b97d939bd45dd15e99d37468559419a49788eca1af02135b1cecbf30f4aa0814f3'), 0);
+INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (20270110000000, 'phase1 delivery completeness', 1, UNHEX('a7e3ac35316473fb4d8941a81f79d58e9f6ee8d951265235bb3c34088ee41f3e9753375f2118c31717df7b6a6a4d0200'), 0);
+INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (20270111000000, 'phase2 automation and incidents', 1, UNHEX('d546dc113ad158f72f9f01730a69a9e79afb8d3da42d6a45d2e29df5aa76df9df045715fae92777c2e10b52e32c905de'), 0);
+INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (20270112000000, 'phase3 ai governance and forecasts', 1, UNHEX('c27984393f7837e6b5a98f4ef6ab8c736086256e613085a3b0b1857f743fe436e71baa4ce1d5f344c1ebac05ffd4e78a'), 0);
+INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (20270113000000, 'phase4 planning qa budgets', 1, UNHEX('b61e82d88108b07eb426b4aa81c34caa8ac6bfdc62c53ca89910c244e343429c213ba149df5a0847e97edda8b37996b1'), 0);
+INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (20270114000000, 'phase5 whiteboard exchange offline', 1, UNHEX('36d01029d674cec7e915536b07c8087b71c45753c20c6e9ba1c690437d733b96436984e1592884cace4a19095d299fbf'), 0);
+INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (20270115000000, 'phase6 apps and extensions', 1, UNHEX('67c35ecc2988fe1767f641e2b6ad26b2ed3ddb6cfe6b36509414c6ec235e4793c69812f3340d6f3c9cef8632637dfc7b'), 0);
+INSERT IGNORE INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (20270116000000, 'offline tombstones and retries', 1, UNHEX('61780263534d3e01f2c96e5e2d05dde1574e479029276c18f0400798d8591c92de170874a048ae1ac3478e86e4e62d63'), 0);
 
 SET foreign_key_checks = 1;

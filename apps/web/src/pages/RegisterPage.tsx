@@ -13,6 +13,7 @@ export function RegisterPage() {
   useDocumentMeta({
     title: "Create an account | Kanbrix",
     description: "Create a Kanbrix account to start tracking issues, Kanban boards, and sprints.",
+    robots: "noindex, nofollow",
   });
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");

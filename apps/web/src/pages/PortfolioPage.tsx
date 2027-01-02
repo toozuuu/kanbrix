@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PlanningTools } from "../components/PlanningTools";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -115,6 +116,7 @@ export function PortfolioPage() {
           <p className="text-sm text-destructive">Could not load workspace portfolio.</p>
         ) : (
           <div className="space-y-6">
+            <PlanningTools key={currentWorkspace.id} workspace={currentWorkspace.id} projects={projects} admin={canExportAudit}/>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-xl border border-border bg-card p-4">
                 <p className="text-xs font-medium text-muted-foreground">Active Projects</p>

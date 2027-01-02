@@ -1,4 +1,5 @@
 pub mod cmdb;
+pub mod deployment_policy;
 pub mod itil;
 pub mod ops;
 pub mod portal;
@@ -21,6 +22,11 @@ pub fn workspace_routes() -> Router<AppState> {
         .route(
             "/{workspace_id}/customer-orgs/{org_id}",
             patch(portal::update_customer_org).delete(portal::delete_customer_org),
+        )
+        .route(
+            "/{workspace_id}/customer-orgs/{org_id}/notification-preferences",
+            get(crate::domain::issues::evidence::get_notification_preferences)
+                .put(crate::domain::issues::evidence::save_notification_preferences),
         )
         // Assets / CMDB
         .route(
@@ -142,6 +148,23 @@ pub fn project_routes() -> Router<AppState> {
             delete(itil::delete_freeze_window),
         )
         .route(
+            "/{project_id}/deployment-environments",
+            get(deployment_policy::list_deployment_environments)
+                .post(deployment_policy::upsert_deployment_environment),
+        )
+        .route(
+            "/{project_id}/deployment-environments/{env_id}",
+            delete(deployment_policy::delete_deployment_environment),
+        )
+        .route(
+            "/{project_id}/deployment-jobs",
+            get(deployment_policy::list_project_deployment_jobs),
+        )
+        .route(
+            "/{project_id}/deployment-decisions",
+            get(deployment_policy::list_deployment_decisions),
+        )
+        .route(
             "/{project_id}/alert-integrations",
             get(itil::list_alert_integrations).post(itil::create_alert_integration),
         )
@@ -228,6 +251,10 @@ pub fn public_portal_routes() -> Router<AppState> {
         .route(
             "/{slug}/requests/{issue_id}/reopen",
             post(portal::portal_reopen_request),
+        )
+        .route(
+            "/{slug}/requests/{issue_id}/confirm-fix",
+            post(portal::portal_confirm_fix),
         )
         .route(
             "/{slug}/requests/{issue_id}/attachments",

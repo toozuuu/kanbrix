@@ -21,6 +21,7 @@ export function LoginPage() {
   useDocumentMeta({
     title: "Sign in | Kanbrix",
     description: "Sign in to your Kanbrix workspace to manage issues, Kanban boards, and sprints.",
+    robots: "noindex, nofollow",
   });
     const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

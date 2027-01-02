@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   Bot,
@@ -42,6 +42,7 @@ import { Button } from "../components/ui/Button";
 import { DateField } from "../components/ui/DateField";
 import { SelectBox } from "../components/ui/SelectBox";
 import { Markdown } from "../components/MarkdownEditor";
+import { useDocumentMeta } from "../lib/useDocumentMeta";
 import { cn, formatRelativeTime } from "../lib/utils";
 
 function tokenKey(slug: string) {
@@ -55,6 +56,14 @@ export function CustomerPortalPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  useDocumentMeta({
+    title: portal ? `${portal.title} | Kanbrix Help Center` : "Help Center | Kanbrix",
+    description:
+      portal?.welcome_message ||
+      "Submit support requests, browse Knowledge Base articles, and track ticket progress.",
+    canonicalPath: slug ? `/portal/${encodeURIComponent(slug)}` : undefined,
+  });
+
   const [token, setToken] = useState<string>(() => localStorage.getItem(tokenKey(slug)) ?? "");
   const [customer, setCustomer] = useState<PortalCustomerProfile | null>(null);
   const [authMode, setAuthMode] = useState<"none" | "login" | "register">("none");
@@ -66,7 +75,11 @@ export function CustomerPortalPage() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
 
-  const [activeTab, setActiveTab] = useState<"submit" | "requests">("submit");
+  const [params, setParams] = useSearchParams();
+  const requestId = params.get("request");
+  const activeTab = requestId || params.get("tab") === "requests" ? "requests" : "submit";
+  const [requestMessage, setRequestMessage] = useState("");
+  const [receiptId, setReceiptId] = useState("");
   const [selectedType, setSelectedType] = useState<ServiceRequestType | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -332,7 +345,10 @@ export function CustomerPortalPage() {
     setSubmitting(true);
     setError(null);
     try {
-      if (!savedRequest) setSubmitSuccess(null);
+      if (!savedRequest) {
+        setSubmitSuccess(null);
+        setReceiptId("");
+      }
       const res = savedRequest ?? await serviceDeskApi.publicPortal.createRequest(
         slug,
         {
@@ -346,6 +362,7 @@ export function CustomerPortalPage() {
         token || undefined,
       );
       setSavedRequest(res);
+      if (customer || anonEmail.trim()) setReceiptId(res.id);
       setSubmitSuccess(`Request ${res.identifier} created (${res.status_name}).`);
       for (const file of pendingFiles) {
         await serviceDeskApi.publicPortal.uploadAttachment(slug, res.id, file, {
@@ -370,14 +387,22 @@ export function CustomerPortalPage() {
     }
   };
 
-  const openRequestDetail = async (issueId: string) => {
-    if (!token) return;
-    const detail = await serviceDeskApi.publicPortal.getRequest(slug, issueId, token);
-    setSelectedReq(detail);
+  useEffect(() => {
+    setSelectedReq(null);
     setEditingReq(false);
     setEditingCommentId(null);
     setConfirmDeleteAttId(null);
-  };
+    setRequestMessage("");
+    if (!requestId || !customer || !token) return;
+    let active = true;
+    setRequestMessage("Loading request…");
+    serviceDeskApi.publicPortal.getRequest(slug, requestId, token).then(detail => {
+      if (active) setSelectedReq(detail);
+    }).catch(() => {
+      if (active) setRequestMessage("Request unavailable. Check your account and the request link.");
+    });
+    return () => { active = false; };
+  }, [slug, requestId, customer, token]);
 
   const startEditRequest = () => {
     if (!selectedReq) return;
@@ -474,6 +499,32 @@ export function CustomerPortalPage() {
           : r,
       ),
     );
+  };
+
+  const handleConfirmFix = async (confirmed: boolean) => {
+    if (!selectedReq || !token) return;
+    try {
+      const res = await serviceDeskApi.publicPortal.confirmFix(slug, selectedReq.id, { confirmed }, token);
+      const refreshed = await serviceDeskApi.publicPortal.getRequest(slug, selectedReq.id, token);
+      setSelectedReq(refreshed);
+      setRequests((prev) =>
+        prev.map((r) =>
+          r.id === refreshed.id
+            ? { ...r, status_name: refreshed.status_name, status_category: refreshed.status_category, updated_at: refreshed.updated_at }
+            : r,
+        ),
+      );
+      toast(
+        confirmed
+          ? "Thanks for confirming the fix!"
+          : res.reopened
+            ? "Request reopened and engineering notified."
+            : "Feedback recorded for support.",
+        "success",
+      );
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not record confirmation", "error");
+    }
   };
 
   const handleUploadDetailFiles = async (files: FileList | null) => {
@@ -587,9 +638,9 @@ export function CustomerPortalPage() {
       </header>
 
       <main className="mx-auto max-w-5xl space-y-6 px-6 py-8">
-        {portal.welcome_message && (
+        {(portal.welcome_message || portal.kb_enabled || portal.virtual_agent_enabled) && (
           <section className="rounded-2xl border border-border bg-card p-6 shadow-sm">
-            <p className="mb-4 text-base font-medium text-foreground">{portal.welcome_message}</p>
+            {portal.welcome_message && <p className="mb-4 text-base font-medium text-foreground">{portal.welcome_message}</p>}
             {(portal.kb_enabled || portal.virtual_agent_enabled) && (
               <div className="space-y-3">
                 <div className="flex flex-wrap gap-2">
@@ -631,6 +682,17 @@ export function CustomerPortalPage() {
                       >
                         <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
                         Yes, this solved my issue
+                      </Button>
+                      <Button type="button" size="sm" disabled={!!savedRequest || submitting} onClick={() => {
+                        const question = kbQuery.trim();
+                        if (!title.trim()) setTitle(question.slice(0, 255));
+                        if ((title.trim() || question.length > 255) && !description.includes(question)) {
+                          setDescription([description, question].filter(Boolean).join("\n\n"));
+                        }
+                        setParams({});
+                        window.requestAnimationFrame(() => document.getElementById("portal-req-title")?.focus());
+                      }}>
+                        Contact support
                       </Button>
                     </div>
                   </div>
@@ -902,7 +964,7 @@ export function CustomerPortalPage() {
         <div className="flex items-center gap-2 border-b border-border pb-2">
           <button
             type="button"
-            onClick={() => setActiveTab("submit")}
+            onClick={() => setParams({})}
             className={cn(
               "rounded-lg px-3 py-1.5 text-sm font-medium",
               activeTab === "submit" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-secondary",
@@ -912,7 +974,7 @@ export function CustomerPortalPage() {
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab("requests")}
+            onClick={() => setParams({ tab: "requests" })}
             className={cn(
               "rounded-lg px-3 py-1.5 text-sm font-medium",
               activeTab === "requests" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-secondary",
@@ -967,7 +1029,8 @@ export function CustomerPortalPage() {
               </h2>
               {submitSuccess && (
                 <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300">
-                  {submitSuccess}
+                  <span>{submitSuccess}</span>
+                  {receiptId && !savedRequest && <Link className="ml-2 underline" to={`?request=${receiptId}`}>Track request</Link>}
                 </div>
               )}
               {error && (
@@ -1225,7 +1288,7 @@ export function CustomerPortalPage() {
                     <button
                       type="button"
                       key={r.id}
-                      onClick={() => void openRequestDetail(r.id)}
+                      onClick={() => setParams({ request: r.id })}
                       className={cn(
                         "w-full rounded-xl border p-3.5 text-left transition-colors",
                         selectedReq?.id === r.id ? "border-primary bg-primary/5" : "border-border bg-card hover:bg-secondary/40",
@@ -1249,7 +1312,7 @@ export function CustomerPortalPage() {
               <div className="rounded-2xl border border-border bg-card p-5 md:col-span-3">
                 {!selectedReq ? (
                   <div className="flex h-48 items-center justify-center text-sm text-muted-foreground">
-                    Select a request to view updates and reply.
+                    {requestMessage || "Select a request to view updates and reply."}
                   </div>
                 ) : (
                   <div className="space-y-4">
@@ -1277,6 +1340,49 @@ export function CustomerPortalPage() {
                       </div>
                     </div>
 
+                    {selectedReq.installation_updates?.map((update) => (
+                      <div
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3 text-sm"
+                        key={JSON.stringify([update.product, update.line])}
+                      >
+                        <p>
+                          <strong>
+                            {update.product} {update.line}
+                          </strong>{" "}
+                          · Production · {update.status} · {new Date(update.observed_at).toLocaleDateString()}
+                        </p>
+                        {update.status === "verified fixed" && (
+                          <div className="flex items-center gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => void handleConfirmFix(true)}
+                            >
+                              Confirm fix
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => void handleConfirmFix(false)}
+                            >
+                              Still broken
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                    {selectedReq.delivery_confirmations && selectedReq.delivery_confirmations.length > 0 && (
+                      <div className="space-y-1 rounded-lg border border-border bg-secondary/20 p-2.5 text-xs">
+                        {selectedReq.delivery_confirmations.slice(0, 3).map((conf) => (
+                          <p key={conf.id}>
+                            <span className="font-semibold capitalize">{conf.status}</span> · {conf.label}
+                            {conf.actor ? ` (${conf.actor})` : ""} · {formatRelativeTime(conf.occurred_at)}
+                          </p>
+                        ))}
+                      </div>
+                    )}
                     {!selectedReq.can_edit && selectedReq.edit_lock_reason && (
                       <div className="flex items-center gap-2 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-xs text-muted-foreground">
                         <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

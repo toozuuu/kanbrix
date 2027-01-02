@@ -17,7 +17,7 @@ MariaDB 10.11+ / 11.x (deploy/mariadb/schema.sql)
 
 ## Quick Start (Bare Metal / No Docker)
 
-1. Load the generated MariaDB schema (all 79 tables + `workflow_category_bucket` function + `_sqlx_migrations`):
+1. Load the generated MariaDB schema (all 126 tables + `workflow_category_bucket` function + `_sqlx_migrations`):
 
 ```sh
 mariadb -u kanbrix -p kanbrix < deploy/mariadb/schema.sql

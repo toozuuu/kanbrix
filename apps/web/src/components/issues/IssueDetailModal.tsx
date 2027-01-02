@@ -13,6 +13,10 @@ import {
 import { IssueTypeIcon } from "./IssueTypeIcon";
 import { IssueRelationsPanel } from "./IssueRelationsPanel";
 import { IssueAutomation, IssueDevelopment } from "./IssueTools";
+import { DeliveryTimeline } from "./DeliveryTimeline";
+import { Installations, RequirementTests, SimilarIssues } from "./IssueEvidence";
+import { AssistantReview } from "./AssistantReview";
+import { TicketExchange } from "./TicketExchange";
 import { IssueTimeTools } from "./IssueTimeTools";
 import { ConfirmAction } from "../ui/ActionDialogs";
 import { SelectBox } from "../ui/SelectBox";
@@ -1305,6 +1309,7 @@ export function IssueDetailModal({
               </section>
 
               <IssueActivitySection
+                replyContext={{ projectId: issue.project_id, identifier: issue.identifier, reporter: issue.reporter_name }}
                 activityView={activityView}
                 onActivityViewChange={setActivityView}
                 comments={comments}
@@ -1679,6 +1684,14 @@ export function IssueDetailModal({
               </p>
               <div className="space-y-2 pt-2">
                 <IssueDevelopment issue={issue} canManageIntegrations={canManageIntegrations} onConnectCodingTool={onConnectCodingTool} />
+                <DeliveryTimeline issueId={issue.id} />
+                {canEditIssues && workspaceId && <div key={issue.id} className="space-y-2">
+                  <Installations issue={issue.id} workspace={workspaceId} admin={role==="Owner"||role==="Admin"} />
+                  <SimilarIssues issue={issue.id} />
+                  {canManageIntegrations&&<TicketExchange issue={issue.id}/>}
+                  <RequirementTests issue={issue.id} requirement={issue} initialStatus={statuses.find(status=>status.category==="Todo"||status.category==="Backlog")?.id}/>
+                  <AssistantReview workspace={workspaceId} issue={issue.id} version={issue.updated_at} user={user?.id} admin={role==="Admin"||role==="Owner"} ready={!!aiBotStatus.data?.enabled} />
+                </div>}
                 <IssueTimeTools issueId={issue.id} canEdit={canEditIssues}>
                   {draft ? (
                     <Input label="Story points" type="number" min={0} max={2147483647} step={1}

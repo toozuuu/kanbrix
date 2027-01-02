@@ -71,3 +71,21 @@ describe("sign-up button", () => {
     expect(screen.queryByRole("link", signUp)).not.toBeInTheDocument();
   });
 });
+
+describe("full project user guide", () => {
+  it("renders all 16 user guide chapters with screenshots, filters by category, and opens/closes the lightbox", () => {
+    render(<MemoryRouter><LandingPage marketingOnly /></MemoryRouter>);
+    const guide = within(screen.getByRole("region", { name: "Full Kanbrix User Guide" }));
+    expect(guide.getAllByRole("img")).toHaveLength(16);
+
+    fireEvent.click(guide.getByRole("tab", { name: /Service Desk & ITIL/i }));
+    expect(guide.getAllByRole("img")).toHaveLength(3);
+    expect(guide.getByRole("heading", { level: 3, name: /Branded Customer Help Center/i })).toBeInTheDocument();
+
+    fireEvent.click(guide.getByRole("button", { name: /Inspect full-size screenshot for Branded Customer Help Center/i }));
+    const dialog = screen.getByRole("dialog", { name: /Screenshot preview: Branded Customer Help Center/i });
+    expect(dialog).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close screenshot preview" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});

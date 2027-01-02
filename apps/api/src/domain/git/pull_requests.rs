@@ -418,6 +418,19 @@ pub async fn create_pull_request(
     let combined = format!("{title}\n{body}");
     let keys = dated_keys(None, &combined, created_at, created_at);
     sync_linked_issues(&state.pool, repo.project_id, pr_id, &keys).await?;
+    if let Err(error) = crate::domain::actions::automatic::on_ref(
+        &state.pool,
+        repo_id,
+        &disk_path,
+        source,
+        &base_sha,
+        &head_sha,
+        true,
+    )
+    .await
+    {
+        tracing::warn!(%error,%repo_id,"PR CI scheduling failed");
+    }
 
     let created = fetch_pr(&state.pool, repo_id, pr_id).await?;
     Ok((StatusCode::CREATED, Json(created)))
@@ -656,15 +669,23 @@ pub async fn merge_pull_request(
                 )));
             }
         }
-        if rule.require_status_checks && !pr.head_sha.is_empty() {
+        if rule.require_status_checks {
+            let path = engine::repo_disk_path(repo.workspace_id, repo.id);
+            if pr.head_sha.is_empty()
+                || engine::resolve_ref_oid(&path, &pr.source_branch).await? != pr.head_sha
+            {
+                return Err(AppError::Conflict(
+                    "Source branch changed. Refresh CI checks before merging".into(),
+                ));
+            }
             let failed_or_pending = match cached_failed_or_pending {
                 Some(count) => count,
                 None => {
                     let count: i64 = sqlx::query_scalar(
                         r#"
-                        SELECT COUNT(*)
+                        SELECT CASE WHEN COUNT(*)=0 THEN 1 ELSE COUNT(*) FILTER(WHERE state <> 'success') END
                         FROM ci_commit_statuses
-                        WHERE repository_id = $1 AND commit_sha = $2 AND state <> 'success'
+                        WHERE repository_id = $1 AND commit_sha = $2
                         "#,
                     )
                     .bind(repo_id)
@@ -728,6 +749,19 @@ pub async fn merge_pull_request(
     .await
     .map_err(AppError::DatabaseError)?;
 
+    if let Err(error) = crate::domain::actions::automatic::on_ref(
+        &state.pool,
+        repo_id,
+        &disk_path,
+        &pr.target_branch,
+        &pr.base_sha,
+        &merge_sha,
+        false,
+    )
+    .await
+    {
+        tracing::warn!(%error,%repo_id,"Merge CI scheduling failed");
+    }
     // Auto-close linked Kanbrix issues by moving them to the project's Done status.
     let done_status_id: Option<Uuid> = sqlx::query_scalar(
         r#"
@@ -747,7 +781,9 @@ pub async fn merge_pull_request(
             r#"
             UPDATE issues
             SET status_id = $1, updated_at = NOW()
-            WHERE id IN (
+            WHERE project_id=$3 AND archived_at IS NULL
+            AND NOT EXISTS(SELECT 1 FROM delivery_resolution_policies dp WHERE dp.issue_id=issues.id)
+            AND id IN (
                 SELECT issue_id FROM pull_request_issues
                 WHERE pull_request_id = $2 AND auto_close = TRUE
             )
@@ -755,6 +791,7 @@ pub async fn merge_pull_request(
         )
         .bind(done_id)
         .bind(pr_id)
+        .bind(repo.project_id)
         .execute(&state.pool)
         .await;
     }

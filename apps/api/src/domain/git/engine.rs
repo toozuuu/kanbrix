@@ -879,6 +879,33 @@ pub fn branch_matches_pattern(branch: &str, pattern: &str) -> bool {
     branch == pattern
 }
 
+pub async fn paths_changed(
+    path: &Path,
+    old: &str,
+    sha: &str,
+    prefix: &str,
+) -> Result<bool, AppError> {
+    validate_oid(sha)?;
+    let new_branch = old.bytes().all(|b| b == b'0');
+    let mut cmd = git_cmd(path);
+    cmd.arg("--literal-pathspecs");
+    if new_branch {
+        cmd.args(["ls-tree", "--name-only", sha, "--", prefix]);
+    } else {
+        validate_oid(old)?;
+        cmd.args(["diff", "--quiet", old, sha, "--", prefix]);
+    }
+    let out = cmd
+        .output()
+        .await
+        .map_err(|e| AppError::Internal(format!("git path check failed: {e}")))?;
+    match out.status.code() {
+        Some(0) => Ok(new_branch && !out.stdout.is_empty()),
+        Some(1) if !new_branch => Ok(true),
+        _ => Err(AppError::Internal("Git path comparison failed".into())),
+    }
+}
+
 pub async fn resolve_ref_oid(repo_path: &Path, git_ref: &str) -> Result<String, AppError> {
     validate_git_ref(git_ref)?;
     let out = git_cmd(repo_path)

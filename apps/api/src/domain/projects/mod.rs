@@ -11,6 +11,7 @@ pub mod releases;
 pub mod roadmap;
 pub mod sla;
 pub mod templates;
+mod whiteboard;
 pub mod workflow;
 
 use crate::common::state::AppState;
@@ -18,6 +19,36 @@ use axum::{routing::get, Router};
 
 pub fn routes() -> Router<AppState> {
     Router::new()
+        .route(
+            "/{project_id}/whiteboard",
+            get(whiteboard::list).post(whiteboard::save),
+        )
+        .route(
+            "/{project_id}/whiteboard/snapshots",
+            get(whiteboard::list_snapshots).post(whiteboard::create_snapshot),
+        )
+        .route(
+            "/{project_id}/whiteboard/snapshots/{snap_id}/restore",
+            axum::routing::post(whiteboard::restore_snapshot),
+        )
+        .route(
+            "/{project_id}/whiteboard/presence",
+            get(whiteboard::presence).post(whiteboard::heartbeat_presence),
+        )
+        .route(
+            "/{project_id}/whiteboard/{note}/convert",
+            axum::routing::post(whiteboard::convert),
+        )
+        .route("/{project_id}/offline-sync", get(whiteboard::offline_sync))
+        .route(
+            "/{project_id}/qa/test-plans",
+            get(crate::domain::issues::evidence::list_test_plans)
+                .post(crate::domain::issues::evidence::save_test_plan),
+        )
+        .route(
+            "/{project_id}/qa/retest-queue",
+            get(crate::domain::issues::evidence::retest_queue),
+        )
         .route("/{project_id}/docs", get(docs::list).post(docs::create))
         .route(
             "/{project_id}/docs/{doc_id}",

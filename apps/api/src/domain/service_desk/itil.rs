@@ -11,6 +11,9 @@ use uuid::Uuid;
 
 use crate::common::{auth::AuthenticatedUser, error::AppError, state::AppState};
 
+use super::deployment_policy::{
+    evaluate_deployment_policy, normalize_environment_slug, DeploymentPolicyInput,
+};
 use super::portal::{
     generate_random_token, require_admin_role, require_editor_role, require_project_access,
 };
@@ -40,6 +43,8 @@ pub struct IssueApprovalRow {
     pub target_status_id: Option<Uuid>,
     pub decline_status_id: Option<Uuid>,
     pub status: String,
+    pub reviewed_commit_sha: Option<String>,
+    pub expires_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub decided_at: Option<DateTime<Utc>>,
 }
@@ -54,6 +59,8 @@ pub struct IssueApprovalResponse {
     pub target_status_id: Option<Uuid>,
     pub decline_status_id: Option<Uuid>,
     pub status: String,
+    pub reviewed_commit_sha: Option<String>,
+    pub expires_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub decided_at: Option<DateTime<Utc>>,
     pub votes: Vec<ApprovalVote>,
@@ -66,6 +73,8 @@ pub struct CreateApprovalRequest {
     pub target_status_id: Option<Uuid>,
     pub decline_status_id: Option<Uuid>,
     pub approver_emails: Vec<String>,
+    pub reviewed_commit_sha: Option<String>,
+    pub expires_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -82,7 +91,7 @@ pub async fn list_issue_approvals(
     let _ = require_project_access(&state.pool, project_id, user.id).await?;
     let approvals = sqlx::query_as::<_, IssueApprovalRow>(
         "SELECT id, issue_id, project_id, title, required_approvals, target_status_id,
-                decline_status_id, status, created_at, decided_at
+                decline_status_id, status, reviewed_commit_sha, expires_at, created_at, decided_at
          FROM issue_approvals
          WHERE project_id = $1 AND issue_id = $2
          ORDER BY created_at DESC",
@@ -114,6 +123,8 @@ pub async fn list_issue_approvals(
             target_status_id: a.target_status_id,
             decline_status_id: a.decline_status_id,
             status: a.status,
+            reviewed_commit_sha: a.reviewed_commit_sha,
+            expires_at: a.expires_at,
             created_at: a.created_at,
             decided_at: a.decided_at,
             votes,
@@ -130,7 +141,7 @@ pub async fn list_project_approvals(
     let _ = require_project_access(&state.pool, project_id, user.id).await?;
     let approvals = sqlx::query_as::<_, IssueApprovalRow>(
         "SELECT id, issue_id, project_id, title, required_approvals, target_status_id,
-                decline_status_id, status, created_at, decided_at
+                decline_status_id, status, reviewed_commit_sha, expires_at, created_at, decided_at
          FROM issue_approvals
          WHERE project_id = $1
          ORDER BY created_at DESC
@@ -162,6 +173,8 @@ pub async fn list_project_approvals(
             target_status_id: a.target_status_id,
             decline_status_id: a.decline_status_id,
             status: a.status,
+            reviewed_commit_sha: a.reviewed_commit_sha,
+            expires_at: a.expires_at,
             created_at: a.created_at,
             decided_at: a.decided_at,
             votes,
@@ -204,12 +217,33 @@ pub async fn create_issue_approval(
         .clamp(1, emails.len() as i32);
 
     let mut tx = state.pool.begin().await?;
+    let explicit_sha = req
+        .reviewed_commit_sha
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    let reviewed_commit_sha = if explicit_sha.is_some() {
+        explicit_sha
+    } else {
+        sqlx::query_scalar::<_, Option<String>>(
+            "SELECT commit_sha FROM change_requests WHERE issue_id = $1 AND project_id = $2",
+        )
+        .bind(issue_id)
+        .bind(project_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(AppError::DatabaseError)?
+        .flatten()
+    };
+
     let approval = sqlx::query_as::<_, IssueApprovalRow>(
         "INSERT INTO issue_approvals
-            (issue_id, project_id, title, required_approvals, target_status_id, decline_status_id, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+            (issue_id, project_id, title, required_approvals, target_status_id, decline_status_id,
+             reviewed_commit_sha, expires_at, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          RETURNING id, issue_id, project_id, title, required_approvals, target_status_id,
-                   decline_status_id, status, created_at, decided_at",
+                   decline_status_id, status, reviewed_commit_sha, expires_at, created_at, decided_at",
     )
     .bind(issue_id)
     .bind(project_id)
@@ -217,6 +251,8 @@ pub async fn create_issue_approval(
     .bind(required)
     .bind(req.target_status_id)
     .bind(req.decline_status_id)
+    .bind(&reviewed_commit_sha)
+    .bind(req.expires_at)
     .bind(user.id)
     .fetch_one(&mut *tx)
     .await
@@ -255,6 +291,8 @@ pub async fn create_issue_approval(
             target_status_id: approval.target_status_id,
             decline_status_id: approval.decline_status_id,
             status: approval.status,
+            reviewed_commit_sha: approval.reviewed_commit_sha,
+            expires_at: approval.expires_at,
             created_at: approval.created_at,
             decided_at: approval.decided_at,
             votes,
@@ -279,7 +317,7 @@ pub async fn decide_approval(
     let mut tx = state.pool.begin().await?;
     let approval = sqlx::query_as::<_, IssueApprovalRow>(
         "SELECT id, issue_id, project_id, title, required_approvals, target_status_id,
-                decline_status_id, status, created_at, decided_at
+                decline_status_id, status, reviewed_commit_sha, expires_at, created_at, decided_at
          FROM issue_approvals
          WHERE id = $1 AND project_id = $2
          FOR UPDATE",
@@ -294,6 +332,19 @@ pub async fn decide_approval(
     if approval.status != "pending" {
         return Err(AppError::Conflict(
             "This approval has already been decided".into(),
+        ));
+    }
+    if approval.expires_at.is_some_and(|exp| exp <= Utc::now()) {
+        sqlx::query(
+            "UPDATE issue_approvals SET status = 'expired', decided_at = NOW() WHERE id = $1",
+        )
+        .bind(approval_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(AppError::DatabaseError)?;
+        tx.commit().await?;
+        return Err(AppError::Conflict(
+            "This approval has expired and cannot accept votes".into(),
         ));
     }
     let email: String = sqlx::query_scalar("SELECT LOWER(email) FROM users WHERE id = $1")
@@ -387,8 +438,32 @@ pub async fn decide_approval(
     }
 
     if new_status != approval.status {
-        sqlx::query("UPDATE change_requests SET cab_approved=$1, updated_at=NOW() WHERE issue_id=$2 AND project_id=$3")
-        .bind(new_status=="approved").bind(approval.issue_id).bind(project_id).execute(&mut *tx).await?;
+        if new_status == "approved" {
+            sqlx::query(
+                "UPDATE change_requests
+                 SET cab_approved = TRUE,
+                     approved_commit_sha = COALESCE($1, commit_sha),
+                     updated_at = NOW()
+                 WHERE issue_id = $2 AND project_id = $3",
+            )
+            .bind(&approval.reviewed_commit_sha)
+            .bind(approval.issue_id)
+            .bind(project_id)
+            .execute(&mut *tx)
+            .await?;
+        } else {
+            sqlx::query(
+                "UPDATE change_requests
+                 SET cab_approved = FALSE,
+                     approved_commit_sha = NULL,
+                     updated_at = NOW()
+                 WHERE issue_id = $1 AND project_id = $2",
+            )
+            .bind(approval.issue_id)
+            .bind(project_id)
+            .execute(&mut *tx)
+            .await?;
+        }
     }
     tx.commit().await?;
     Ok(Json(json!({
@@ -417,6 +492,11 @@ pub struct ChangeRequestItem {
     pub backout_plan: Option<String>,
     pub implementation_plan: Option<String>,
     pub cab_approved: bool,
+    pub repository_id: Option<Uuid>,
+    pub commit_sha: Option<String>,
+    pub artifact_version_id: Option<Uuid>,
+    pub target_environment: Option<String>,
+    pub approved_commit_sha: Option<String>,
     pub updated_at: DateTime<Utc>,
 }
 
@@ -430,6 +510,10 @@ pub struct UpsertChangeRequestBody {
     pub backout_plan: Option<String>,
     pub implementation_plan: Option<String>,
     pub cab_approved: Option<bool>,
+    pub repository_id: Option<Uuid>,
+    pub commit_sha: Option<String>,
+    pub artifact_version_id: Option<Uuid>,
+    pub target_environment: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -463,7 +547,9 @@ pub async fn list_changes(
         "SELECT cr.issue_id, (p.project_key || '-' || i.issue_number::text) AS identifier,
                 i.title, s.name AS status_name,
                 cr.change_type, cr.risk_level, cr.impact, cr.planned_start, cr.planned_end,
-                cr.backout_plan, cr.implementation_plan, cr.cab_approved, cr.updated_at
+                cr.backout_plan, cr.implementation_plan, cr.cab_approved,
+                cr.repository_id, cr.commit_sha, cr.artifact_version_id,
+                cr.target_environment, cr.approved_commit_sha, cr.updated_at
          FROM change_requests cr
          JOIN issues i ON i.id = cr.issue_id
          JOIN projects p ON p.id = cr.project_id
@@ -485,8 +571,37 @@ pub async fn upsert_change_request(
     Path((project_id, issue_id)): Path<(Uuid, Uuid)>,
     Json(req): Json<UpsertChangeRequestBody>,
 ) -> Result<Json<Value>, AppError> {
-    let (_, role) = require_project_access(&state.pool, project_id, user.id).await?;
+    let (workspace_id, role) = require_project_access(&state.pool, project_id, user.id).await?;
     require_editor_role(&role)?;
+
+    // Ensure the issue belongs to this project.
+    let issue_exists: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM issues WHERE id = $1 AND project_id = $2 AND archived_at IS NULL",
+    )
+    .bind(issue_id)
+    .bind(project_id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?;
+    if issue_exists.is_none() {
+        return Err(AppError::NotFound("Issue not found in this project".into()));
+    }
+
+    // Ensure any linked repository belongs to the same workspace.
+    if let Some(repo_id) = req.repository_id {
+        let repo_ws: Option<Uuid> =
+            sqlx::query_scalar("SELECT workspace_id FROM repositories WHERE id = $1")
+                .bind(repo_id)
+                .fetch_optional(&state.pool)
+                .await
+                .map_err(AppError::DatabaseError)?;
+        if repo_ws != Some(workspace_id) {
+            return Err(AppError::Forbidden(
+                "Repository does not belong to this workspace".into(),
+            ));
+        }
+    }
+
     let ctype = req
         .change_type
         .as_deref()
@@ -505,14 +620,61 @@ pub async fn upsert_change_request(
         .map(|s| s.trim().to_ascii_lowercase())
         .filter(|s| matches!(s.as_str(), "low" | "medium" | "high"))
         .unwrap_or_else(|| "low".into());
-    let cab = req.cab_approved.unwrap_or(ctype == "standard");
+    let commit_sha = req
+        .commit_sha
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    let target_env = req
+        .target_environment
+        .as_deref()
+        .map(normalize_environment_slug)
+        .filter(|s| !s.is_empty());
+
+    // Prevent non-admin users from self-approving via a client-supplied boolean; preserve existing approval unless commit changed.
+    let existing_cr: Option<(bool, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT cab_approved, commit_sha, approved_commit_sha FROM change_requests WHERE issue_id = $1",
+    )
+    .bind(issue_id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(AppError::DatabaseError)?;
+
+    let commit_revised = existing_cr
+        .as_ref()
+        .and_then(|(_, prev_sha, _)| prev_sha.as_deref())
+        .is_some_and(|prev| {
+            commit_sha
+                .as_deref()
+                .is_some_and(|next| !prev.eq_ignore_ascii_case(next))
+        });
+
+    let (cab, approved_commit_sha) = if ctype == "standard" {
+        (true, commit_sha.clone())
+    } else if commit_revised {
+        // Revised commit requires fresh approval.
+        (false, None)
+    } else if let Some(explicit_cab) = req.cab_approved {
+        if explicit_cab && matches!(role.as_str(), "Owner" | "Admin") {
+            (true, commit_sha.clone())
+        } else if !explicit_cab {
+            (false, None)
+        } else {
+            existing_cr.map(|(c, _, a)| (c, a)).unwrap_or((false, None))
+        }
+    } else {
+        existing_cr.map(|(c, _, a)| (c, a)).unwrap_or((false, None))
+    };
+
     let gate_token = generate_random_token(16);
 
     sqlx::query(
         "INSERT INTO change_requests
             (issue_id, project_id, change_type, risk_level, impact, planned_start, planned_end,
-             backout_plan, implementation_plan, cab_approved, deployment_gate_token)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+             backout_plan, implementation_plan, cab_approved, deployment_gate_token,
+             repository_id, commit_sha, artifact_version_id, target_environment, approved_commit_sha)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
          ON CONFLICT (issue_id) DO UPDATE SET
             change_type = EXCLUDED.change_type,
             risk_level = EXCLUDED.risk_level,
@@ -522,6 +684,11 @@ pub async fn upsert_change_request(
             backout_plan = EXCLUDED.backout_plan,
             implementation_plan = EXCLUDED.implementation_plan,
             cab_approved = EXCLUDED.cab_approved,
+            repository_id = COALESCE(EXCLUDED.repository_id, change_requests.repository_id),
+            commit_sha = COALESCE(EXCLUDED.commit_sha, change_requests.commit_sha),
+            artifact_version_id = COALESCE(EXCLUDED.artifact_version_id, change_requests.artifact_version_id),
+            target_environment = COALESCE(EXCLUDED.target_environment, change_requests.target_environment),
+            approved_commit_sha = EXCLUDED.approved_commit_sha,
             updated_at = NOW()",
     )
     .bind(issue_id)
@@ -535,6 +702,11 @@ pub async fn upsert_change_request(
     .bind(req.implementation_plan.as_deref().map(str::trim))
     .bind(cab)
     .bind(&gate_token)
+    .bind(req.repository_id)
+    .bind(&commit_sha)
+    .bind(req.artifact_version_id)
+    .bind(&target_env)
+    .bind(&approved_commit_sha)
     .execute(&state.pool)
     .await
     .map_err(AppError::DatabaseError)?;
@@ -545,6 +717,10 @@ pub async fn upsert_change_request(
         "risk_level": risk,
         "impact": impact,
         "cab_approved": cab,
+        "repository_id": req.repository_id,
+        "commit_sha": commit_sha,
+        "target_environment": target_env,
+        "approved_commit_sha": approved_commit_sha,
     })))
 }
 
@@ -629,24 +805,26 @@ pub struct DeploymentGateResponse {
     pub allowed: bool,
     pub change_type: String,
     pub cab_approved: bool,
+    pub target_environment: Option<String>,
+    pub commit_sha: Option<String>,
     pub active_freezes: Vec<String>,
     pub reasons: Vec<String>,
+    pub next_action: Option<String>,
 }
 
-/// Evaluates whether a CI/CD deployment gated by a Change Request is allowed to proceed right now.
+/// Evaluates whether a CI/CD deployment gated by a Change Request is allowed to proceed right now
+/// using the same shared policy evaluator enforced at runner pickup.
 pub async fn check_deployment_gate(
     user: AuthenticatedUser,
     State(state): State<AppState>,
     Path((project_id, issue_id)): Path<(Uuid, Uuid)>,
 ) -> Result<Json<DeploymentGateResponse>, AppError> {
-    let _ = require_project_access(&state.pool, project_id, user.id).await?;
-    type GateRow = (String, bool, Option<DateTime<Utc>>, Option<DateTime<Utc>>);
-    let row: Option<GateRow> = sqlx::query_as(
-        "SELECT change_type, cab_approved AND COALESCE((
-            SELECT status='approved' FROM issue_approvals WHERE issue_id=$1 AND project_id=$2 ORDER BY created_at DESC LIMIT 1
-        ),true), planned_start, planned_end
-         FROM change_requests
-         WHERE issue_id = $1 AND project_id = $2",
+    let (workspace_id, _) = require_project_access(&state.pool, project_id, user.id).await?;
+    type ChangeGateMeta = (Option<Uuid>, Option<String>, Option<Uuid>, Option<String>);
+    let meta: Option<ChangeGateMeta> = sqlx::query_as(
+        "SELECT repository_id, commit_sha, artifact_version_id, target_environment
+             FROM change_requests
+             WHERE issue_id = $1 AND project_id = $2",
     )
     .bind(issue_id)
     .bind(project_id)
@@ -654,44 +832,42 @@ pub async fn check_deployment_gate(
     .await
     .map_err(AppError::DatabaseError)?;
 
-    let Some((change_type, cab_approved, planned_start, planned_end)) = row else {
+    let Some((repository_id, commit_sha, artifact_version_id, target_environment)) = meta else {
         return Err(AppError::NotFound("Change request not found".into()));
     };
 
-    let now = Utc::now();
-    let freezes: Vec<String> = sqlx::query_scalar(
-        "SELECT name FROM change_freeze_windows
-         WHERE project_id = $1 AND window_type = 'freeze' AND starts_at <= $2 AND ends_at >= $2",
+    let mut conn = state
+        .pool
+        .acquire()
+        .await
+        .map_err(AppError::DatabaseError)?;
+    let eval = evaluate_deployment_policy(
+        &mut conn,
+        &DeploymentPolicyInput {
+            workspace_id,
+            project_id: Some(project_id),
+            repository_id,
+            job_kind: "standard".into(),
+            target_environment,
+            change_request_issue_id: Some(issue_id),
+            commit_sha,
+            artifact_version_id,
+            self_workflow_context: None,
+        },
+        Utc::now(),
     )
-    .bind(project_id)
-    .bind(now)
-    .fetch_all(&state.pool)
-    .await
-    .map_err(AppError::DatabaseError)?;
-
-    let mut reasons = Vec::new();
-    if change_type != "standard" && !cab_approved {
-        reasons.push("CAB approval is still pending".into());
-    }
-    if change_type != "emergency" && !freezes.is_empty() {
-        reasons.push(format!(
-            "Blocked by active change freeze: {}",
-            freezes.join(", ")
-        ));
-    }
-    if let (Some(ps), Some(pe)) = (planned_start, planned_end) {
-        if now < ps || now > pe {
-            reasons.push("Current time is outside the planned maintenance window".into());
-        }
-    }
+    .await?;
 
     Ok(Json(DeploymentGateResponse {
         issue_id,
-        allowed: reasons.is_empty(),
-        change_type,
-        cab_approved,
-        active_freezes: freezes,
-        reasons,
+        allowed: eval.allowed,
+        change_type: eval.change_type.unwrap_or_else(|| "normal".into()),
+        cab_approved: eval.cab_approved,
+        target_environment: eval.environment_slug,
+        commit_sha: eval.effective_commit_sha,
+        active_freezes: eval.active_freezes,
+        reasons: eval.reasons,
+        next_action: eval.next_action,
     }))
 }
 

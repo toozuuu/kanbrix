@@ -152,6 +152,11 @@ pub fn create_router(state: AppState) -> Router {
             projects::public_inbound_email_routes(),
         )
         .nest("/issues", issues::routes())
+        .route(
+            "/exchange/receive/{channel_id}",
+            axum::routing::post(issues::exchange::receive_signed_packet)
+                .layer(axum::extract::DefaultBodyLimit::max(64 * 1024)),
+        )
         .nest("/issues", comments::routes())
         .nest("/sprints", sprints::routes())
         .nest("/notifications", notifications::routes())

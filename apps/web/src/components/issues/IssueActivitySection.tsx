@@ -5,6 +5,7 @@ import { Avatar } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { CompactRichEditor, Markdown } from "../MarkdownEditor";
 import { CommentComposer } from "./CommentComposer";
+import { SavedReplies, type ReplyContext } from "./SavedReplies";
 import { cn, formatRelativeTime } from "../../lib/utils";
 
 export interface ActivityHistoryEntry {
@@ -15,6 +16,7 @@ export interface ActivityHistoryEntry {
 }
 
 interface IssueActivitySectionProps {
+  replyContext?: ReplyContext;
   activityView: "comments" | "history";
   onActivityViewChange: (view: "comments" | "history") => void;
   comments: Comment[];
@@ -55,6 +57,7 @@ interface IssueActivitySectionProps {
 }
 
 export function IssueActivitySection({
+  replyContext,
   activityView,
   onActivityViewChange,
   comments,
@@ -287,6 +290,9 @@ export function IssueActivitySection({
                   Add internal note
                 </button>
               </div>
+            )}
+            {replyContext && commentOpen && !newCommentInternal && !isSubmittingComment && (
+              <SavedReplies context={replyContext} onInsert={html => onNewCommentChange(newComment + html)} />
             )}
             <CommentComposer
               open={commentOpen}

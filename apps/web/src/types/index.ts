@@ -410,6 +410,7 @@ export type PresenceUser = {
 };
 
 export type AutomationExecution = {
+  sample?: Record<string, unknown> | null;
   id: string;
   rule_id: string;
   rule_name: string;
@@ -436,7 +437,7 @@ export type MfaConfirmResult = {
   recovery_codes: string[];
 };
 
-export type AiBotProvider = "openai" | "grok" | "openrouter" | "custom";
+export type AiBotProvider = "openai" | "grok" | "openrouter" | "custom" | "ollama";
 
 export type AiBotSettings = {
   enabled: boolean;
@@ -448,6 +449,9 @@ export type AiBotSettings = {
   has_api_key: boolean;
   system_prompt?: string | null;
   auto_reply_mentions: boolean;
+  daily_request_budget?: number;
+  allowed_roles?: string[];
+  retention_days?: number;
 };
 
 export type AiBotStatus = {
@@ -466,8 +470,10 @@ export type AiBotTestResult = {
 };
 
 export type AiBotAssistResponse = {
+  sources?: { ticket: string; version: string; description: boolean; comments: string[] };
   bot_name: string;
   model: string;
   content: string;
   comment_id?: string | null;
+  citation_warnings?: string[];
 };

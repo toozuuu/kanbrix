@@ -26,6 +26,7 @@ import { useToast } from "../components/ui/Toast";
 import { Button } from "../components/ui/Button";
 import { DateField } from "../components/ui/DateField";
 import { SelectBox } from "../components/ui/SelectBox";
+import { DeploymentGatesPanel } from "../components/service-desk/DeploymentGatesPanel";
 import {
   type AlertIntegration,
   type CannedResponse,
@@ -1175,6 +1176,8 @@ export function ServiceDeskPage() {
               </div>
             )}
           </section>
+
+          <DeploymentGatesPanel projectId={projectId} onChanged={loadTab} />
         </div>
       )}
 

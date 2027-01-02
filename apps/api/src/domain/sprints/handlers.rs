@@ -295,6 +295,19 @@ pub async fn complete_sprint(
     .execute(&mut *tx)
     .await?;
     if changed.rows_affected() > 0 {
+        // Capture the original scope before unfinished issues move to another sprint.
+        let captured =
+            sqlx::query("UPDATE sprints SET snapshot_at=now() WHERE id=$1 AND snapshot_at IS NULL")
+                .bind(sprint_id)
+                .execute(&mut *tx)
+                .await?;
+        if captured.rows_affected() == 1 {
+            sqlx::query("INSERT INTO sprint_completion_items(sprint_id,issue_id,completed)
+                SELECT sp.id,i.id,lower(st.category)='done' FROM sprints sp
+                JOIN issues i ON i.sprint_id=sp.id AND i.project_id=sp.project_id
+                JOIN issue_statuses st ON st.id=i.status_id WHERE sp.id=$1 AND i.archived_at IS NULL")
+                .bind(sprint_id).execute(&mut *tx).await?;
+        }
         let next_sprint_id: Option<Uuid> = match req.move_incomplete_to.as_deref() {
             Some("next_sprint") => {
                 if let Some(tid) = req.target_sprint_id {

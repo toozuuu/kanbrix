@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Activity, AlertTriangle, CheckCircle2, Wrench } from "lucide-react";
 import { type IncidentUpdate, type StatuspageComponent, serviceDeskApi } from "../lib/serviceDeskApi";
+import { useDocumentMeta } from "../lib/useDocumentMeta";
 import { cn, formatRelativeTime } from "../lib/utils";
 
 const STATUS_META: Record<string, { label: string; color: string }> = {
@@ -22,6 +23,14 @@ export function StatuspagePage() {
     updates: IncidentUpdate[];
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useDocumentMeta({
+    title: data ? `${data.title} — System Status | Kanbrix` : "System Status | Kanbrix",
+    description: data
+      ? `Live service status and incident updates for ${data.title}.`
+      : "Live system statuspage powered by Kanbrix.",
+    canonicalPath: slug ? `/status/${encodeURIComponent(slug)}` : undefined,
+  });
 
   useEffect(() => {
     serviceDeskApi.incidents
